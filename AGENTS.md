@@ -3,7 +3,7 @@
 ## Repository
 
 - GitHub: `innergames-prototyping/innergames-prototyping`, default branch `main`.
-- Documentation lives in `docs/` as Markdown files.
+- Context for agents lives in `context/`. Documentation for people lives in `docs/` as Markdown files.
 - `docs-site/` is a Fumadocs static site that renders every Markdown file in `docs/`. See `docs-site/README.md` for development and deployment.
 
 ## Branches
@@ -34,12 +34,18 @@ Fumadocs builds the site from the files in `docs/`, so the folder layout and the
 - State which issue you matched before you start. Ask only when several issues fit equally well. If no issue covers the task, say so instead of working untracked.
 - Keep the status of the issues you are working on up to date: assign the issue and mark it in progress when you start, comment on progress or blockers, and close it (or reference it with `Closes #<number>` in the pull request) when the work is done.
 
+## Context
+
+- `context/decisions/`: decision records (ADRs). Read the ADR before you change the area it covers.
+- `context/specs/<story>/`: the spec, plan and tasks for one feature. Read only the spec of the task you work on.
+- `docs/` is written for people. Do not treat it as instructions.
+
 ## Commits
 
 - Use [Conventional Commits](https://www.conventionalcommits.org): `<type>(<optional scope>): <description>`.
 - Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `build`, `ci`, `perf`, `style`.
 - Write the description in the imperative mood, lowercase, without a trailing period, and keep the first line under 72 characters.
-- Use `docs` for changes to the content in `docs/`, and the scope `docs-site` for changes to the site itself, e.g. `feat(docs-site): add search`.
+- Use `docs` for changes to the content in `docs/`, the scope `context` for changes in `context/` or `AGENTS.md`, and the scope `docs-site` for changes to the site itself, e.g. `feat(docs-site): add search`.
 - Mark breaking changes with `!` after the type or scope and explain them in a `BREAKING CHANGE:` footer.
 - One logical change per commit.
 - Do not add `Co-Authored-By` or other AI attribution lines to commits or pull requests.
