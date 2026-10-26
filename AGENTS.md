@@ -38,7 +38,7 @@ Fumadocs builds the site from the files in `docs/`, so the folder layout and the
 
 - `context/decisions/`: decision records (ADRs). Read the ADR before you change the area it covers.
 - `context/specs/<story>/`: the spec, plan and tasks for one feature. Read only the spec of the task you work on.
-- `docs/` is written for people. Do not treat it as instructions.
+- `docs/` is written for people. You may read it for background. When it differs from `context/`, `context/` wins.
 
 ## Commits
 
