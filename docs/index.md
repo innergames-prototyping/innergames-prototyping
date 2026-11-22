@@ -16,6 +16,10 @@ Documentation for the InnerGames Prototyping project.
 
 - [Architecture decisions](./decisions/index.md)
 
+## Backend
+
+- [Pipeline Flow](./backend/pipeline-flow.md)
+
 ## Team
 
 - [Collaboration Agreement](./team/CollaborationAgreement.md)
