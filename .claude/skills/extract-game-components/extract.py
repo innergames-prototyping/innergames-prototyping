@@ -2278,11 +2278,19 @@ def cmd_audit(a):
     recs = parallel(lambda fp: audit_page(a, work, cfg, *fp), pages, a.jobs)
     flags = []
     for (file, page), rec in zip(pages, recs):
+        where = f"{Path(file).stem} p{page}"
+        lines = {tuple(layer_tokens(l)) for i, r in enumerate(cfg["rules_regions"]) if r["file"] == file and r["page"] == page
+                 for l in (work / "rules" / f"region_{i:02d}.txt").read_text().split("\n")}
         for b in (rec or {}).get("output", {}).get("blocks", []):
             n = ngram_count(b["first_words"], toks)
             if n is None:
+                # A heading or label of a word or two: its words are usually in the text elsewhere, so it is
+                # missing when no line of the page's transcription is just those words.
+                short = tuple(layer_tokens(b["first_words"]))
+                if b["status"] == "missing" and short and short not in lines:
+                    flags.append(f"AUDIT MISSING {where}: {b['first_words']!r} is on no line of its own in this page's "
+                                 f"transcription ({b['why']})")
                 continue
-            where = f"{Path(file).stem} p{page}"
             if b["status"] == "missing" and n == 0:
                 flags.append(f"AUDIT MISSING {where}: {b['first_words']!r} is not in rules.txt ({b['why']})")
             elif b["status"] == "twice" and n >= 2:
