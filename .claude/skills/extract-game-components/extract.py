@@ -6,6 +6,9 @@ Layout, cropping, de-duplication, voting and checks are done here in code. Readi
 independent `claude -p` calls (Haiku by default) that each see one component or one rules region.
 
     extract.py render <pdf>...      page renders + small previews + text layer
+    extract.py stitch <name> <pdf> <grid>
+                                    join pages printed as parts of one component (a board in
+                                    tiles), each cut to its trim box, into page 1 of <name>
     extract.py crop                 find every item on the configured pages (any shape), cut it out,
                                     or take items that come as one image file each
     extract.py lines <page>         cut lines and gutters on a page, for a `grid` layout
@@ -16,7 +19,7 @@ independent `claude -p` calls (Haiku by default) that each see one component or 
                                     are not read further. Then the second model decides what
                                     readers still split on, each word Tesseract or a proofreader
                                     sees spelled otherwise is read alone, and the second model reads
-                                    two designs of each kind once to compare
+                                    two designs of each kind once to compare, and designs short of their siblings
     extract.py check                vote, apply overrides, run the consistency checks
     extract.py preview              draw the rules regions on their pages and flag text outside them
     extract.py rules                transcribe every rules region until every word has a majority
@@ -452,6 +455,45 @@ def cmd_render(a):
                                                  width=1600, thumb=390))
     print(f"Previews (max {PREVIEW_SIDE} px) in {work / 'preview'}; survey sheets of {SURVEY_PAGES} pages each in "
           f"{work / 'survey'}; text layer in {work / 'text'}.")
+
+
+def trim_fractions(pdf, page):
+    """The page's trim box (where it is cut, without bleed or crop marks) as page fractions."""
+    with PDFIUM_LOCK:
+        doc = pdfium.PdfDocument(str(pdf))
+        try:
+            pg = doc[page - 1]
+            w, h = pg.get_size()
+            cl, cb, _, ct = pg.get_cropbox()
+            l, b, r, t = pg.get_trimbox()
+        finally:
+            doc.close()
+    return [max(0, (l - cl) / w), max(0, (ct - t) / h), min(1, (r - cl) / w), min(1, (ct - b) / h)]
+
+
+def cmd_stitch(a):
+    """Pages that are parts of one component, each cut to its trim box and laid edge to edge in the
+    order of `grid` ("1 2 / 4:180 3:180": pages 1 and 2 side by side, 4 and 3 below them, each turned
+    180 degrees clockwise), saved as page 1 of `name`."""
+    work = Path(a.work)
+    rows = [[tuple(map(int, (p + ":0").split(":")[:2])) for p in row.split()] for row in a.grid.split("/")]
+    imgs = [[rotate(render_page(a.pdf, p, a.dpi, trim_fractions(a.pdf, p)), deg) for p, deg in row] for row in rows]
+    W = max(sum(im.width for im in row) for row in imgs)
+    H = sum(max(im.height for im in row) for row in imgs)
+    out, y = Image.new("RGB", (W, H), "white"), 0
+    for row in imgs:
+        x = 0
+        for im in row:
+            out.paste(im, (x, y))
+            x += im.width
+        y += max(im.height for im in row)
+    path = page_path(work, a.name, 1)
+    out.save(path)
+    small = out.copy()
+    small.thumbnail((PREVIEW_SIDE, PREVIEW_SIDE))
+    small.save(work / "preview" / path.name)
+    print(f"{a.name}: pages {a.grid} of {a.pdf}, cut to their trim boxes, {W}x{H} px -> {path}\n"
+          f"    preview: {work / 'preview' / path.name}. In a layout, use \"file\": \"{a.name}\", \"page\": 1.")
 
 
 def longest_runs(cont):
@@ -1130,7 +1172,10 @@ def reader_prompt(cfg, has_back, own_back=False, grid=(0, 0), layer=None):
         "- text: all other printed text on the front, verbatim and letter by letter in the same way, with dashes "
         "(- – —) and quotes (' ’ \" “ ”) as printed, lines joined with ' / '. Leave out only the title and "
         "illegible decorative fine print. Printed words and numbers you also record in fields stay in the text "
-        "too (a label and its value, such as 'Cost: 3'), so the text is everything printed. null if none.",
+        "too (a label and its value, such as 'Cost: 3'), so the text is everything printed. Text printed more "
+        "than once is written each time: a name printed again upside down at the bottom, a number in each of "
+        "two corners. Only what is printed: no remarks such as '(upside down)'; those go in unreadable. "
+        "null if none.",
         "- misspelled: every word in the title or text that is printed with a spelling mistake or typo, "
         "copied exactly as printed; [] if none.",
         "- unreadable: anything you could not read, and why; empty string if none.",
@@ -1663,7 +1708,12 @@ def word_spans(text):
 
 
 def similar_word(x, y):
-    return x != y and len(x) >= 4 and len(y) >= 4 and difflib.SequenceMatcher(None, x, y).ratio() >= 0.75
+    if x == y or len(x) < 4 or len(y) < 4:
+        return False
+    short, long = sorted((x, y), key=len)
+    if len(long) - len(short) >= 3 and (long.startswith(short) or long.endswith(short)):
+        return False  # half of a word split at a line end ("kracht" of "veer-kracht"), or two words run together
+    return difflib.SequenceMatcher(None, x, y).ratio() >= 0.75
 
 
 def spell_candidates(text, words, proofs=()):
@@ -1674,7 +1724,7 @@ def spell_candidates(text, words, proofs=()):
     spans = word_spans(text)
     idx = [i for i, (_, _, t) in enumerate(spans) if bare(t).isalpha() and len(bare(t)) >= 4]
     a = [bare(spans[i][2]) for i in idx]
-    ws = [w for w in words if w[1] >= 50 and bare(w[0]).isalpha() and len(bare(w[0])) >= 4]
+    ws = [w for w in words if w[1] >= 50 and bare(w[0]).isalpha() and len(bare(w[0])) >= 4 and not w[0].endswith(("-", "‐"))]
     b = [bare(w[0]) for w in ws]
     pair, found = {}, {}
     for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
@@ -1769,6 +1819,45 @@ def spell_fixes(a, work, text, image, words, proofs=(), jobs=1):
                 and difflib.SequenceMatcher(None, bare(word), bare(tok)).ratio() >= 0.6):
             fixes.append({"start": start, "end": end, "was": tok, "now": respell(tok, word), "image": img})
     return fixes, confirmed
+
+
+QUOTE_SWAPS = [("'", "’"), ("’", "'"), ("‘", "'"), ('"', "“"), ('"', "”"), ("“", '"'), ("”", '"')]
+
+
+def layer_forms(text, layer, ocr=""):
+    """Apostrophes, quotation marks and words broken at a line end as the PDF's text layer has them.
+    Readers straighten curly quotes and keep the hyphen of a word they join across a line end
+    ("beleids-makers"), and neither changes the words that let Tesseract settle a read. Where the
+    text layer lacks the word (no layer, or one in scattered letters), Tesseract's reading gives the
+    quotes only: it doesn't straighten them, but it keeps line-end hyphens, so it can't say which
+    words are joined."""
+    if not text:
+        return text
+    have = set((layer or "").split())
+    cores = {re.sub(r"^\W+|\W+$", "", w) for w in have}
+    seen = set((ocr or "").split())
+
+    def requote(tok, words):
+        for a, b in QUOTE_SWAPS:
+            for cand in (tok.replace(a, b), tok.replace(a, b, 1), tok[::-1].replace(a, b, 1)[::-1]):
+                if cand != tok and cand in words:
+                    return cand
+        return None
+
+    def fix(m):
+        tok = m.group()
+        if tok in have:
+            return tok
+        cand = requote(tok, have)
+        if cand:
+            return cand
+        lead, core, trail = re.match(r"^(\W*)(.*?)(\W*)$", tok).groups()
+        if "-" in core and core not in cores and core.replace("-", "") in cores:
+            return lead + core.replace("-", "") + trail
+        if tok in seen:
+            return tok
+        return requote(tok, seen) or tok
+    return re.sub(r"\S+", fix, text)
 
 
 def apply_fixes(text, fixes):
@@ -1884,6 +1973,10 @@ def resolve_design(work, cfg, design, members, reads, kind=None, spelling=True):
     disputes = disputes_of(cfg, vals, unsettled)
     vals, unsettled, text_ok = apply_arbiter(work / "calls" / "arbiter" / f"{design}.json", vals, unsettled, text_ok,
                                              disputes)
+    layer = load_json(work / "items" / members[0] / "layer.json", {})
+    ocr = load_json(work / "items" / members[0] / "ocr.json", {}).get("text", "")
+    for attr, side in (("title", "front"), ("text", "front"), ("back", "back")):
+        vals[attr] = layer_forms(vals.get(attr), layer.get(side), ocr)
     if spelling:
         rec = load_json(work / "spell" / f"{design}.json")
         if rec and rec.get("sig") == sig(vals.get("title"), vals.get("text"), vals.get("back")):
@@ -1913,7 +2006,7 @@ def spell_design(a, work, groups, own, design, vals, reads):
     save_json(path, rec)
 
 
-SECOND_NOTE = ("SECOND OPINION lines: the second model ({model}) read the two fullest designs of each kind once. Where it "
+SECOND_NOTE = ("SECOND OPINION lines: the second model ({model}) read the two fullest designs of each kind once, and designs that lack a value or words their siblings have. Where it "
                "differs from the majority, open the crop. If the majority is right, ignore the line. If the second model "
                "is right, the readers share a mistake that more votes can't fix: rewrite the kind's description where it "
                "misleads them, or set {q}\"reader\": \"{model}\"{q} on the kind so that every design of it is read by the "
@@ -1948,6 +2041,25 @@ def opinion_diffs(cfg, v, out, model):
     return diffs
 
 
+def odd_designs(designs, ds):
+    """Designs of one kind whose reading looks short of its siblings': a field null that at least
+    three quarters of the kind's designs fill, or text with fewer words than another design with the
+    same title. All readers missing the same value leaves no dispute to flag."""
+    out = []
+    for name in {f for d in ds for f in (designs[d].get("fields") or {})}:
+        filled = [d for d in ds if (designs[d].get("fields") or {}).get(name) not in (None, [], "")]
+        if len(ds) >= 4 and len(filled) >= 0.75 * len(ds):
+            out += [d for d in ds if d not in filled]
+    by_title = defaultdict(list)
+    for d in ds:
+        if designs[d].get("title"):
+            by_title[bare(designs[d]["title"])].append(d)
+    for same in by_title.values():
+        words = {d: set(layer_tokens(designs[d].get("text") or "")) for d in same}
+        out += [d for d in same if any(words[d] < words[e] for e in same)]
+    return out
+
+
 def second_opinions(a, work, cfg, groups, designs):
     """One read by the second model of the two fullest settled designs of each kind, compared with the
     majority. Readers of one model share mistakes (a symbol they all misname, a value they all take from
@@ -1961,7 +2073,8 @@ def second_opinions(a, work, cfg, groups, designs):
     for ds in by_kind.values():
         ds.sort(key=lambda d: (-sum(x is not None for x in (designs[d].get("fields") or {}).values()),
                                -len(designs[d].get("text") or ""), d))
-        picks += ds[:2]
+        picks += ds[:2] + odd_designs(designs, ds)
+    picks = list(dict.fromkeys(picks))
 
     def one(design):
         key = groups["designs"][design][0]
@@ -2455,14 +2568,23 @@ RULES_PROMPT = """This image is one region of a game's rulebook. Transcribe the 
 printed, in reading order: headings, paragraphs, list items, tables and captions printed next to pictures.
 - Copy every word exactly as printed, letter by letter, including spelling mistakes, typos and odd grammar.
   A later step looks for these, so a corrected word is an error. Never fix, modernise or translate anything.
-- Copy every symbol exactly: + - – — × = % / ( ) and the like. Do not drop or add any.
+- Copy every symbol exactly: + - – — × = % / ( ) and the like. Do not drop or add any. Apostrophes and
+  quotation marks as printed: curly (’ ‘ “ ”) or straight (' ").
+- Join the lines of a paragraph with spaces. A word split over two lines with a hyphen at the line end
+  is written whole, without that hyphen; a hyphen that belongs to the word stays (Keren-Senior).
+- A fraction, printed as one expression above a line and another below it, goes on one line as
+  top / bottom. Put a side in brackets when it has more than one term and isn't bracketed already:
+  (a + b) / (c + d), Total FCF / (10 × WACC), D / 3.
 - Coloured dots or pips set in a line of text, which score or count something, are text: write each
   one where it stands as ● with its colour in brackets, e.g. ●(green) ●(red), one per dot, in printed
   order. Name colours with the closest of: red, orange, yellow, green, blue, purple, pink, brown,
   black, white, grey. List bullets are not such dots: start the list item with '- '.
 - Write each picture (pictured cards, tokens, boards, sheets, diagrams, icons, logos, QR codes) as just
   [image], and do not transcribe text printed inside it.
-- Leave out page numbers, headers and footers, and empty boxes or lines meant for writing in.
+- Leave out page numbers, headers and footers, and boxes or lines meant for writing in, with whatever is
+  written in them and the signs that only join such boxes ([4] + [5] = [9]). Keep a box's printed label
+  and caption: 'G = [box] Gold' is G = Gold. A label with nothing printed after it but the box
+  ('D = [box]') goes with the box.
 - Plain text only: no bold or italics markup. Start heading lines with '# '. Start list items with their
   number ('1. ') or with '- '. Write table rows with ' | ' between cells.
 - Text cut off at the region's edge: transcribe what is visible.
@@ -2805,6 +2927,7 @@ def rules_report(a, work, cfg):
         if rs:
             text, unresolved, fixes, spelled_ok = rules_second_pass(a, work, rdir, keys[i], regions[i], crops[i], text,
                                                                    unresolved, [m["printed"] for m in proofs])
+        text = layer_forms(text, layer, ocr_text)
         texts[i] = text
         (rdir / f"region_{i:02d}.txt").write_text(text)
         spelling = [f for f in spelling_flags(text, proofs) if bare(f["transcribed"]) not in spelled_ok]
@@ -2945,13 +3068,14 @@ def cmd_assemble(a):
             "title": v.get("title"), "fields": {f["name"]: v["fields"].get(f["name"]) for f in kinds.get(kind, {}).get("fields", [])},
             "text": v.get("text"), "back": v.get("back"), "from_rules": False, "confidence": conf,
             "notes": "; ".join(notes)})
-    for keys in cfg.get("join", []):
+    for join in cfg.get("join", []):
+        keys = join["keys"] if isinstance(join, dict) else join
         missing = [k for k in keys if k not in out_keys]
         if missing:
             sys.exit(f"join: items {missing} not found (keys as in work/items)")
         parts = [out_items[out_keys.index(k)] for k in keys]
         whole = parts[0]
-        whole["title"] = next((p["title"] for p in parts if p.get("title")), None)
+        whole["title"] = join["title"] if isinstance(join, dict) else parts[0].get("title")
         whole["text"] = " / ".join(p["text"] for p in parts if p.get("text")) or None
         for f, v in whole["fields"].items():
             vals = [p["fields"].get(f) for p in parts if p["fields"].get(f) is not None]
@@ -3089,6 +3213,12 @@ def main():
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("render")
     s.add_argument("pdfs", nargs="+")
+    s.add_argument("--dpi", type=int, default=300)
+    s = sub.add_parser("stitch")
+    s.add_argument("name", help="name of the joined page, used as a layout's file")
+    s.add_argument("pdf")
+    s.add_argument("grid", help='page numbers row by row, rows split by "/", each with an optional turn in degrees '
+                                'clockwise, e.g. "1 2 / 4:180 3:180"')
     s.add_argument("--dpi", type=int, default=300)
     s = sub.add_parser("lines")
     s.add_argument("page", help="page render path or name, e.g. <pdf stem>_p1")

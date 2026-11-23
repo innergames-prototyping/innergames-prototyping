@@ -32,8 +32,8 @@ item or region as a hint, a rules region whose read has exactly the text layer's
 that read, and `check` and `rules` flag words the text layer has that the reading lacks.
 
 A second, stronger model (Sonnet) checks the readers where more votes can't help: it decides values
-the readers still split on after five reads (the **arbiter**), reads two designs of each kind once to
-compare with the majority (**second opinions**), and goes over every rules page block by block against
+the readers still split on after five reads (the **arbiter**), reads two designs of each kind once, and any design
+that lacks a value or words its siblings have, to compare with the majority (**second opinions**), and goes over every rules page block by block against
 `rules.txt` (the **audit**). Every word that Tesseract or a proofreader sees spelled differently from
 the transcription is cut out and read on its own, which keeps printed typos that readers of a whole
 region correct; where the word alone shows the printed spelling, the script puts it back.
@@ -105,7 +105,9 @@ Fix problems through the layout:
   `"method": "boxes"` with one page-fraction box per item.
 - Junk (logos, page furniture): add its `r<row>c<col>` to `skip`. Every separate printed piece is a
   component, including filler or marker cards. A piece whose text reads like rules, such as a
-  reference or summary card, is still a component.
+  reference or summary card, is still a component. A card cut out like its neighbours is a component
+  even when it looks like a placeholder (a grey card printed OUT, a blank, a spare): give it a kind and
+  record it. Only print that isn't cut out (logos, page furniture) is skipped.
 - Sideways items: `rotate` (degrees clockwise) for the page, `rotate_items` per item or row
   (`{"r3c2": 0, "r5": 90}`). Readers all misread sideways symbols the same way (a sideways minus looks
   like a zero), so voting can't catch it. `crop` levels text that runs at any other angle by itself,
@@ -119,9 +121,17 @@ Fix problems through the layout:
   no other design shares is read too, into the item's `back`.
 - A component more than about 3,000 px across, such as a board, is also read in tiles at full
   resolution, so its labels are legible.
-- A component printed in parts on several pages, such as a board in A4 tiles: cut each part as an
-  item (`boxes` with one box per page) and list their keys in `join`, so `assemble` makes them one
-  component. Never leave a board unread or record it only from the rules.
+- A component printed in parts on several pages, such as a board in quarters or A4 tiles: first join
+  the pages into one picture with `extract.py stitch <name> <pdf> "<grid>"`, which cuts each page to
+  its trim box (without bleed and crop marks) and lays them edge to edge: `"1 2 / 3 4"` puts pages 1
+  and 2 side by side and 3 and 4 below them, and `"1 2 / 4:180 3:180"` turns the bottom two pages
+  first. Open `work/preview/<name>_p1.png`: every picture and label must run on across the seams
+  (a track continues, a split word is whole); if not, try another order or turn. Then lay out the
+  joined picture like a page (`"file": "<name>", "page": 1`), so no label is cut at a page edge.
+  Where it has to be cut into several parts (text in several directions), list their keys in `join`
+  as `{"keys": [...], "title": "<the component's printed name, or null>"}`, so `assemble` makes them
+  one component. Cut the parts so each label is whole in exactly one part. Never leave a board unread
+  or record it only from the rules.
 - A piece assembled from several printed parts (two halves folded and glued into one standing
   figure) is one component: cut it as one item, or `join` the parts.
 
@@ -136,8 +146,12 @@ harmless.
 - Not text inside pictures (pictured cards, tokens, boards, decoration); readers write `[image]`.
   Exception: a pictured form or summary whose printed instructions are rules, such as a score sheet.
   Give its region a `note`, e.g. "This region is a pictured form whose printed instructions are part
-  of the rules. Transcribe its numbered steps as a numbered list, with their instructions, labels and
-  formulas; leave out the values written into its boxes."
+  of the rules. Transcribe its numbered steps as a numbered list, with their instructions and
+  formulas. Leave out the boxes to write in, as the instructions say." Readers already write fractions
+  on one line and leave out the boxes, what is written in them and the signs between them; don't ask
+  for those in the note.
+- Not a divider page that only shows the name of the section that follows, when the next page starts
+  with that name as a heading: put it in `rules_excluded`, or the heading is in `rules.txt` twice.
 - Not page furniture: page numbers, and headers, footers and credit blocks repeated on pages.
   Credits go in `game.credits`, and so do copyright, trademark and customer-support notices. A one-off
   paragraph about the game's design, such as why it was made or what it simplifies, is rules text,
@@ -202,7 +216,10 @@ only some designs print, or print in another place.
   `text` as well, labels included, so a field never takes words out of the transcription.
 - A board: give it fields for what play needs from it, not only its labels: how many spaces its
   track has, and a `list` field of the special spaces, each with its number and what is printed in it,
-  a picture included ("6: bridge picture, Bridge, go to 12", "5: goose").
+  a picture included ("6: bridge picture, Bridge, go to 12", "5: goose"). Where the spaces are
+  numbered, every numbered space goes in that list, whatever its colour or shape: a space that differs
+  from the rest (a dark space next to a card deck, a corner) is the one most easily left out. Describe
+  the field so that a part's reader lists only spaces whose number is printed whole in that part.
 - `count_in_rules` and `expect` come only from numbers printed in the rules: `expect` entries look
   like `{"kind": "k", "where": {"field": "value"}, "count": 20, "distribution": {"gold": {"1": 8, "2": 12}}}`
   (`where` can also filter on `title`). Both count the files' items plus `rules_items`.
@@ -322,7 +339,7 @@ confidence, identical items merged with a count, for the steps after extraction)
   "back_kinds": {},
   "expect": [],
   "separate": [],
-  "join": [["<item key>", "<item key>"]],
+  "join": [{"keys": ["<item key>", "<item key>"], "title": "<printed name, or null>"}],
   "overrides": {},
   "rules_regions": [{"file": "<file>.pdf", "page": 1, "box": [0.03, 0.05, 0.5, 0.5]},
                     {"file": "<file>.pdf", "page": 2, "box": [0.5, 0.6, 0.97, 0.95], "rotate": 180},
@@ -338,8 +355,8 @@ confidence, identical items merged with a count, for the steps after extraction)
   layout as `back_page`; don't list it as a layout of its own, or every back becomes an item. Leave
   out `back_page` only when a page has no backs.
 - `separate`: item keys that must never be grouped with anything (use this if a group looks wrong).
-- `join`: item keys (as in `work/items`) of parts printed apart that make one component; `assemble`
-  merges each list into its first item (text joined, list fields concatenated).
+- `join`: item keys (as in `work/items`) of parts printed or cut apart that make one component, with
+  its title; `assemble` merges them into the first key's item (text joined, list fields concatenated).
 - `rules_items`: one entry per group of components the rules name that the files don't show (see
   Round 3). `assemble` turns each into `count` entries in `items`. A config still using `not_in_files`
   is refused; move those names into `rules_items` with their counts.
