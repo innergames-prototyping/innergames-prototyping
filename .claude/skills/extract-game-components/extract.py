@@ -13,7 +13,10 @@ independent `claude -p` calls (Haiku by default) that each see one component or 
     extract.py orient               read which way each design's text runs, and list what to turn
     extract.py read                 read every design until every value has a majority, and every
                                     rules region as `rules` does, in one queue; designs read sideways
-                                    are not read further
+                                    are not read further. Then the second model decides what
+                                    readers still split on, each word Tesseract or a proofreader
+                                    sees spelled otherwise is read alone, and the second model reads
+                                    two designs of each kind once to compare
     extract.py check                vote, apply overrides, run the consistency checks
     extract.py preview              draw the rules regions on their pages and flag text outside them
     extract.py rules                transcribe every rules region until every word has a majority
@@ -22,6 +25,8 @@ independent `claude -p` calls (Haiku by default) that each see one component or 
     extract.py assemble             write <work>/components.json (every item and where it came
                                     from), <output>/rules.txt, <output>/components.json and
                                     <work>/review.html (rules regions beside their text)
+    extract.py audit                the second model checks every rules page, block by block, against
+                                    rules.txt (also run at the end of `assemble`)
     extract.py cost                 total cost of all `claude -p` calls so far
     extract.py export [<in> <out>]  <work>/components.json without its paper trail, identical
                                     items merged: what assemble writes to <output>/components.json
@@ -258,8 +263,9 @@ def png_b64(img):
     return base64.b64encode(buf.getvalue()).decode()
 
 
-def ask(images, prompt, schema=None, model="haiku", tries=3):
-    """One independent, tool-less `claude -p` call. Returns (structured output or text, cost, usage)."""
+def ask(images, prompt, schema=None, model="haiku", tries=3, cache=True):
+    """One independent, tool-less `claude -p` call. Returns (structured output or text, cost, usage).
+    cache=False for a call whose images no later call repeats: a cache write is billed above plain input."""
     content = [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": png_b64(im)}}
                for im in images]
     content.append({"type": "text", "text": prompt})
@@ -272,7 +278,8 @@ def ask(images, prompt, schema=None, model="haiku", tries=3):
     cost, err, failures, pause = 0.0, None, 0, 30
     while failures < tries:
         try:
-            p = subprocess.run(cmd, input=msg + "\n", capture_output=True, text=True, timeout=600)
+            p = subprocess.run(cmd, input=msg + "\n", capture_output=True, text=True, timeout=600,
+                               env=None if cache else os.environ | {"DISABLE_PROMPT_CACHING": "1"})
         except subprocess.TimeoutExpired:
             err, failures = "timeout", failures + 1
             continue
@@ -1121,9 +1128,9 @@ def reader_prompt(cfg, has_back, own_back=False, grid=(0, 0), layer=None):
         "typos (a later step looks for these, so a corrected word is an error); capitals and punctuation "
         "as printed; null if none.",
         "- text: all other printed text on the front, verbatim and letter by letter in the same way, with dashes "
-        "(- – —) and quotes (' ’ \" “ ”) as printed, lines joined with ' / '. Leave out the title, "
-        "values already recorded in fields, and illegible decorative fine "
-        "print. null if none.",
+        "(- – —) and quotes (' ’ \" “ ”) as printed, lines joined with ' / '. Leave out only the title and "
+        "illegible decorative fine print. Printed words and numbers you also record in fields stay in the text "
+        "too (a label and its value, such as 'Cost: 3'), so the text is everything printed. null if none.",
         "- misspelled: every word in the title or text that is printed with a spelling mistake or typo, "
         "copied exactly as printed; [] if none.",
         "- unreadable: anything you could not read, and why; empty string if none.",
@@ -1133,7 +1140,8 @@ def reader_prompt(cfg, has_back, own_back=False, grid=(0, 0), layer=None):
                   "as text, lines joined with ' / ', including a name printed on the back; null if the back has no "
                   "text. Words misspelled on the back go in misspelled too."]
     elif has_back:
-        lines += ["Image 2 only helps recognise the kind: take no title or text from the back."]
+        lines += ["Image 2 is the back, shared with other components: take no title or text from it. It helps "
+                  "recognise the kind, and gives the value of a field whose description says it is printed on the back."]
     layer = layer or {}
     for side, label in (("front", "front (image 1)"), ("back", "back (image 2)")):
         if layer.get(side) and (side == "front" or own_back):
@@ -1297,10 +1305,15 @@ def own_backs(groups):
     return with_back - shared
 
 
+def kind_reader(cfg, kind):
+    """The model a kind is read with when its config names one (`"reader": "sonnet"`), else None."""
+    return next((k.get("reader") for k in cfg["kinds"] if k["id"] == kind), None)
+
+
 def read_index(work, cfg):
     """Reads per item, keeping only reads of the item's current crop, made while the kind the reader
-    chose was described as it is now: re-cropping, rotating, regrouping or rewriting a kind never
-    reuses a read made under other conditions."""
+    chose was described as it is now, and by the model that kind is read with: re-cropping,
+    rotating, regrouping or rewriting a kind never reuses a read made under other conditions."""
     ids, index, hashes = {}, defaultdict(list), kind_hashes(cfg)
     groups = load_json(work / "groups.json", {"designs": {}})
     own = {k for d in own_backs(groups) for k in groups["designs"][d]}
@@ -1311,7 +1324,9 @@ def read_index(work, cfg):
             continue  # read before its back counted as part of it
         if key not in ids:
             ids[key] = image_id(work, key) if (work / "items" / key).exists() else None
-        if r.get("image") == ids[key] and r.get("kind_def", hashes.get(r["output"]["kind"])) == hashes.get(r["output"]["kind"]):
+        reader = kind_reader(cfg, r["output"]["kind"])
+        if (r.get("image") == ids[key] and r.get("kind_def", hashes.get(r["output"]["kind"])) == hashes.get(r["output"]["kind"])
+                and reader in (None, r.get("model"))):
             index[key].append(r)
     return index
 
@@ -1456,9 +1471,14 @@ def component_reads(a, work, cfg, spent):
     index = read_index(work, cfg)
     reads = {d: design_reads(index, ms) for d, ms in groups["designs"].items() if not a.designs or d in a.designs}
     nxt = {d: len(list((work / "reads" / d).glob("*.json"))) for d in reads}
+    # The kind most reads of the current crop chose, by any model: it decides which model reads next.
+    guess = {d: Counter(r["output"]["kind"] for r in map(load_json, (work / "reads" / d).glob("*.json"))
+                        if r.get("image") == image_id(work, r["item"])) for d in reads}
     busy, failed = Counter(), Counter()
 
     def task(design, n):
+        model = (kind_reader(cfg, guess[design].most_common(1)[0][0]) if guess[design] else None) or a.model
+
         def run():
             members = groups["designs"][design]
             key = members[n % len(members)]
@@ -1469,9 +1489,9 @@ def component_reads(a, work, cfg, spent):
             rows, cols, parts = tiles(front)
             layer = load_json(d / "layer.json", {})
             out, cost, usage = ask(imgs + parts, reader_prompt(cfg, len(imgs) == 2, own_back, (rows, cols), layer),
-                                   reader_schema(cfg, own_back), a.model)
+                                   reader_schema(cfg, own_back), model)
             r = {"item": key, "image": image_id(work, key), "kind_def": kind_hashes(cfg).get(out["kind"]),
-                 "model": a.model, "output": out, "cost_usd": cost, "usage": usage}
+                 "model": model, "output": out, "cost_usd": cost, "usage": usage}
             save_json(work / "reads" / design / f"{n:02d}.json", r)
             return r
         return run
@@ -1481,7 +1501,9 @@ def component_reads(a, work, cfg, spent):
         if r is None:
             failed[design] += 1
         else:
-            reads[design].append(r)
+            guess[design][r["output"]["kind"]] += 1
+            if kind_reader(cfg, r["output"]["kind"]) in (None, r["model"]):
+                reads[design].append(r)
             spent.append(r["cost_usd"])
         return more(design)
 
@@ -1491,7 +1513,8 @@ def component_reads(a, work, cfg, spent):
         upright = any(overrides.get(k, {}).get("set", {}).get("orientation") == "upright"
                       for k in [design] + groups["designs"][design])
         sideways = orientation(rs) and not upright
-        if busy[design] or failed[design] >= 2 or len(rs) >= a.max_reads or (sideways and len(rs) >= a.reads):
+        if (busy[design] or failed[design] >= 2 or len(rs) >= a.max_reads or (sideways and len(rs) >= a.reads)
+                or nxt[design] >= 3 * a.max_reads):
             return []
         if rs and not ov.get("kind") and Counter(r["output"]["kind"] for r in rs).most_common(1)[0][0] in mismatched_kinds(reads):
             return []
@@ -1543,6 +1566,7 @@ def cmd_read(a):
     print(f"reading with {a.jobs} parallel readers", flush=True)
     run_queue(queue, a.jobs)
     print(f"spent ${sum(spent):.4f} on reads this run")
+    second_pass(a, work, cfg)
     index = read_index(work, cfg)
     stopped = mismatched_kinds({d: design_reads(index, ms) for d, ms in load_json(work / "groups.json")["designs"].items()})
     if stopped:
@@ -1555,6 +1579,609 @@ def cmd_read(a):
         print(*sideways, ORIENTATION_NEXT, sep="\n")
         return
     cmd_check(a)
+
+
+# ---------------------------------------------------------------- second opinions
+# Model calls that check the Haiku majority where more votes can't: a word looked at alone (spelling),
+# the second model choosing between the versions readers split on (arbiter), the second model reading a
+# few designs of each kind once (second opinion), and the second model going over every rules page
+# (audit). Each call is saved under work/calls/<step>/ with its cost, and kept while what it was shown
+# stays the same.
+
+def sig(*parts):
+    return hashlib.sha1(json.dumps(parts, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:12]
+
+
+def parallel(fn, jobs, n):
+    if not jobs:
+        return []
+    with ThreadPoolExecutor(max(1, min(n, len(jobs)))) as ex:
+        return list(ex.map(fn, jobs))
+
+
+SPELL_PROMPT = ("This image shows one printed word, cut out of a page of a game. Spell it exactly as printed, letter by "
+                "letter, even if it is misspelled: a later step looks for printing errors, so a corrected word is an "
+                "error. In `word`, write the word with its capitals as printed and without punctuation around it. If "
+                "the image doesn't show one whole word, write an empty `word`.")
+SPELL_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["letters", "word"],
+                "properties": {"letters": {"type": "string"}, "word": {"type": "string"}}}
+
+
+def word_boxes(im):
+    """Tesseract's words on an image with their boxes: [text, confidence, x0, y0, x1, y1]."""
+    buf = io.BytesIO()
+    im.convert("L").save(buf, "PNG")
+    tsv = subprocess.run(["tesseract", "-", "-", "-l", OCR_LANGS, "--psm", "3", "tsv"], input=buf.getvalue(),
+                         capture_output=True, env=os.environ | {"OMP_THREAD_LIMIT": "1"}, check=True).stdout.decode()
+    out = []
+    for line in tsv.splitlines()[1:]:
+        c = line.split("\t")
+        if len(c) == 12 and c[11].strip():
+            x, y, w, h = map(int, c[6:10])
+            out.append([c[11].strip(), float(c[10]), x, y, x + w, y + h])
+    return out
+
+
+def region_image(work, r):
+    """A rules region at 400 dpi, turned upright, as `ocr_region` renders it."""
+    box = r["box"]
+    if max(box) > 1:
+        w, h = Image.open(page_path(work, Path(r["file"]).stem, r["page"])).size
+        box = [box[0] / w, box[1] / h, box[2] / w, box[3] / h]
+    return rotate(render_page(r["file"], r["page"], 400, box), r.get("rotate", 0))
+
+
+def region_words(work, rdir, key, r):
+    p = rdir / "ocr" / f"{key}.json"
+    words = load_json(p)
+    if words is None:
+        words = word_boxes(region_image(work, r).convert("L").point(lambda v: 255 if v > 160 else 0))
+        save_json(p, words)
+    return words
+
+
+def item_image(work, key, side):
+    """An item's front or back, enlarged as for `item_ocr`."""
+    im = Image.open(work / "items" / key / f"{side}.png").convert("RGB")
+    if max(im.size) < 2000:
+        s = 2000 / max(im.size)
+        im = im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS)
+    return im
+
+
+def item_words(work, key, side):
+    p = work / "items" / key / f"words_{side}.json"
+    iid, cached = image_id(work, key), load_json(p, {})
+    if cached.get("image") != iid:
+        cached = {"image": iid, "words": word_boxes(item_image(work, key, side))}
+        save_json(p, cached)
+    return cached["words"]
+
+
+def word_spans(text):
+    return [(m.start(), m.end(), m.group()) for m in re.finditer(r"\S+", text or "")]
+
+
+def similar_word(x, y):
+    return x != y and len(x) >= 4 and len(y) >= 4 and difflib.SequenceMatcher(None, x, y).ratio() >= 0.75
+
+
+def spell_candidates(text, words, proofs=()):
+    """Words of a transcription that Tesseract reads a letter or two differently, and words that
+    proofreaders saw misspelled where the transcription has a corrected form: [(index in word_spans,
+    Tesseract's word with its box)]. Tesseract never corrects, so a typo every reader corrected still
+    shows up as such a pair; so does a letter Tesseract misreads, which the word image settles."""
+    spans = word_spans(text)
+    idx = [i for i, (_, _, t) in enumerate(spans) if bare(t).isalpha() and len(bare(t)) >= 4]
+    a = [bare(spans[i][2]) for i in idx]
+    ws = [w for w in words if w[1] >= 50 and bare(w[0]).isalpha() and len(bare(w[0])) >= 4]
+    b = [bare(w[0]) for w in ws]
+    pair, found = {}, {}
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if op == "equal":
+            pair.update(zip(range(i1, i2), range(j1, j2)))
+        elif op == "replace":
+            # Pair each word with the most alike unpaired word of the block, in order.
+            j0 = j1
+            for i in range(i1, i2):
+                best = max(range(j0, j2), key=lambda j: difflib.SequenceMatcher(None, a[i], b[j]).ratio(), default=None)
+                if best is not None and similar_word(a[i], b[best]):
+                    pair[i], found[idx[i]], j0 = best, ws[best], best + 1
+    for p in {bare(m) for m in proofs} - set(a):
+        for i in [i for i, x in enumerate(a) if similar_word(p, x)]:
+            j = pair.get(i)
+            if j is None:
+                near = [j for j, y in enumerate(b) if y == p or similar_word(p, y)]
+                j = near[0] if len(near) == 1 else None
+            if j is not None:
+                found.setdefault(idx[i], ws[j])
+    return sorted(found.items())
+
+
+def word_image(im, box):
+    x0, y0, x1, y1 = box[2:]
+    h = max(1, y1 - y0)
+    crop = im.crop((max(0, x0 - h), max(0, y0 - h // 2), min(im.width, x1 + h), min(im.height, y1 + h // 2)))
+    s = min(4.0, max(1.0, 100 / h))
+    return crop.resize((round(crop.width * s), round(crop.height * s)), Image.LANCZOS)
+
+
+def spell_word(a, work, im):
+    """(spelling, image path) of the word in a word image: two reads by the reading model, and where
+    they differ, the second model's read picks one of them. Spelling None if nothing settles it."""
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    path = work / "calls" / "spell" / f"{hashlib.sha1(buf.getvalue()).hexdigest()[:16]}.json"
+    rec = load_json(path)
+    if rec is None:
+        rec, cost = {"reads": []}, 0.0
+        try:
+            for model in (a.model, a.model):
+                out, c, _ = ask([im], SPELL_PROMPT, SPELL_SCHEMA, model)
+                rec["reads"].append([model, out["word"].strip()])
+                cost += c
+            w1, w2 = (w for _, w in rec["reads"])
+            word = w1 if bare(w1) == bare(w2) else None
+            if word is None:
+                out, c, _ = ask([im], SPELL_PROMPT, SPELL_SCHEMA, a.second_model, cache=False)
+                rec["reads"].append([a.second_model, out["word"].strip()])
+                cost += c
+                word = next((w for w in (w1, w2) if bare(w) and bare(w) == bare(out["word"])), None)
+        except RuntimeError as e:
+            print(e, file=sys.stderr, flush=True)
+            return None, None
+        rec |= {"word": word, "cost_usd": cost}
+        path.parent.mkdir(parents=True, exist_ok=True)
+        im.save(path.with_suffix(".png"))
+        save_json(path, rec)
+    return rec["word"], str(path.with_suffix(".png"))
+
+
+def respell(tok, word):
+    """A token with its letters replaced by `word`, keeping the punctuation around it and its capitals."""
+    lead, core, trail = re.match(r"^(\W*)(.*?)(\W*)$", tok).groups()
+    if len(core) > 1 and core.isupper():
+        word = word.upper()
+    elif core[:1].isupper():
+        word = word[:1].upper() + word[1:]
+    elif core[:1].islower():
+        word = word[:1].lower() + word[1:]
+    return lead + word + trail
+
+
+def spell_fixes(a, work, text, image, words, proofs=(), jobs=1):
+    """Words of `text` that the word image alone shows spelled otherwise, as [{start, end, was, now,
+    image}], and the words it shows as transcribed. `image` is called only when there is a candidate."""
+    spans = word_spans(text)
+    cands = spell_candidates(text, words, proofs)
+    if not cands:
+        return [], set()
+    im = image()
+    got = parallel(lambda c: spell_word(a, work, word_image(im, c[1])), cands, jobs)
+    fixes, confirmed = [], set()
+    for (i, _), (word, img) in zip(cands, got):
+        if not word:
+            continue
+        start, end, tok = spans[i]
+        if bare(word) == bare(tok):
+            confirmed.add(bare(tok))
+        elif (re.fullmatch(r"[^\W\d_][\w'’-]*", word)
+                and difflib.SequenceMatcher(None, bare(word), bare(tok)).ratio() >= 0.6):
+            fixes.append({"start": start, "end": end, "was": tok, "now": respell(tok, word), "image": img})
+    return fixes, confirmed
+
+
+def apply_fixes(text, fixes):
+    for f in sorted(fixes, key=lambda f: -f["start"]):
+        if text and text[f["start"]:f["end"]] == f["was"]:
+            text = text[:f["start"]] + f["now"] + text[f["end"]:]
+    return text
+
+
+def disputes_of(cfg, vals, unsettled):
+    """What the readers of a design still split on once its kind is settled: title, fields, passages."""
+    if "kind" in unsettled or vals.get("kind") in (None, "other"):
+        return []
+    kdef = next((k for k in cfg["kinds"] if k["id"] == vals["kind"]), {"fields": []})
+    ftype = {f"fields.{f['name']}": field_schema(f) for f in kdef.get("fields", [])}
+    votes, out = vals.get("votes", {}), []
+    for u in unsettled:
+        if u == "title":
+            out.append({"attr": "title", "versions": votes.get("title", []), "schema": {"type": ["string", "null"]}})
+        elif u in ftype:
+            out.append({"attr": u, "versions": votes.get(u, []), "schema": ftype[u]})
+    for side in ("text", "back"):
+        for span in votes.get(side) or []:
+            out.append({"attr": side, "kept": span["kept"], "versions": [span["kept"]] + span["alternatives"],
+                        "schema": {"type": "string"}})
+    return out
+
+
+ARBITER_PROMPT = """{images} Independent readers transcribed it and disagree on the values below. For each,
+look closely at the image and give the value exactly as printed: letter by letter, with typos and spelling as
+printed (never correct them){how}. Use one of the readers' versions when one is right; otherwise give what the
+image shows. Set sure to false when the image doesn't settle it.
+{about}
+Disputed values:
+{disputes}"""
+WHAT = {"title": "the printed name (title)", "text": "this passage, with the words around it",
+        "back": "this passage of the back, with the words around it"}
+
+
+def arbiter_call(a, path, imgs, images_text, about, disputes, how=""):
+    """One call of the second model on a list of disputes, saved with the signature of the disputes."""
+    lines = [f"d{n}: {WHAT.get(x['attr'], 'field `' + x['attr'][7:] + '`')}. Versions: "
+             + " | ".join(json.dumps(v, ensure_ascii=False) for v in x["versions"]) for n, x in enumerate(disputes, 1)]
+    schema = {"type": "object", "additionalProperties": False, "required": [f"d{n}" for n in range(1, len(disputes) + 1)],
+              "properties": {f"d{n}": {"type": "object", "additionalProperties": False, "required": ["value", "sure", "why"],
+                                       "properties": {"value": x["schema"], "sure": {"type": "boolean"},
+                                                      "why": {"type": "string"}}}
+                             for n, x in enumerate(disputes, 1)}}
+    prompt = ARBITER_PROMPT.format(images=images_text, how=how, about=about, disputes="\n".join(lines))
+    try:
+        out, cost, usage = ask(imgs, prompt, schema, a.second_model, cache=False)
+    except RuntimeError as e:
+        print(e, file=sys.stderr, flush=True)
+        return
+    save_json(path, {"sig": sig(disputes), "model": a.second_model, "disputes": disputes, "output": out,
+                     "cost_usd": cost, "usage": usage})
+
+
+def arbitrate_design(a, work, cfg, design, members, kind, disputes):
+    path = work / "calls" / "arbiter" / f"{design}.json"
+    if (load_json(path) or {}).get("sig") == sig(disputes):
+        return
+    d = work / "items" / members[0]
+    front = Image.open(d / "front.png")
+    imgs = [front] + ([Image.open(d / "back.png")] if (d / "back.png").exists() else [])
+    rows, cols, parts = tiles(front)
+    text = "Image 1 is the front of ONE printed game component" + (", image 2 its back." if len(imgs) == 2 else ".")
+    if parts:
+        text += (f" Images {len(imgs) + 1} to {len(imgs) + len(parts)} are the same front cut into {rows} rows of "
+                 f"{cols} tiles at higher resolution, row by row from the top left.")
+    kdef = next(k for k in cfg["kinds"] if k["id"] == kind)
+    names = {x["attr"][7:] for x in disputes if x["attr"].startswith("fields.")}
+    about = f"\nThe component is a {kdef['name']}: {kdef.get('description', '')}\n" + "".join(
+        f"- field `{f['name']}` ({f['type']}): {f['description']}"
+        + (f" Allowed values: {', '.join(f['enum_values'])}." if f["type"] == "enum" else "") + "\n"
+        for f in kdef.get("fields", []) if f["name"] in names)
+    arbiter_call(a, path, imgs + parts, text, about, disputes, ", and for a field, as its description says to read it")
+
+
+def apply_arbiter(path, vals, unsettled, text_ok, disputes):
+    """Values the arbiter was sure of replace the split vote; the others stay open. vals["arbiter"]
+    lists the decisions with the number of their dispute."""
+    rec = load_json(path)
+    if not disputes or not rec or rec.get("sig") != sig(disputes):
+        return vals, unsettled, text_ok
+    decided, open_text = [], False
+    for n, x in enumerate(disputes, 1):
+        o = rec["output"].get(f"d{n}") or {}
+        v = o.get("value")
+        if not o.get("sure"):
+            open_text |= x["attr"] in ("text", "back")
+            continue
+        if x["attr"] in ("text", "back"):
+            pat = r"\s+".join(map(re.escape, x["kept"].split()))
+            new, k = re.subn(pat, lambda m: v, vals.get(x["attr"]) or "", count=1) if pat else ("", 0)
+            if not k:
+                open_text = True
+                continue
+            vals[x["attr"]] = new
+        elif x["attr"] == "title":
+            vals["title"] = v
+        else:
+            vals.setdefault("fields", {})[x["attr"][7:]] = v
+        unsettled = [u for u in unsettled if u != x["attr"]]
+        decided.append({"n": n, "attr": x["attr"], "value": v, "why": o.get("why", "")})
+    vals["arbiter"] = decided
+    return vals, unsettled, text_ok or not open_text
+
+
+def resolve_design(work, cfg, design, members, reads, kind=None, spelling=True):
+    """`resolve`, then the arbiter's decisions and the spelling the word images showed."""
+    vals, unsettled, text_ok = resolve(cfg, reads, kind, design_ocr(work, members))
+    disputes = disputes_of(cfg, vals, unsettled)
+    vals, unsettled, text_ok = apply_arbiter(work / "calls" / "arbiter" / f"{design}.json", vals, unsettled, text_ok,
+                                             disputes)
+    if spelling:
+        rec = load_json(work / "spell" / f"{design}.json")
+        if rec and rec.get("sig") == sig(vals.get("title"), vals.get("text"), vals.get("back")):
+            for attr in ("title", "text", "back"):
+                vals[attr] = apply_fixes(vals.get(attr), rec.get(attr, []))
+            vals["spelled"] = [f for attr in ("title", "text", "back") for f in rec.get(attr, [])]
+    return vals, unsettled, text_ok
+
+
+def spell_design(a, work, groups, own, design, vals, reads):
+    members = groups["designs"][design]
+    s = sig(vals.get("title"), vals.get("text"), vals.get("back"))
+    path = work / "spell" / f"{design}.json"
+    if (load_json(path) or {}).get("sig") == s:
+        return
+    key = members[0]
+    proofs = [w for r in reads for w in r["output"].get("misspelled") or []]
+    title = vals.get("title") or ""
+    front = f"{title}\n{vals.get('text') or ''}"
+    fx, _ = spell_fixes(a, work, front, lambda: item_image(work, key, "front"), item_words(work, key, "front"), proofs)
+    rec = {"sig": s, "title": [f for f in fx if f["end"] <= len(title)],
+           "text": [f | {"start": f["start"] - len(title) - 1, "end": f["end"] - len(title) - 1}
+                    for f in fx if f["start"] > len(title)]}
+    if vals.get("back") and design in own and (work / "items" / key / "back.png").exists():
+        rec["back"], _ = spell_fixes(a, work, vals["back"], lambda: item_image(work, key, "back"),
+                                     item_words(work, key, "back"), proofs)
+    save_json(path, rec)
+
+
+SECOND_NOTE = ("SECOND OPINION lines: the second model ({model}) read the two fullest designs of each kind once. Where it "
+               "differs from the majority, open the crop. If the majority is right, ignore the line. If the second model "
+               "is right, the readers share a mistake that more votes can't fix: rewrite the kind's description where it "
+               "misleads them, or set {q}\"reader\": \"{model}\"{q} on the kind so that every design of it is read by the "
+               "second model (about ten times a read's cost), then run {q}read{q}.")
+
+
+def opinion_diffs(cfg, v, out, model):
+    if out["kind"] != v.get("kind"):
+        return [f"kind: majority {v.get('kind')}, {model} {out['kind']}"]
+    out = clean(out)
+    norm = lambda x: None if x is None else re.sub(r"\s+", " ", str(x)).strip().casefold()
+    diffs = []
+    if norm(v.get("title")) != norm(out.get("title")):
+        diffs.append(f"title: majority {v.get('title')!r}, {model} {out.get('title')!r}")
+    theirs = out["fields"].get(v["kind"]) or {}
+    kdef = next(k for k in cfg["kinds"] if k["id"] == v["kind"])
+    for f in kdef.get("fields", []):
+        x, y = (v.get("fields") or {}).get(f["name"]), theirs.get(f["name"])
+        if f["type"] == "list":
+            same = sorted(map(entry_key, x or [])) == sorted(map(entry_key, y or []))
+        else:
+            same = norm(x) == norm(y)
+        if not same:
+            diffs.append(f"fields.{f['name']}: majority {json.dumps(x, ensure_ascii=False)}, "
+                         f"{model} {json.dumps(y, ensure_ascii=False)}")
+    mine = set(layer_tokens(f"{v.get('title') or ''} {v.get('text') or ''} {v.get('back') or ''}"))
+    other = set(layer_tokens(f"{out.get('title') or ''} {out.get('text') or ''} {out.get('back_text') or ''}"))
+    more, less = sorted(w for w in other - mine if len(w) > 1), sorted(w for w in mine - other if len(w) > 1)
+    if more or less:
+        diffs.append(f"text: {model} also reads {' '.join(more[:10]) or '-'}; the majority also has "
+                     f"{' '.join(less[:10]) or '-'}")
+    return diffs
+
+
+def second_opinions(a, work, cfg, groups, designs):
+    """One read by the second model of the two fullest settled designs of each kind, compared with the
+    majority. Readers of one model share mistakes (a symbol they all misname, a value they all take from
+    the wrong place) that voting can't see; a model that reads differently can."""
+    by_kind, own, hashes = defaultdict(list), own_backs(groups), kind_hashes(cfg)
+    for d, v in designs.items():
+        if (not v["unsettled"] and v.get("kind") in hashes and v["kind"] != "other"
+                and kind_reader(cfg, v["kind"]) in (None, a.model)):
+            by_kind[v["kind"]].append(d)
+    picks = []
+    for ds in by_kind.values():
+        ds.sort(key=lambda d: (-sum(x is not None for x in (designs[d].get("fields") or {}).values()),
+                               -len(designs[d].get("text") or ""), d))
+        picks += ds[:2]
+
+    def one(design):
+        key = groups["designs"][design][0]
+        path = work / "calls" / "second" / f"{design}.json"
+        s = sig(image_id(work, key), hashes.get(designs[design]["kind"]), a.second_model)
+        rec = load_json(path)
+        if rec and rec.get("sig") == s:
+            return rec
+        d = work / "items" / key
+        front = Image.open(d / "front.png")
+        imgs = [front] + ([Image.open(d / "back.png")] if (d / "back.png").exists() else [])
+        own_back = len(imgs) == 2 and design in own
+        rows, cols, parts = tiles(front)
+        prompt = reader_prompt(cfg, len(imgs) == 2, own_back, (rows, cols), load_json(d / "layer.json", {}))
+        try:
+            out, cost, usage = ask(imgs + parts, prompt, reader_schema(cfg, own_back), a.second_model, cache=False)
+        except RuntimeError as e:
+            print(e, file=sys.stderr, flush=True)
+            return None
+        rec = {"sig": s, "item": key, "model": a.second_model, "output": out, "cost_usd": cost, "usage": usage}
+        save_json(path, rec)
+        return rec
+
+    report = []
+    for design, rec in zip(picks, parallel(one, picks, a.jobs)):
+        diffs = opinion_diffs(cfg, designs[design], rec["output"], a.second_model) if rec else []
+        if diffs:
+            report.append({"design": design, "kind": designs[design]["kind"], "diffs": diffs,
+                           "image": str(work / "items" / rec["item"] / "front.png")})
+    save_json(work / "second.json", {"model": a.second_model, "checked": picks, "differ": report})
+
+
+def second_pass(a, work, cfg):
+    """After the reading: the arbiter on what readers still split on, the word images on spelling, and
+    the second opinions. Designs read sideways, or of a kind most readers say is described wrongly,
+    are left to the agent: their reads need fixing first."""
+    groups = load_json(work / "groups.json")
+    index, overrides, own = read_index(work, cfg), cfg.get("overrides", {}), own_backs(groups)
+    reads = {d: design_reads(index, ms) for d, ms in groups["designs"].items()}
+    stopped = mismatched_kinds(reads)
+    before = total_cost(work)
+    todo, jobs = [], []
+    for d, ms in groups["designs"].items():
+        if not reads[d] or orientation(reads[d]):
+            continue
+        kind = overrides.get(d, {}).get("set", {}).get("kind")
+        vals, unsettled, _ = resolve(cfg, reads[d], kind, design_ocr(work, ms))
+        if vals.get("kind") in stopped:
+            continue
+        todo.append((d, ms, kind))
+        disputes = disputes_of(cfg, vals, unsettled)
+        if disputes:
+            jobs.append((d, ms, vals["kind"], disputes))
+    parallel(lambda j: arbitrate_design(a, work, cfg, *j), jobs, a.jobs)
+
+    def spell(job):
+        d, ms, kind = job
+        vals, _, _ = resolve_design(work, cfg, d, ms, reads[d], kind, spelling=False)
+        spell_design(a, work, groups, own, d, vals, reads[d])
+    parallel(spell, todo, a.jobs)
+    second_opinions(a, work, cfg, groups, build_resolved(work, cfg)[1])
+    print(f"spent ${total_cost(work) - before:.4f} on the arbiter ({len(jobs)} designs), word images and second opinions")
+
+
+def rules_second_pass(a, work, rdir, key, r, crop, text, unresolved, proofs):
+    """A region's passages without a majority go to the arbiter; then the words that Tesseract or the
+    proofreaders see spelled otherwise are looked at alone. Returns (text, passages still unresolved,
+    spelling fixes, words the word images confirmed as transcribed)."""
+    if unresolved:
+        disputes = [{"attr": "text", "kept": u["kept"], "versions": [u["kept"]] + u["alternatives"],
+                     "schema": {"type": "string"}} for u in unresolved]
+        path = work / "calls" / "rules_arbiter" / f"{key}.json"
+        if (load_json(path) or {}).get("sig") != sig(disputes):
+            arbiter_call(a, path, [enlarge(crop)], "Image 1 is one region of a game's rulebook.", "", disputes)
+        vals, _, _ = apply_arbiter(path, {"text": text}, ["text"], False, disputes)
+        text = vals["text"]
+        done = {x["n"] for x in vals.get("arbiter", [])}
+        unresolved = [u for n, u in enumerate(unresolved, 1) if n not in done]
+    path = rdir / "spell" / f"{key}.json"
+    rec = load_json(path)
+    if not rec or rec.get("sig") != sig(text, proofs):
+        fixes, confirmed = spell_fixes(a, work, text, lambda: region_image(work, r), region_words(work, rdir, key, r),
+                                       proofs, a.jobs)
+        rec = {"sig": sig(text, proofs), "fixes": fixes, "confirmed": sorted(confirmed)}
+        save_json(path, rec)
+    return apply_fixes(text, rec["fixes"]), unresolved, rec["fixes"], set(rec["confirmed"])
+
+
+AUDIT_PROMPT = """The images show one page of a game's rulebook{how}. Blue numbered boxes mark the regions whose text
+was transcribed into the rules; grey boxes mark parts left out on purpose. The page's transcription follows.
+
+Go through the page from top to bottom and list every block of printed text on it: each heading, paragraph, list,
+table, caption, form, sidebar or box, also those outside every box. For each, give its first five or six words
+exactly as printed, and its status:
+- "in": the transcription has it, once.
+- "missing": the transcription doesn't have it.
+- "twice": the transcription has it more than once.
+- "left_out": it belongs out of the rules: text inside a picture (a pictured card, token, board or sheet), a page
+  number, a running header or footer, a cover's title, a table of contents, credits or a copyright notice, or
+  instructions for printing, cutting or assembling the material.
+Judge from the page and the transcription only. A block that is none of the left-out sorts and that the
+transcription doesn't have is "missing", even when a grey box covers it.
+
+Left out on purpose on this page: {excluded}
+
+Transcription of this page:
+<<<
+{text}
+>>>"""
+AUDIT_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["blocks"], "properties": {"blocks": {
+    "type": "array", "items": {"type": "object", "additionalProperties": False,
+                               "required": ["first_words", "status", "why"],
+                               "properties": {"first_words": {"type": "string"},
+                                              "status": {"enum": ["in", "missing", "twice", "left_out"]},
+                                              "why": {"type": "string"}}}}}}
+
+
+def audit_pages(cfg):
+    """Every page of a PDF that has rules regions, except component pages without regions: a rules
+    page left out entirely is audited too."""
+    regions = cfg.get("rules_regions", [])
+    comp = ({(L.get("file"), L.get("page")) for L in cfg.get("layouts", [])}
+            | {(L.get("file"), L.get("back_page")) for L in cfg.get("layouts", []) if L.get("back_page")})
+    with_regions = {(r["file"], r["page"]) for r in regions}
+    files = list(dict.fromkeys(r["file"] for r in regions if str(r["file"]).lower().endswith(".pdf")))
+    return [(f, p) for f in files for p in range(1, pdf_pages(f)[0] + 1) if (f, p) in with_regions or (f, p) not in comp]
+
+
+def ngram_count(first, toks):
+    """How often the start of a block is in the rules text, by its first words; None if too short to tell."""
+    w = layer_tokens(first)[:6]
+    n = min(4, len(w))
+    if n < 3:
+        return None
+    grams = Counter(tuple(toks[i:i + n]) for i in range(len(toks) - n + 1))
+    return max(grams[tuple(w[i:i + n])] for i in range(len(w) - n + 1))
+
+
+def audit_page(a, work, cfg, file, page):
+    stem = Path(file).stem
+    full = Image.open(page_path(work, stem, page)).convert("RGB")
+    regions = [(i, r) for i, r in enumerate(cfg.get("rules_regions", [])) if r["file"] == file and r["page"] == page]
+    excluded = [x for x in cfg.get("rules_excluded", []) if x["file"] == file and x["page"] == page]
+    texts = [(work / "rules" / f"region_{i:02d}.txt").read_text().strip() for i, _ in regions]
+    path = work / "calls" / "audit" / f"{stem}_p{page}.json"
+    s = sig(image_id_of(page_path(work, stem, page)), [r for _, r in regions], excluded, texts)
+    rec = load_json(path)
+    if not rec or rec.get("sig") != s:
+        draw, lw = ImageDraw.Draw(full), max(4, full.width // 300)
+        for x in excluded:
+            if x.get("box"):
+                draw.rectangle(region_box(x["box"], full.size), outline=(150, 150, 150), width=lw)
+        for i, r in regions:
+            b = region_box(r["box"], full.size)
+            draw.rectangle(b, outline=(0, 80, 255), width=lw)
+            draw.text((b[0] + lw * 2, b[1] + lw * 2), str(i), fill=(0, 80, 255), font_size=full.width // 40)
+        w, h = full.size
+        if h >= w:
+            halves = [full.crop((0, 0, w, int(h * 0.54))), full.crop((0, int(h * 0.46), w, h))]
+            how = ", in two overlapping halves, top then bottom"
+        else:
+            halves = [full.crop((0, 0, int(w * 0.54), h)), full.crop((int(w * 0.46), 0, w, h))]
+            how = ", in two overlapping halves, left then right"
+        small = full.copy()
+        small.thumbnail((PREVIEW_SIDE, PREVIEW_SIDE))
+        (work / "audit").mkdir(exist_ok=True)
+        small.save(work / "audit" / f"{stem}_p{page}.png")
+        ex = "; ".join(f"{'the whole page' if not x.get('box') else 'a grey box'}: {x.get('reason', '')}" for x in excluded) or "nothing"
+        text = "\n\n".join(f"[region {i}]\n{t}" for (i, _), t in zip(regions, texts)) or "(nothing from this page)"
+        try:
+            out, cost, usage = ask(halves, AUDIT_PROMPT.format(how=how, excluded=ex, text=text[:20000]), AUDIT_SCHEMA,
+                                   a.second_model, cache=False)
+        except RuntimeError as e:
+            print(e, file=sys.stderr, flush=True)
+            return None
+        rec = {"sig": s, "model": a.second_model, "output": out, "cost_usd": cost, "usage": usage}
+        save_json(path, rec)
+    return rec
+
+
+def image_id_of(path):
+    return hashlib.sha1(Path(path).read_bytes()).hexdigest()[:12]
+
+
+AUDIT_NOTE = ("AUDIT: the second model went over each rules page, block by block, against the transcription; each line "
+              "is a block whose status the script confirmed in rules.txt by its first words. Open the page "
+              "(work/pages/<pdf stem>_p<page>.png, or the marked-up copy in work/audit/) and decide from it: add or move a "
+              "region for a block that is rules text, remove a doubled one, or leave it and say why in your reply. The "
+              "auditor can misjudge what belongs in the rules; the rules in Round 2 decide.")
+
+
+def cmd_audit(a):
+    work, cfg = Path(a.work), load_config(a)
+    out = Path(cfg.get("output", "results")) / "rules.txt"
+    if not cfg.get("rules_regions") or not out.exists():
+        print(f"audit: skipped, {'no rules regions' if not cfg.get('rules_regions') else f'no {out} yet (run assemble)'}")
+        return
+    toks = layer_tokens(out.read_text())
+    pages = audit_pages(cfg)
+    before = total_cost(work)
+    recs = parallel(lambda fp: audit_page(a, work, cfg, *fp), pages, a.jobs)
+    flags = []
+    for (file, page), rec in zip(pages, recs):
+        for b in (rec or {}).get("output", {}).get("blocks", []):
+            n = ngram_count(b["first_words"], toks)
+            if n is None:
+                continue
+            where = f"{Path(file).stem} p{page}"
+            if b["status"] == "missing" and n == 0:
+                flags.append(f"AUDIT MISSING {where}: {b['first_words']!r} is not in rules.txt ({b['why']})")
+            elif b["status"] == "twice" and n >= 2:
+                flags.append(f"AUDIT TWICE {where}: {b['first_words']!r} is in rules.txt {n} times ({b['why']})")
+            elif b["status"] == "in" and n == 0 and len(layer_tokens(b["first_words"])) >= 4:
+                flags.append(f"AUDIT NOT FOUND {where}: {b['first_words']!r} is said to be transcribed, but rules.txt "
+                             "doesn't have those words (misread by the auditor, or missing)")
+    save_json(work / "audit.json", {"pages": [f"{Path(f).stem}_p{p}" for f, p in pages], "flags": flags})
+    print(f"audit: {len(pages)} rules pages checked, ${total_cost(work) - before:.4f} spent this time")
+    print(*flags, sep="\n") if flags else print("audit: no block missing or doubled")
+    if flags:
+        print(AUDIT_NOTE)
 
 
 def apply_override(vals, ov):
@@ -1575,8 +2202,8 @@ def build_resolved(work, cfg):
         if not reads:
             designs[design] = {"members": members, "reads": 0, "unsettled": ["unread"]}
             continue
-        vals, unsettled, text_ok = resolve(cfg, reads, overrides.get(design, {}).get("set", {}).get("kind"),
-                                           design_ocr(work, members))
+        vals, unsettled, text_ok = resolve_design(work, cfg, design, members, reads,
+                                                  overrides.get(design, {}).get("set", {}).get("kind"))
         unanimous = all(r["output"] == reads[0]["output"] for r in reads) or (
             not unsettled and len({json.dumps(r["output"]["fields"], sort_keys=True) for r in reads}) == 1
             and len({r["output"]["kind"] for r in reads}) == 1)
@@ -1793,6 +2420,22 @@ def cmd_check(a):
               f"(images: work/items/<first member>/front.png, listed in check.json)")
     if report["layer"] or any(report["layer_common"].values()):
         print(HELP["layer"])
+    decided = [(d, x) for d, v in designs.items() for x in v.get("arbiter", [])]
+    for d, x in decided:
+        print(f"ARBITER {d}: {x['attr']} = {json.dumps(x['value'], ensure_ascii=False)} ({x['why']}) "
+              f"image={work / 'items' / designs[d]['members'][0] / 'front.png'}")
+    if decided:
+        print("ARBITER lines are values readers split on that the second model decided from the image. They are used "
+              "as they are; check the ones that matter and override any that the image contradicts.")
+    for d, v in designs.items():
+        for f in v.get("spelled", []):
+            print(f"SPELLING FIXED {d}: {f['was']!r} -> {f['now']!r}, as the word alone shows it ({f['image']})")
+    second = load_json(work / "second.json", {})
+    for s in second.get("differ", []):
+        if s["design"] in designs and designs[s["design"]].get("kind") == s["kind"]:
+            print(f"SECOND OPINION {s['design']} ({s['kind']}): " + "; ".join(s["diffs"]) + f" image={s['image']}")
+    if second.get("differ"):
+        print(SECOND_NOTE.format(model=second.get("model"), q="`"))
     for c in report["checks"]:
         print(f"CHECK {c}")
     for c in report["back_checks"]:
@@ -2157,10 +2800,14 @@ def rules_report(a, work, cfg):
         confirmed += one and ocr_confirms(rs[0], ocr_text)
         by_layer += one and not ocr_confirms(rs[0], ocr_text) and layer_confirms(rs[0], layer, ocr_text)
         text, unresolved = merge_reads(rs) if rs else ("", [])
+        proofs = [m for p in sorted((rdir / "reads").glob(f"{keys[i]}.proof*.json")) for m in load_json(p)["misspelled"]]
+        fixes, spelled_ok = [], set()
+        if rs:
+            text, unresolved, fixes, spelled_ok = rules_second_pass(a, work, rdir, keys[i], regions[i], crops[i], text,
+                                                                   unresolved, [m["printed"] for m in proofs])
         texts[i] = text
         (rdir / f"region_{i:02d}.txt").write_text(text)
-        proofs = [m for p in sorted((rdir / "reads").glob(f"{keys[i]}.proof*.json")) for m in load_json(p)["misspelled"]]
-        spelling = spelling_flags(text, proofs)
+        spelling = [f for f in spelling_flags(text, proofs) if bare(f["transcribed"]) not in spelled_ok]
         ocr_seen = {bare(w) for w in ocr_words(ocr_file.read_text())} if ocr_file.exists() else set()
         for f in spelling:
             f["tesseract_agrees"] = bare(f["printed"]) in ocr_seen
@@ -2168,9 +2815,9 @@ def rules_report(a, work, cfg):
             unresolved = [{"kept": "", "alternatives": ["(no read succeeded; run `rules` again)"]}]
         ocr_tokens = set(layer_tokens(ocr_text))
         lost = [w for w in missing_from(layer, text) if w in ocr_tokens]
-        if unresolved or spelling or lost:
+        if unresolved or spelling or lost or fixes:
             conflicts.append({"region": i, "image": str(rdir / f"region_{i:02d}.png"), "reads": len(rs),
-                              "unresolved": unresolved, "spelling": spelling, "layer": lost})
+                              "unresolved": unresolved, "spelling": spelling, "layer": lost, "fixed": fixes})
     order_ids = sorted(texts)
     for i, j in zip(order_ids, order_ids[1:]):
         lines_i = [l for l in texts[i].strip().split("\n") if l.strip()]
@@ -2191,6 +2838,8 @@ def rules_report(a, work, cfg):
         print(f"REGION {c['region']} ({c['image']}):")
         for u in c["unresolved"][:10]:
             print(f"    NO MAJORITY after {c['reads']} reads. kept: {u['kept']!r}\n        alternatives: {u['alternatives']!r}")
+        for f in c.get("fixed", []):
+            print(f"    SPELLING FIXED: {f['was']!r} -> {f['now']!r}, as the word alone shows it ({f['image']})")
         for f in c["spelling"]:
             print(f"    SPELLING: proofreaders saw {f['printed']!r} ({f['context']!r}); transcription has {f['transcribed']!r}"
                   + ("; Tesseract also reads it as printed" if f["tesseract_agrees"] else ""))
@@ -2280,6 +2929,10 @@ def cmd_assemble(a):
             notes.append(f"unresolved: {v['unsettled']} votes {json.dumps(v.get('votes', {}), ensure_ascii=False)}")
         if not v.get("text_settled", True):
             notes.append("text: reads differed; closest-to-consensus read kept")
+        if v.get("arbiter"):
+            notes.append("decided by the second model where readers split: " + ", ".join(x["attr"] for x in v["arbiter"]))
+        if v.get("spelled"):
+            notes.append("spelling from the word alone: " + ", ".join(f"{f['was']} -> {f['now']}" for f in v["spelled"]))
         kind = v.get("kind") if v.get("kind") in kinds else "other"
         if "row" in it:
             src = {"file": it["file"], "page": it["page"], "row": it["row"], "col": it["col"]}
@@ -2333,6 +2986,7 @@ def cmd_assemble(a):
     for e in errs[:30]:
         print("  ", e)
     print("items per kind:", dict(count))
+    cmd_audit(a)
 
 
 def export(doc):
@@ -2408,7 +3062,7 @@ def validate(doc, schema="components.schema.json"):
 
 def total_cost(work):
     paths = (list((work / "reads").glob("*/*.json")) + list((work / "orient").glob("*/*.json"))
-             + list((work / "rules" / "reads").glob("*.json")))
+             + list((work / "rules" / "reads").glob("*.json")) + list((work / "calls").glob("*/*.json")))
     return sum(load_json(p).get("cost_usd", 0) for p in paths)
 
 
@@ -2422,6 +3076,10 @@ def cmd_cost(a):
     print(f"component reads: {len(reads)} calls, ${sum(r['cost_usd'] for r in reads):.4f}")
     print(f"rules reads: {len(rules)} calls, ${sum(r['cost_usd'] for r in rules):.4f}")
     print(f"proofreading reads: {len(proofs)} calls, ${sum(r['cost_usd'] for r in proofs):.4f}")
+    for step, what in (("arbiter", "arbiter (designs)"), ("rules_arbiter", "arbiter (rules)"), ("spell", "word images"),
+                       ("second", "second opinions"), ("audit", "rules audit")):
+        calls = [load_json(p) for p in (work / "calls" / step).glob("*.json")]
+        print(f"{what}: {len(calls)} calls, ${sum(r.get('cost_usd', 0) for r in calls):.4f}")
     print(f"total: ${total_cost(work):.4f}")
 
 
@@ -2444,9 +3102,11 @@ def main():
     s = sub.add_parser("orient")
     s.add_argument("--model", default="haiku")
     s.add_argument("--jobs", type=int, default=12)
-    for name in ("read", "check", "rules", "assemble", "cost"):
+    for name in ("read", "check", "rules", "assemble", "audit", "cost"):
         s = sub.add_parser(name)
         s.add_argument("--model", default="haiku")
+        s.add_argument("--second-model", default="sonnet",
+                       help="the arbiter, second opinions, rules audit, and word images the reading model splits on")
         s.add_argument("--jobs", type=int, default=12)
         s.add_argument("--reads", type=int, default=2)
         s.add_argument("--max-reads", type=int, default=5)

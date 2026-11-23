@@ -31,6 +31,13 @@ validates the output. Where a PDF has a text layer, every reader also gets the t
 item or region as a hint, a rules region whose read has exactly the text layer's words is done after
 that read, and `check` and `rules` flag words the text layer has that the reading lacks.
 
+A second, stronger model (Sonnet) checks the readers where more votes can't help: it decides values
+the readers still split on after five reads (the **arbiter**), reads two designs of each kind once to
+compare with the majority (**second opinions**), and goes over every rules page block by block against
+`rules.txt` (the **audit**). Every word that Tesseract or a proofreader sees spelled differently from
+the transcription is cut out and read on its own, which keeps printed typos that readers of a whole
+region correct; where the word alone shows the printed spelling, the script puts it back.
+
 Your job is the judgment: the layout, the fields, checking the overlays, and resolving what the
 script flags. **Don't read component values yourself, and don't open item crops in bulk**: each image
 you open costs more than dozens of script reads. Open only previews, overlays, contact sheets and
@@ -46,14 +53,17 @@ starts its own nix-shell, so the first run takes a while. It works in `./work/` 
 
 ## Keep turns few
 
-Every turn re-sends the whole conversation, so the number of turns drives your cost more than
-anything else. Work in the five rounds below. Chain script commands with `&&` in one call, open all
+Every turn re-sends the whole conversation, and everything you add to it (an image, a script's
+output, your own reasoning) is paid for once when it is added and again, more cheaply, on every later
+turn. So the number of turns and what each adds drive your cost. Work in the five rounds below. Chain script commands with `&&` in one call, open all
 the images a round needs in one turn as parallel Read calls, make each config change as one edit,
 and don't print files you just wrote or that the script already summarises.
 
-Every image you open stays in the conversation, and once the conversation passes 100,000 tokens
-every turn costs five times as much. A full page preview is about 2,000 tokens, so open the survey
-sheets first and full previews only where they are needed.
+Every image you open stays in the conversation. A full page preview is about 2,000 tokens, so open the
+survey sheets first and full previews only where they are needed.
+
+**The run is unattended.** Nobody answers questions: never stop to ask. Where something is unclear,
+take the most defensible choice, record it in `extraction_notes`, and finish the run with results.
 
 ## Round 1: Survey
 
@@ -186,6 +196,10 @@ only some designs print, or print in another place.
   alone loses what tells the designs apart.
 - Options printed with labels (A and B, yes and no) get a field each, so the label stays with its
   option.
+- A value printed only on a back that the deck shares, such as the team or colour of a card, is
+  still a field: say in its description that it is printed on the back (image 2).
+- Fields come on top of the text, not out of it: readers keep every printed word and number in
+  `text` as well, labels included, so a field never takes words out of the transcription.
 - A board: give it fields for what play needs from it, not only its labels: how many spaces its
   track has, and a `list` field of the special spaces, each with its number and what is printed in it,
   a picture included ("6: bridge picture, Bridge, go to 12", "5: goose").
@@ -215,6 +229,10 @@ Then run `extract.py read` with a 10-minute timeout on the call. It reads every 
 rules region in one queue, many at a time, and prints the component and rules flags. `rules_items` are
 not read: they are not in the files.
 
+Each kind is read by Haiku unless you set `"reader": "sonnet"` on it. Do that only for a kind whose
+SECOND OPINION lines show Haiku readers sharing a mistake that a clearer description doesn't fix (a
+Sonnet read costs about ten times as much).
+
 Each design is read once first. A design still read sideways is read only twice, and a
 kind whose reads mostly say its description doesn't match the image isn't read further; `read` says
 what to do next.
@@ -224,6 +242,10 @@ or fields makes `read` read every design of that kind again from the start (`rea
 **REREAD** lines saying how many), which costs as much as the first reading. Rewrite a kind only when
 its values come out wrong; when readers only word a value differently, decide it with an override.
 
+After the reading, `read` sends what readers still split on to the arbiter, checks spelling word by
+word, and gets the second opinions, all before `check`. A kind whose description most readers say
+doesn't match, and designs read sideways, are left out of that until you fix them.
+
 Each rules region is also transcribed by Tesseract (OCR). A region whose first read has exactly
 Tesseract's words is done; any other is read until every word has a majority and proofread in
 enlarged halves for misspellings. Reads are cached per region definition, so after editing regions,
@@ -232,8 +254,19 @@ enlarged halves for misspellings. Reads are cached per region definition, so aft
 ## Round 4: Resolve
 
 `check` (also run at the end of `read`) and `rules` print every flag with what to do about it:
-component flags (CONFLICT, TEXT UNCERTAIN, SPELLING, DESCRIPTION, ORIENTATION, TEXT LAYER, CHECK) and
-rules flags (NO MAJORITY, SPELLING, TEXT LAYER, ORDER; region images in `work/rules/region_NN.png`).
+component flags (CONFLICT, TEXT UNCERTAIN, SPELLING, DESCRIPTION, ORIENTATION, TEXT LAYER, SECOND
+OPINION, CHECK) and rules flags (NO MAJORITY, SPELLING, TEXT LAYER, ORDER; region images in
+`work/rules/region_NN.png`). What is left of CONFLICT, TEXT UNCERTAIN and NO MAJORITY is what the
+arbiter wasn't sure of. They also list what was settled for you: ARBITER lines (the arbiter's
+decisions, used as they are) and SPELLING FIXED lines (a word put back to its printed spelling, with
+the picture of the word alone). Look at those that matter for play (values, names) and override any
+the image contradicts; don't reopen the rest.
+
+`assemble` ends with the audit: AUDIT MISSING, TWICE and NOT FOUND lines name a block of a rules page
+whose status the script confirmed in `rules.txt` by its first words. Open the page and decide each by
+the rules of Round 2: add or move a region for rules text that is missing, remove a doubled one, or
+keep your choice and say why in your reply. The auditor sees only the page, so it can be wrong about
+what belongs in the rules; it is right far more often about what is on the page.
 CHECK and TEXT LAYER lines catch what voting can't, because every reader can make the same mistake. A
 TEXT LAYER word missing from most designs of a kind is usually a label or code the kind doesn't ask
 for: add a field for it if the game needs it (an identifier, a value), and run `read`. Open every flagged crop and region
@@ -276,7 +309,7 @@ confidence, identical items merged with a count, for the steps after extraction)
     {"file": "<file>.pdf", "page": 1, "method": "boxes", "boxes": [[0.1, 0.1, 0.4, 0.3]]}
   ],
   "kinds": [
-    {"id": "kind_a", "name": "<name>", "description": "<how to recognise it>",
+    {"id": "kind_a", "name": "<name>", "description": "<how to recognise it>", "reader": "<only when needed: sonnet>",
      "fields": [{"name": "field_a", "type": "integer", "description": "<where and how to count>"},
                 {"name": "field_b", "type": "enum", "enum_values": ["x", "y"], "description": "..."}],
      "count_in_rules": null, "back": "<what the back looks like>", "notes": ""}
