@@ -1901,7 +1901,7 @@ WHAT = {"title": "the printed name (title)", "text": "this passage, with the wor
 
 def arbiter_call(a, path, imgs, images_text, about, disputes, how=""):
     """One call of the second model on a list of disputes, saved with the signature of the disputes."""
-    lines = [f"d{n}: {WHAT.get(x['attr'], 'field `' + x['attr'][7:] + '`')}. Versions: "
+    lines = [f"d{n}: {x.get('what') or WHAT.get(x['attr'], 'field `' + x['attr'][7:] + '`')}. Versions: "
              + " | ".join(json.dumps(v, ensure_ascii=False) for v in x["versions"]) for n, x in enumerate(disputes, 1)]
     schema = {"type": "object", "additionalProperties": False, "required": [f"d{n}" for n in range(1, len(disputes) + 1)],
               "properties": {f"d{n}": {"type": "object", "additionalProperties": False, "required": ["value", "sure", "why"],
@@ -1939,6 +1939,20 @@ def arbitrate_design(a, work, cfg, design, members, kind, disputes, step="arbite
     arbiter_call(a, path, imgs + parts, text, about, disputes, ", and for a field, as its description says to read it")
 
 
+def fit_passage(v, kept, before, after):
+    """The arbiter's passage without words it added from around it: words at its start or end that the
+    text already has just before or after the passage, where the passage itself starts or ends
+    otherwise."""
+    vt, kt = (v or "").split(), kept.split()
+    if not kt:
+        return v
+    head = next((k for k in range(min(len(before), len(vt) - 1), 0, -1)
+                 if vt[:k] == before[-k:] and vt[k] == kt[0] and vt[0] != kt[0]), 0)
+    tail = next((k for k in range(min(len(after), len(vt) - head - 1), 0, -1)
+                 if vt[-k:] == after[:k] and vt[-k - 1] == kt[-1] and vt[-1] != kt[-1]), 0)
+    return " ".join(vt[head:len(vt) - tail]) if head or tail else v
+
+
 def apply_arbiter(path, vals, unsettled, text_ok, disputes):
     """Values the arbiter was sure of replace the split vote; the others stay open. vals["arbiter"]
     lists the decisions with the number of their dispute."""
@@ -1955,12 +1969,13 @@ def apply_arbiter(path, vals, unsettled, text_ok, disputes):
         if x["attr"] in ("text", "back") and not x["kept"] and not vals.get(x["attr"]):
             vals[x["attr"]] = v
         elif x["attr"] in ("text", "back"):
-            pat = r"\s+".join(map(re.escape, x["kept"].split()))
-            new, k = re.subn(pat, lambda m: v, vals.get(x["attr"]) or "", count=1) if pat else ("", 0)
-            if not k:
+            text = vals.get(x["attr"]) or ""
+            m = re.search(r"\s+".join(map(re.escape, x["kept"].split())), text) if x["kept"].strip() else None
+            if not m:
                 open_text = True
                 continue
-            vals[x["attr"]] = new
+            v = fit_passage(v, x["kept"], text[:m.start()].split(), text[m.end():].split())
+            vals[x["attr"]] = text[:m.start()] + v + text[m.end():]
         elif x["attr"] == "title":
             vals["title"] = v
         else:
@@ -2025,10 +2040,19 @@ SECOND_NOTE = ("SECOND OPINION lines: the second model ({model}) read every desi
                "design of it is read by the second model, then run {q}read{q}.")
 
 
-def passage_disputes(side, mine, theirs, most=6):
+WHOLE_TEXT = {"text": "the whole text of the front: every printed word and number except the title, each as often as "
+                      "it is printed (a name printed a second time, as upside down at the bottom, is written once "
+                      "here, the other print being the title; a number in two corners is written twice), lines "
+                      "joined with ' / '",
+              "back": "the whole text of the back, each word and number as often as it is printed, lines joined "
+                      "with ' / '"}
+
+
+def passage_disputes(side, mine, theirs, most=6, whole=40):
     """The passages where two transcriptions differ, each with two words around it, as disputes; a
-    difference only in the ' / ' between lines doesn't count. More than `most` passages make one
-    dispute of the whole text."""
+    difference only in the ' / ' between lines doesn't count. A text of up to `whole` words, or with
+    more than `most` such passages, is one dispute as a whole: a passage cut out of a short text, where
+    the same words come twice, is hard to judge."""
     a, b = tokens(mine), tokens(theirs)
     words = lambda seq: [t for t in seq if t not in ("/", "\n")]
     spans = []
@@ -2039,8 +2063,9 @@ def passage_disputes(side, mine, theirs, most=6):
             spans[-1][1], spans[-1][3] = i2, j2
         else:
             spans.append([i1, i2, j1, j2])
-    if len(spans) > most:
-        spans = [[0, len(a), 0, len(b)]]
+    if spans and (len(words(a)) <= whole or len(spans) > most):
+        return [{"attr": side, "kept": mine or "", "versions": [mine or "", theirs or ""],
+                 "schema": {"type": "string"}, "what": WHOLE_TEXT[side]}]
     out = []
     for i1, i2, j1, j2 in spans:
         lo, hi = max(i1 - 2, 0), i2 + 2
@@ -2871,16 +2896,16 @@ BOX = r"\[box\](?:\s*%)?"
 
 def drop_boxes(text):
     """Writing boxes go, with the signs that only join them and a label that only names a box
-    ('D = [box]', also before a formula of its own); a caption after a box stays with its label
-    ('G = [box] Gold' is G = Gold)."""
+    ('D = [box]', also before a formula or a sentence of its own); a caption of up to three words
+    after a box stays with its label ('G = [box] Gold' is G = Gold)."""
     out = []
     for line in text.split("\n"):
         if "[box]" not in line:
             out.append(line)
             continue
         line = re.sub(rf"^\s*{LABEL} ?{BOX}\s*$", "", line)
-        line = re.sub(rf"^(\s*){LABEL} ?{BOX}\s*(?=\S+ ?=)", r"\1", line)
-        line = re.sub(rf"({LABEL} ?){BOX} (?=[^\W\d_])", r"\1", line)
+        line = re.sub(rf"({LABEL} ?){BOX} (?=[^\W\d_][^\s=]*(?: [^\s=]+){{0,2}}(?:$| {LABEL}))", r"\1", line)
+        line = re.sub(rf"^\s*{LABEL} ?{BOX}\s*", "", line)
         line = re.sub(rf"(\s*[=+×*/−-]\s*)?{BOX}", "", line)
         line = re.sub(r" {2,}", " ", re.sub(r"^\s*[=+×]?\s*", "", line)).rstrip()
         if line.strip():

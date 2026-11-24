@@ -209,6 +209,9 @@ only some designs print, or print in another place.
 - A component whose content is pictures (symbols on a card, icons on a tile) needs a `list` field
   naming each picture, e.g. "one short name for each separate picture on the disc". A count of them
   alone loses what tells the designs apart.
+- A field that names a symbol or picture is an `enum` of the names you give the ones the contact
+  sheets show (leaf, coins, wheel), never free text: free names differ from reader to reader and from
+  card to card for the same symbol, and each difference costs a second-opinion decision.
 - Options printed with labels (A and B, yes and no) get a field each, so the label stays with its
   option.
 - A value printed only on a back that the deck shares, such as the team or colour of a card, is
