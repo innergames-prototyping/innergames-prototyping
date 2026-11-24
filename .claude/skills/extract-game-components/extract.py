@@ -19,7 +19,8 @@ independent `claude -p` calls (Haiku by default) that each see one component or 
                                     are not read further. Then the second model decides what
                                     readers still split on, each word Tesseract or a proofreader
                                     sees spelled otherwise is read alone, and the second model reads
-                                    two designs of each kind once to compare, and designs short of their siblings
+                                    every design once; where it differs from the majority, the
+                                    second model decides from the image as for a split
     extract.py check                vote, apply overrides, run the consistency checks
     extract.py preview              draw the rules regions on their pages and flag text outside them
     extract.py rules                transcribe every rules region until every word has a majority
@@ -1628,8 +1629,9 @@ def cmd_read(a):
 
 # ---------------------------------------------------------------- second opinions
 # Model calls that check the Haiku majority where more votes can't: a word looked at alone (spelling),
-# the second model choosing between the versions readers split on (arbiter), the second model reading a
-# few designs of each kind once (second opinion), and the second model going over every rules page
+# the second model choosing between the versions readers split on (arbiter), the second model reading
+# every design once and deciding where that read differs from the majority (second opinion), and the
+# second model going over every rules page
 # (audit). Each call is saved under work/calls/<step>/ with its cost, and kept while what it was shown
 # stays the same.
 
@@ -1916,8 +1918,8 @@ def arbiter_call(a, path, imgs, images_text, about, disputes, how=""):
                      "cost_usd": cost, "usage": usage})
 
 
-def arbitrate_design(a, work, cfg, design, members, kind, disputes):
-    path = work / "calls" / "arbiter" / f"{design}.json"
+def arbitrate_design(a, work, cfg, design, members, kind, disputes, step="arbiter"):
+    path = work / "calls" / step / f"{design}.json"
     if (load_json(path) or {}).get("sig") == sig(disputes):
         return
     d = work / "items" / members[0]
@@ -1950,7 +1952,9 @@ def apply_arbiter(path, vals, unsettled, text_ok, disputes):
         if not o.get("sure"):
             open_text |= x["attr"] in ("text", "back")
             continue
-        if x["attr"] in ("text", "back"):
+        if x["attr"] in ("text", "back") and not x["kept"] and not vals.get(x["attr"]):
+            vals[x["attr"]] = v
+        elif x["attr"] in ("text", "back"):
             pat = r"\s+".join(map(re.escape, x["kept"].split()))
             new, k = re.subn(pat, lambda m: v, vals.get(x["attr"]) or "", count=1) if pat else ("", 0)
             if not k:
@@ -1962,13 +1966,15 @@ def apply_arbiter(path, vals, unsettled, text_ok, disputes):
         else:
             vals.setdefault("fields", {})[x["attr"][7:]] = v
         unsettled = [u for u in unsettled if u != x["attr"]]
-        decided.append({"n": n, "attr": x["attr"], "value": v, "why": o.get("why", "")})
-    vals["arbiter"] = decided
+        decided.append({"n": n, "attr": x["attr"], "value": v, "why": o.get("why", ""),
+                        "kept": x.get("second", False) and v == x["versions"][0]})
+    vals["arbiter"] = vals.get("arbiter", []) + decided
     return vals, unsettled, text_ok or not open_text
 
 
-def resolve_design(work, cfg, design, members, reads, kind=None, spelling=True):
-    """`resolve`, then the arbiter's decisions and the spelling the word images showed."""
+def resolve_design(work, cfg, design, members, reads, kind=None, spelling=True, opinions=True):
+    """`resolve`, then the arbiter's decisions, the spelling the word images showed and, where the
+    second opinion differs, the second model's decisions."""
     vals, unsettled, text_ok = resolve(cfg, reads, kind, design_ocr(work, members))
     disputes = disputes_of(cfg, vals, unsettled)
     vals, unsettled, text_ok = apply_arbiter(work / "calls" / "arbiter" / f"{design}.json", vals, unsettled, text_ok,
@@ -1983,6 +1989,10 @@ def resolve_design(work, cfg, design, members, reads, kind=None, spelling=True):
             for attr in ("title", "text", "back"):
                 vals[attr] = apply_fixes(vals.get(attr), rec.get(attr, []))
             vals["spelled"] = [f for attr in ("title", "text", "back") for f in rec.get(attr, [])]
+        if opinions:
+            disputes = opinion_disputes(work, cfg, design, members, vals, unsettled)
+            vals, unsettled, text_ok = apply_arbiter(work / "calls" / "opinion" / f"{design}.json", vals, unsettled,
+                                                     text_ok, disputes)
     return vals, unsettled, text_ok
 
 
@@ -2006,75 +2016,84 @@ def spell_design(a, work, groups, own, design, vals, reads):
     save_json(path, rec)
 
 
-SECOND_NOTE = ("SECOND OPINION lines: the second model ({model}) read the two fullest designs of each kind once, and designs that lack a value or words their siblings have. Where it "
-               "differs from the majority, open the crop. If the majority is right, ignore the line. If the second model "
-               "is right, the readers share a mistake that more votes can't fix: rewrite the kind's description where it "
-               "misleads them, or set {q}\"reader\": \"{model}\"{q} on the kind so that every design of it is read by the "
-               "second model (about ten times a read's cost), then run {q}read{q}.")
+SECOND_NOTE = ("SECOND OPINION lines: the second model ({model}) read every design once, and where its read differs "
+               "from the majority it looked again at the image and decided (ARBITER lines). These lines are what it "
+               "could not settle, and designs it read as another kind. Answer every one: open the crop, and override "
+               "the value where the image shows the second model is right; where the majority is right, leave it. "
+               "Where many designs of a kind differ the same way, the readers share a mistake: rewrite the kind's "
+               "description where it misleads them, or set {q}\"reader\": \"{model}\"{q} on the kind so that every "
+               "design of it is read by the second model, then run {q}read{q}.")
 
 
-def opinion_diffs(cfg, v, out, model):
-    if out["kind"] != v.get("kind"):
-        return [f"kind: majority {v.get('kind')}, {model} {out['kind']}"]
-    out = clean(out)
-    norm = lambda x: None if x is None else re.sub(r"\s+", " ", str(x)).strip().casefold()
-    diffs = []
-    if norm(v.get("title")) != norm(out.get("title")):
-        diffs.append(f"title: majority {v.get('title')!r}, {model} {out.get('title')!r}")
-    theirs = out["fields"].get(v["kind"]) or {}
-    kdef = next(k for k in cfg["kinds"] if k["id"] == v["kind"])
+def passage_disputes(side, mine, theirs, most=6):
+    """The passages where two transcriptions differ, each with two words around it, as disputes; a
+    difference only in the ' / ' between lines doesn't count. More than `most` passages make one
+    dispute of the whole text."""
+    a, b = tokens(mine), tokens(theirs)
+    words = lambda seq: [t for t in seq if t not in ("/", "\n")]
+    spans = []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if op == "equal" or words(a[i1:i2]) == words(b[j1:j2]):
+            continue
+        if spans and i1 - spans[-1][1] <= 4:
+            spans[-1][1], spans[-1][3] = i2, j2
+        else:
+            spans.append([i1, i2, j1, j2])
+    if len(spans) > most:
+        spans = [[0, len(a), 0, len(b)]]
+    out = []
+    for i1, i2, j1, j2 in spans:
+        lo, hi = max(i1 - 2, 0), i2 + 2
+        kept = " ".join(a[lo:hi])
+        out.append({"attr": side, "kept": kept, "versions": [kept, " ".join(a[lo:i1] + b[j1:j2] + a[i2:hi])],
+                    "schema": {"type": "string"}})
+    return out
+
+
+def opinion_disputes(work, cfg, design, members, vals, unsettled):
+    """Where the second model's read of a design differs from its resolved values, as disputes for the
+    arbiter: the title, each field and each passage of the text. Values still unsettled are left out."""
+    rec = load_json(work / "calls" / "second" / f"{design}.json")
+    if (not rec or "kind" in unsettled or rec["output"]["kind"] != vals.get("kind")
+            or rec.get("sig") != sig(image_id(work, members[0]), kind_hashes(cfg).get(vals.get("kind")), rec.get("model"))):
+        return []
+    out = clean(rec["output"])
+    layer = load_json(work / "items" / members[0] / "layer.json", {})
+    ocr = load_json(work / "items" / members[0] / "ocr.json", {}).get("text", "")
+    norm = lambda x: None if x is None else re.sub(r"\s+", " ", str(x)).strip()
+    disputes = []
+    title = layer_forms(out.get("title"), layer.get("front"), ocr)
+    if "title" not in unsettled and norm(vals.get("title")) != norm(title):
+        disputes.append({"attr": "title", "versions": [vals.get("title"), title], "schema": {"type": ["string", "null"]}})
+    theirs = out["fields"].get(vals["kind"]) or {}
+    kdef = next(k for k in cfg["kinds"] if k["id"] == vals["kind"])
     for f in kdef.get("fields", []):
-        x, y = (v.get("fields") or {}).get(f["name"]), theirs.get(f["name"])
+        x, y = (vals.get("fields") or {}).get(f["name"]), theirs.get(f["name"])
         if f["type"] == "list":
             same = sorted(map(entry_key, x or [])) == sorted(map(entry_key, y or []))
         else:
             same = norm(x) == norm(y)
-        if not same:
-            diffs.append(f"fields.{f['name']}: majority {json.dumps(x, ensure_ascii=False)}, "
-                         f"{model} {json.dumps(y, ensure_ascii=False)}")
-    mine = set(layer_tokens(f"{v.get('title') or ''} {v.get('text') or ''} {v.get('back') or ''}"))
-    other = set(layer_tokens(f"{out.get('title') or ''} {out.get('text') or ''} {out.get('back_text') or ''}"))
-    more, less = sorted(w for w in other - mine if len(w) > 1), sorted(w for w in mine - other if len(w) > 1)
-    if more or less:
-        diffs.append(f"text: {model} also reads {' '.join(more[:10]) or '-'}; the majority also has "
-                     f"{' '.join(less[:10]) or '-'}")
-    return diffs
+        if not same and f"fields.{f['name']}" not in unsettled:
+            disputes.append({"attr": f"fields.{f['name']}", "versions": [x, y], "schema": field_schema(f)})
+    disputes += passage_disputes("text", vals.get("text"), layer_forms(out.get("text"), layer.get("front"), ocr))
+    if "back_text" in out:
+        disputes += passage_disputes("back", vals.get("back"), layer_forms(out["back_text"], layer.get("back"), ocr))
+    return [x | {"second": True} for x in disputes]
 
 
-def odd_designs(designs, ds):
-    """Designs of one kind whose reading looks short of its siblings': a field null that at least
-    three quarters of the kind's designs fill, or text with fewer words than another design with the
-    same title. All readers missing the same value leaves no dispute to flag."""
-    out = []
-    for name in {f for d in ds for f in (designs[d].get("fields") or {})}:
-        filled = [d for d in ds if (designs[d].get("fields") or {}).get(name) not in (None, [], "")]
-        if len(ds) >= 4 and len(filled) >= 0.75 * len(ds):
-            out += [d for d in ds if d not in filled]
-    by_title = defaultdict(list)
-    for d in ds:
-        if designs[d].get("title"):
-            by_title[bare(designs[d]["title"])].append(d)
-    for same in by_title.values():
-        words = {d: set(layer_tokens(designs[d].get("text") or "")) for d in same}
-        out += [d for d in same if any(words[d] < words[e] for e in same)]
-    return out
+def short(v, n=160):
+    v = json.dumps(v, ensure_ascii=False)
+    return v if len(v) <= n else v[:n] + '..."'
 
 
-def second_opinions(a, work, cfg, groups, designs):
-    """One read by the second model of the two fullest settled designs of each kind, compared with the
-    majority. Readers of one model share mistakes (a symbol they all misname, a value they all take from
-    the wrong place) that voting can't see; a model that reads differently can."""
-    by_kind, own, hashes = defaultdict(list), own_backs(groups), kind_hashes(cfg)
-    for d, v in designs.items():
-        if (not v["unsettled"] and v.get("kind") in hashes and v["kind"] != "other"
-                and kind_reader(cfg, v["kind"]) in (None, a.model)):
-            by_kind[v["kind"]].append(d)
-    picks = []
-    for ds in by_kind.values():
-        ds.sort(key=lambda d: (-sum(x is not None for x in (designs[d].get("fields") or {}).values()),
-                               -len(designs[d].get("text") or ""), d))
-        picks += ds[:2] + odd_designs(designs, ds)
-    picks = list(dict.fromkeys(picks))
+def second_opinions(a, work, cfg, groups, designs, reads):
+    """The second model reads every design whose kind is settled once; where that read differs from the
+    majority, it decides from the image as the arbiter does for a split. Readers of one model share
+    mistakes (a symbol they all misname, a value they all take from the wrong place, a line they all
+    skip) that voting can't see; a model that reads differently can."""
+    own, hashes, overrides = own_backs(groups), kind_hashes(cfg), cfg.get("overrides", {})
+    picks = [d for d, v in designs.items() if "kind" not in v["unsettled"] and v.get("kind") in hashes
+             and v["kind"] != "other" and kind_reader(cfg, v["kind"]) in (None, a.model)]
 
     def one(design):
         key = groups["designs"][design][0]
@@ -2098,12 +2117,30 @@ def second_opinions(a, work, cfg, groups, designs):
         save_json(path, rec)
         return rec
 
-    report = []
+    report, jobs = [], []
     for design, rec in zip(picks, parallel(one, picks, a.jobs)):
-        diffs = opinion_diffs(cfg, designs[design], rec["output"], a.second_model) if rec else []
-        if diffs:
-            report.append({"design": design, "kind": designs[design]["kind"], "diffs": diffs,
-                           "image": str(work / "items" / rec["item"] / "front.png")})
+        ms = groups["designs"][design]
+        image = str(work / "items" / ms[0] / "front.png")
+        if not rec:
+            continue
+        if rec["output"]["kind"] != designs[design]["kind"]:
+            report.append({"design": design, "kind": designs[design]["kind"], "image": image,
+                           "diffs": [f"kind: majority {designs[design]['kind']}, {a.second_model} {rec['output']['kind']}"]})
+            continue
+        kind = overrides.get(design, {}).get("set", {}).get("kind")
+        vals, unsettled, _ = resolve_design(work, cfg, design, ms, reads[design], kind, opinions=False)
+        disputes = opinion_disputes(work, cfg, design, ms, vals, unsettled)
+        if disputes:
+            jobs.append((design, ms, vals["kind"], disputes))
+    parallel(lambda j: arbitrate_design(a, work, cfg, *j, step="opinion"), jobs, a.jobs)
+    for design, ms, kind, disputes in jobs:
+        rec = load_json(work / "calls" / "opinion" / f"{design}.json") or {}
+        got = rec.get("output", {}) if rec.get("sig") == sig(disputes) else {}
+        open_ = [x for n, x in enumerate(disputes, 1) if not (got.get(f"d{n}") or {}).get("sure")]
+        if open_:
+            report.append({"design": design, "kind": kind, "image": str(work / "items" / ms[0] / "front.png"),
+                           "diffs": [f"{x['attr']}: majority {short(x['versions'][0])}, {a.second_model} {short(x['versions'][1])}"
+                                     for x in open_]})
     save_json(work / "second.json", {"model": a.second_model, "checked": picks, "differ": report})
 
 
@@ -2135,7 +2172,7 @@ def second_pass(a, work, cfg):
         vals, _, _ = resolve_design(work, cfg, d, ms, reads[d], kind, spelling=False)
         spell_design(a, work, groups, own, d, vals, reads[d])
     parallel(spell, todo, a.jobs)
-    second_opinions(a, work, cfg, groups, build_resolved(work, cfg)[1])
+    second_opinions(a, work, cfg, groups, build_resolved(work, cfg)[1], reads)
     print(f"spent ${total_cost(work) - before:.4f} on the arbiter ({len(jobs)} designs), word images and second opinions")
 
 
@@ -2541,7 +2578,7 @@ def cmd_check(a):
               f"(images: work/items/<first member>/front.png, listed in check.json)")
     if report["layer"] or any(report["layer_common"].values()):
         print(HELP["layer"])
-    decided = [(d, x) for d, v in designs.items() for x in v.get("arbiter", [])]
+    decided = [(d, x) for d, v in designs.items() for x in v.get("arbiter", []) if not x.get("kept")]
     for d, x in decided:
         print(f"ARBITER {d}: {x['attr']} = {json.dumps(x['value'], ensure_ascii=False)} ({x['why']}) "
               f"image={work / 'items' / designs[d]['members'][0] / 'front.png'}")
@@ -2557,6 +2594,17 @@ def cmd_check(a):
             print(f"SECOND OPINION {s['design']} ({s['kind']}): " + "; ".join(s["diffs"]) + f" image={s['image']}")
     if second.get("differ"):
         print(SECOND_NOTE.format(model=second.get("model"), q="`"))
+    same_words = defaultdict(list)
+    for d, v in designs.items():
+        if v.get("kind") not in (None, "other"):
+            same_words[(v["kind"], tuple(layer_tokens(f"{v.get('title') or ''} {v.get('text') or ''}")))].append(d)
+    split = [ds for ds in same_words.values() if len({designs[d].get("title") for d in ds}) > 1]
+    for ds in split:
+        print("SAME WORDS " + ", ".join(f"{d} (title {designs[d].get('title')!r})" for d in ds)
+              + f" image={work / 'items' / designs[ds[0]]['members'][0] / 'front.png'}")
+    if split:
+        print("SAME WORDS lines are designs that print the same words but were given different titles. Open them: "
+              "where the print is the same, override them to the same title and text.")
     for c in report["checks"]:
         print(f"CHECK {c}")
     for c in report["back_checks"]:
@@ -2589,10 +2637,10 @@ printed, in reading order: headings, paragraphs, list items, tables and captions
   black, white, grey. List bullets are not such dots: start the list item with '- '.
 - Write each picture (pictured cards, tokens, boards, sheets, diagrams, icons, logos, QR codes) as just
   [image], and do not transcribe text printed inside it.
-- Leave out page numbers, headers and footers, and boxes or lines meant for writing in, with whatever is
-  written in them and the signs that only join such boxes ([4] + [5] = [9]). Keep a box's printed label
-  and caption: 'G = [box] Gold' is G = Gold. A label with nothing printed after it but the box
-  ('D = [box]') goes with the box.
+- Leave out page numbers, headers and footers.
+- Write each box or line meant for writing in as [box], and leave out whatever is written in it. Write
+  the signs and labels around such boxes as printed: 'D = [box]', 'G = [box] Gold',
+  '[box] + [box] = [box]'. A later step removes the boxes.
 - Plain text only: no bold or italics markup. Start heading lines with '# '. Start list items with their
   number ('1. ') or with '- '. Write table rows with ' | ' between cells.
 - Text cut off at the region's edge: transcribe what is visible.
@@ -2817,8 +2865,31 @@ def rules_setup(work, cfg):
     return regions, rdir, keys, crops
 
 
+LABEL = r"[^\s=\[\]]{1,4} ?="
+BOX = r"\[box\](?:\s*%)?"
+
+
+def drop_boxes(text):
+    """Writing boxes go, with the signs that only join them and a label that only names a box
+    ('D = [box]', also before a formula of its own); a caption after a box stays with its label
+    ('G = [box] Gold' is G = Gold)."""
+    out = []
+    for line in text.split("\n"):
+        if "[box]" not in line:
+            out.append(line)
+            continue
+        line = re.sub(rf"^\s*{LABEL} ?{BOX}\s*$", "", line)
+        line = re.sub(rf"^(\s*){LABEL} ?{BOX}\s*(?=\S+ ?=)", r"\1", line)
+        line = re.sub(rf"({LABEL} ?){BOX} (?=[^\W\d_])", r"\1", line)
+        line = re.sub(rf"(\s*[=+×*/−-]\s*)?{BOX}", "", line)
+        line = re.sub(r" {2,}", " ", re.sub(r"^\s*[=+×]?\s*", "", line)).rstrip()
+        if line.strip():
+            out.append(line)
+    return "\n".join(out)
+
+
 def region_reads(rdir, key):
-    return [load_json(p)["text"] for p in sorted((rdir / "reads").glob(f"{key}.read*.json"))]
+    return [drop_boxes(load_json(p)["text"]) for p in sorted((rdir / "reads").glob(f"{key}.read*.json"))]
 
 
 def rules_reads(a, work, cfg, spent):
@@ -2844,7 +2915,7 @@ def rules_reads(a, work, cfg, spent):
             save_json(rdir / "reads" / f"{keys[i]}.read{n}.json", {"text": text, "cost_usd": cost, "model": a.model,
                                                                          "usage": usage})
             spent.append(cost)
-            return text
+            return drop_boxes(text)
         return run
 
     def ocr_task(i):
@@ -3209,7 +3280,7 @@ def cmd_cost(a):
     print(f"rules reads: {len(rules)} calls, ${sum(r['cost_usd'] for r in rules):.4f}")
     print(f"proofreading reads: {len(proofs)} calls, ${sum(r['cost_usd'] for r in proofs):.4f}")
     for step, what in (("arbiter", "arbiter (designs)"), ("rules_arbiter", "arbiter (rules)"), ("spell", "word images"),
-                       ("second", "second opinions"), ("audit", "rules audit")):
+                       ("second", "second opinions"), ("opinion", "arbiter (second opinions)"), ("audit", "rules audit")):
         calls = [load_json(p) for p in (work / "calls" / step).glob("*.json")]
         print(f"{what}: {len(calls)} calls, ${sum(r.get('cost_usd', 0) for r in calls):.4f}")
     print(f"total: ${total_cost(work):.4f}")

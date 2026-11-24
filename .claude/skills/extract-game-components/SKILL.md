@@ -32,8 +32,9 @@ item or region as a hint, a rules region whose read has exactly the text layer's
 that read, and `check` and `rules` flag words the text layer has that the reading lacks.
 
 A second, stronger model (Sonnet) checks the readers where more votes can't help: it decides values
-the readers still split on after five reads (the **arbiter**), reads two designs of each kind once, and any design
-that lacks a value or words its siblings have, to compare with the majority (**second opinions**), and goes over every rules page block by block against
+the readers still split on after five reads (the **arbiter**), reads every design once and, where
+its read differs from the majority, looks again at the image and decides (**second opinions**), and
+goes over every rules page block by block against
 `rules.txt` (the **audit**). Every word that Tesseract or a proofreader sees spelled differently from
 the transcription is cut out and read on its own, which keeps printed typos that readers of a whole
 region correct; where the word alone shows the printed spelling, the script puts it back.
@@ -218,8 +219,10 @@ only some designs print, or print in another place.
   track has, and a `list` field of the special spaces, each with its number and what is printed in it,
   a picture included ("6: bridge picture, Bridge, go to 12", "5: goose"). Where the spaces are
   numbered, every numbered space goes in that list, whatever its colour or shape: a space that differs
-  from the rest (a dark space next to a card deck, a corner) is the one most easily left out. Describe
-  the field so that a part's reader lists only spaces whose number is printed whole in that part.
+  from the rest (a dark space next to a card deck, a corner) is the one most easily left out. A space
+  without words of its own is described by what is printed beside it, such as the name of the card
+  deck placed there ("6: card space, Kanskaart"), never as "no label". Describe the field so that a
+  part's reader lists only spaces whose number is printed whole in that part.
 - `count_in_rules` and `expect` come only from numbers printed in the rules: `expect` entries look
   like `{"kind": "k", "where": {"field": "value"}, "count": 20, "distribution": {"gold": {"1": 8, "2": 12}}}`
   (`where` can also filter on `title`). Both count the files' items plus `rules_items`.
@@ -260,7 +263,9 @@ or fields makes `read` read every design of that kind again from the start (`rea
 its values come out wrong; when readers only word a value differently, decide it with an override.
 
 After the reading, `read` sends what readers still split on to the arbiter, checks spelling word by
-word, and gets the second opinions, all before `check`. A kind whose description most readers say
+word, and gets the second opinions, all before `check`. Every SECOND OPINION and SAME WORDS line that
+`check` prints is one the script couldn't settle: answer each one before you finish, by opening its
+crop and either overriding the value or deciding the majority is right. A kind whose description most readers say
 doesn't match, and designs read sideways, are left out of that until you fix them.
 
 Each rules region is also transcribed by Tesseract (OCR). A region whose first read has exactly
