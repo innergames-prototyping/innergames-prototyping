@@ -4,6 +4,7 @@ A session uses only what the app gives it. It loads nothing from the user's own 
 Code setup: no CLAUDE.md, settings, skills, hooks, memory or MCP servers, and no built-in tools.
 """
 
+import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -56,4 +57,6 @@ def isolated_options(
         ),
         max_turns=extras.max_turns,
         max_buffer_size=MAX_MESSAGE_BYTES,
+        # The SDK's bundled claude is a generic Linux binary, which NixOS can't run.
+        cli_path=shutil.which("claude"),
     )
