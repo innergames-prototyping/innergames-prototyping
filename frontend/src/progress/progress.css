@@ -1,0 +1,338 @@
+/* Styles of the progress views. They follow src/index.css: system colours, so light and dark. */
+
+.pg-bar {
+  height: 0.5rem;
+  border-radius: 8px;
+  background: color-mix(in srgb, GrayText 20%, transparent);
+  overflow: hidden;
+}
+
+.pg-bar-fill {
+  height: 100%;
+  background: Highlight;
+  transition: width 0.6s ease;
+}
+
+.pg-bar-unknown {
+  width: 30%;
+  animation: pg-slide 1.4s ease-in-out infinite;
+}
+
+@keyframes pg-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+.pg-meta {
+  color: GrayText;
+  font-size: 0.9em;
+}
+.pg-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pg-empty {
+  color: GrayText;
+  font-style: italic;
+}
+.pg-activity {
+  margin: 0.25rem 0 1rem;
+}
+
+section[class^='pg-'] {
+  border: 1px solid color-mix(in srgb, GrayText 35%, transparent);
+  border-radius: 8px;
+  padding: 1rem;
+  margin: 1rem 0;
+}
+
+section[class^='pg-'] > header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+/* View 1 */
+
+.pg-steps ol {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0;
+  margin: 0 0 0.75rem;
+  list-style: none;
+}
+
+.pg-step {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 3px solid color-mix(in srgb, GrayText 30%, transparent);
+  color: GrayText;
+}
+
+.pg-step-done {
+  border-top-color: Highlight;
+  color: inherit;
+}
+.pg-step-active {
+  border-top-color: Highlight;
+  color: inherit;
+  font-weight: 600;
+}
+
+.pg-step-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  font-size: 0.8rem;
+}
+
+.pg-step-done .pg-step-dot {
+  background: Highlight;
+  border-color: Highlight;
+  color: HighlightText;
+}
+.pg-step-active .pg-step-dot {
+  border-color: Highlight;
+  animation: pg-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pg-pulse {
+  50% {
+    box-shadow: 0 0 0 0.35rem color-mix(in srgb, Highlight 25%, transparent);
+  }
+}
+
+.pg-counts {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.pg-count {
+  display: grid;
+  grid-template-columns: 11rem 1fr 6rem;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.pg-count .pg-num {
+  text-align: right;
+}
+
+/* Stage strip of views 2 and 3 */
+
+.pg-strip {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  font-size: 0.85em;
+}
+
+.pg-strip li {
+  padding: 0.15rem 0.6rem;
+  border-radius: 8px;
+  color: GrayText;
+  background: color-mix(in srgb, GrayText 10%, transparent);
+}
+
+.pg-strip-done {
+  color: inherit !important;
+}
+.pg-strip-active {
+  color: HighlightText !important;
+  background: Highlight !important;
+}
+
+/* View 2 */
+
+.pg-shoulder-body {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 1rem;
+}
+
+.pg-look {
+  margin: 0;
+  min-width: 0;
+}
+.pg-look figcaption {
+  margin-bottom: 0.5rem;
+}
+
+.pg-look > img {
+  display: block;
+  width: 100%;
+  max-height: 28rem;
+  object-fit: contain;
+  background: color-mix(in srgb, GrayText 12%, transparent);
+  border-radius: 8px;
+}
+
+.pg-filmstrip {
+  display: flex;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+  overflow-x: auto;
+}
+
+.pg-filmstrip button {
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+
+.pg-filmstrip button.pg-picked {
+  border-color: Highlight;
+}
+.pg-filmstrip img {
+  display: block;
+  height: 3.5rem;
+  border-radius: 4px;
+}
+
+.pg-readers {
+  min-width: 0;
+}
+
+.pg-readers ul {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+  max-height: 30rem;
+  overflow-y: auto;
+}
+
+.pg-readers li {
+  display: grid;
+  grid-template-columns: 3.5rem 1fr;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid color-mix(in srgb, GrayText 15%, transparent);
+  animation: pg-in 0.5s ease;
+}
+
+.pg-readers li img {
+  width: 3.5rem;
+  max-height: 3.5rem;
+  object-fit: contain;
+}
+
+@keyframes pg-in {
+  from {
+    background: color-mix(in srgb, Highlight 20%, transparent);
+  }
+}
+
+/* View 3 */
+
+.pg-mosaic-total {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.pg-mosaic-body {
+  display: grid;
+  grid-template-columns: 1fr 8rem;
+  gap: 1rem;
+}
+
+.pg-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(3.5rem, 1fr));
+  gap: 0.35rem;
+  align-content: start;
+}
+
+.pg-tile,
+.pg-region {
+  position: relative;
+  margin: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  outline: 2px solid transparent;
+  transition:
+    filter 0.8s ease,
+    opacity 0.8s ease;
+}
+
+.pg-tile img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+.pg-regions {
+  display: grid;
+  gap: 0.35rem;
+  align-content: start;
+}
+.pg-region img {
+  display: block;
+  width: 100%;
+  max-height: 4rem;
+  object-fit: cover;
+  object-position: top;
+}
+.pg-region span {
+  display: block;
+  padding: 0.5rem;
+  font-size: 0.8em;
+  color: GrayText;
+}
+
+.pg-unread {
+  filter: grayscale(1);
+  opacity: 0.3;
+}
+.pg-reading {
+  filter: grayscale(0.6);
+  opacity: 0.7;
+  outline-color: Highlight;
+}
+.pg-read {
+  filter: none;
+  opacity: 1;
+}
+.pg-flagged {
+  outline-color: crimson;
+}
+
+.pg-copies {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  padding: 0 0.25rem;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  background: Canvas;
+}
+
+@media (max-width: 40rem) {
+  .pg-shoulder-body,
+  .pg-mosaic-body {
+    grid-template-columns: 1fr;
+  }
+  .pg-count {
+    grid-template-columns: 8rem 1fr 5rem;
+  }
+}
