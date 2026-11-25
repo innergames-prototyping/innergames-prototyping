@@ -3,12 +3,14 @@
 The `RunManager` lives in `request.app.state.runs` (set in `app/main.py`).
 """
 
+import asyncio
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 
+from .progress import Progress, progress
 from .runs import RunBusyError, RunEvent, RunManager, RunNotFoundError, RunStatus
 from .workspace import ExtractionError
 
@@ -66,6 +68,15 @@ async def get_events(
         return _runs(request).events(run_id, after)
     except RunNotFoundError as e:
         raise _not_found(run_id) from e
+
+
+@router.get("/{run_id}/progress")
+async def get_progress(request: Request, run_id: str) -> Progress:
+    try:
+        ws = _runs(request).workspace(run_id)
+    except RunNotFoundError as e:
+        raise _not_found(run_id) from e
+    return await asyncio.to_thread(progress, ws)
 
 
 @router.get("/{run_id}/files/{path:path}")

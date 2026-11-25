@@ -172,6 +172,24 @@ def test_patched_skill_copy_is_reported(fake_claude, manager):
     assert warnings == ["the extraction changed its copy of the skill: extract.py"]
 
 
+def test_log_has_each_line_while_the_session_runs(fake_claude, manager):
+    fake_claude("hang")
+
+    async def scenario():
+        run_id = manager.start({"rules.pdf": b"%PDF-1.4"}).id
+        workdir = manager.workspace(run_id).work / "skill"
+        while not (workdir / "child.pid").exists():
+            await asyncio.sleep(0.05)
+        lines = (workdir / "claude.jsonl").read_text().splitlines()
+        manager.cancel(run_id)
+        await manager.wait()
+        return lines
+
+    lines = asyncio.run(scenario())
+
+    assert [json.loads(line)["type"] for line in lines] == ["assistant"]
+
+
 def test_cancel_stops_the_session_and_what_it_started(fake_claude, manager):
     fake_claude("hang")
 

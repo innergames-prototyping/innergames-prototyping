@@ -134,7 +134,8 @@ async def run_skill(
 async def run_claude(workdir: Path, on_event: EventSink) -> tuple[int, dict | None]:
     result = None
     with (
-        (workdir / "claude.jsonl").open("wb") as log,
+        # Unbuffered, so the run's progress (progress.py) sees each line as it comes.
+        (workdir / "claude.jsonl").open("wb", buffering=0) as log,
         (workdir / "claude.err").open("wb") as err,
     ):
         # Read results come back as base64 images, so a single line of output can be megabytes long.
