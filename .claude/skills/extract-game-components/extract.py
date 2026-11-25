@@ -61,14 +61,16 @@ TILE_SIDE = 2000  # a component more than twice MAX_SIDE is also read in tiles o
 PREVIEW_SIDE = 1400
 SURVEY_PAGES = 12  # pages per survey sheet: one image instead of twelve previews
 
-DIRECTIONS = ["upright", "bottom to top", "top to bottom", "upside down", "no text"]
+OCR_LANGS = "eng+nld"  # in tests as good as each game's own language, so it needn't be set per game
+DIRECTIONS = ["upright", "bottom to top", "top to bottom", "upside down", "several directions", "no text"]
 TURN = {"bottom to top": 90, "top to bottom": 270, "upside down": 180}  # clockwise turn that makes it upright
 ORIENTATION_NEXT = (
-    "Designs read sideways were read only once. Check one crop per ORIENTATION line. If it is really not "
+    "Designs read sideways were read only twice. Check one crop per ORIENTATION line. If it is really not "
     "upright, fix `rotate` / `rotate_items` and run `crop && group`. Positions turn with the item (a strip "
     "on the left of a sideways card runs along the top of the upright one), so then open one turned crop of "
     "each kind named and rewrite every position in that kind's description and fields for the turned crop. "
-    "Then run `read`; reads of unchanged crops are kept. If a crop is upright, record "
+    "Then run `read`; reads of unchanged crops are kept. If a crop is upright, or its text runs in several "
+    "directions so that no turn makes it upright (a round board), record "
     "`{\"set\": {\"orientation\": \"upright\"}, \"reason\": \"...\"}` for its design in `overrides` and run `read` again.")
 ONLY_THE_IMAGE = ("Decide only from the image: never guess, and never set a value to agree with the rules or a count "
                   "check. If the image doesn't settle it, leave it.")
@@ -1108,7 +1110,7 @@ def reader_prompt(cfg, has_back, own_back=False, grid=(0, 0), layer=None):
         "apart (filled or hollow, colour, shape). Don't describe pictures or decoration.",
         "- text_direction: which way the main printed text (title, labels) runs in image 1 as you see it: "
         "'upright', 'bottom to top' (lines run upwards), 'top to bottom' (lines run downwards), "
-        "'upside down', or 'no text'.",
+        "'upside down', 'several directions' (the main text runs different ways, as around a round board, so no single turn makes it upright), or 'no text'.",
         "- kind: which kind this is, judged only from what is printed.",
         "- fields: fill only the object for that kind, using your observations; set every other kind's "
         "object to null. Use null for a value that is not printed or cannot be read.",
@@ -1154,13 +1156,35 @@ def vote(values, key=lambda v: json.dumps(v, sort_keys=True)):
 LIST_FILLER = {"a", "an", "the", "de", "het", "een", "le", "la", "les", "un", "une", "des"}
 
 
-def list_key(v):
-    """Lists vote ignoring case, punctuation and articles in their entries. Order still counts: on a
-    board it is the order of the spaces."""
-    if not isinstance(v, list):
-        return json.dumps(v)
-    norm = lambda x: " ".join(w for w in re.sub(r"[^\w\s]", " ", str(x).casefold()).split() if w not in LIST_FILLER)
-    return json.dumps([norm(x) for x in v])
+def entry_key(x):
+    """A list entry as voted: case, punctuation, articles and readers' notes in brackets left out."""
+    x = re.sub(r"\([^)]*\)", " ", str(x).casefold())
+    return " ".join(w for w in re.sub(r"[^\w\s]", " ", x).split() if w not in LIST_FILLER)
+
+
+def vote_list(got, seen=frozenset()):
+    """Per entry rather than per list: one misread or cut-off entry no longer costs a whole board
+    its majority. An entry stays when two reads list it, or one does and Tesseract sees all its
+    words; entries one read alone lists are returned as dropped. Entries keep the order the reads
+    give them (median relative position)."""
+    if len(got) < 2:
+        return False, None, []
+    count, forms, pos = Counter(), defaultdict(Counter), defaultdict(list)
+    for v in got:
+        if not isinstance(v, list):
+            continue
+        keys = [entry_key(x) for x in v]
+        for i, (k, x) in enumerate(zip(keys, v)):
+            if k and k not in keys[:i]:
+                count[k] += 1
+                forms[k][json.dumps(x, ensure_ascii=False)] += 1
+                pos[k].append(i / max(1, len(v) - 1))
+    keep = [k for k, n in count.items() if n >= 2 or all(w in seen for w in k.split())]
+    keep.sort(key=lambda k: sorted(pos[k])[len(pos[k]) // 2])
+    form = lambda k: json.loads(forms[k].most_common(1)[0][0])
+    value = [form(k) for k in keep] or None
+    filled = sum(1 for v in got if isinstance(v, list) and v)
+    return value is not None or filled < 2, value, [form(k) for k in count if k not in keep]
 
 
 def clean(out):
@@ -1180,10 +1204,11 @@ def placed_elsewhere(spans, text):
     return [s for s in spans if any(w not in have for alt in s["alternatives"] for w in alt.split() if w != "/")]
 
 
-def resolve(cfg, reads, kind=None):
+def resolve(cfg, reads, kind=None, seen=frozenset()):
     """Per-attribute majority over a design's reads. Returns (values, unsettled, text_settled).
     `kind` comes from an override; its fields are then voted among the reads that filled them in,
-    so fields the override doesn't set still need a majority."""
+    so fields the override doesn't set still need a majority. `seen` holds the words Tesseract
+    reads on the item; it settles passages and list entries that only some readers wrote."""
     outs = [clean(r["output"]) for r in reads]
     if kind is None:
         ok, kind, _ = vote([o["kind"] for o in outs])
@@ -1205,16 +1230,26 @@ def resolve(cfg, reads, kind=None):
     kdef = next((k for k in cfg["kinds"] if k["id"] == kind), {"fields": []})
     for f in kdef.get("fields", []):
         got = [o["fields"][kind].get(f["name"]) for o in same if o["fields"].get(kind) is not None]
-        ok, v, _ = vote(got, key=list_key) if f["type"] == "list" else vote(got)
-        fields[f["name"]] = json.loads(v) if ok else None
+        if f["type"] == "list":
+            ok, v, dropped = vote_list(got, seen)
+            if dropped:
+                votes[f"dropped.{f['name']}"] = dropped
+        else:
+            ok, v, _ = vote(got)
+            v = json.loads(v) if ok else None
+        fields[f["name"]] = v if ok else None
         if not ok:
             unsettled.append(f"fields.{f['name']}")
             votes[f"fields.{f['name']}"] = got
     vals["fields"] = fields
     texts = [o["text"] for o in same]
+    # Tesseract not seeing a word only counts against it on an item it reads well: on curved or
+    # decorated text it sees next to nothing, and would side with whatever fragment it does see.
+    agreed = set.intersection(*(set(re.findall(r"[^\W_]+", (t or "").casefold())) for t in texts)) if texts else set()
+    picker = seen if agreed and len(agreed & seen) >= 0.8 * len(agreed) else frozenset()
     ok, unresolved = True, []
     if any(texts):
-        text, unresolved = merge_reads([t or "" for t in texts])
+        text, unresolved = merge_reads([t or "" for t in texts], picker)
         unresolved = placed_elsewhere(unresolved, text)
         vals["text"], ok = text.strip() or None, not unresolved
         if unresolved:
@@ -1224,7 +1259,7 @@ def resolve(cfg, reads, kind=None):
     backs = [o.get("back_text") for o in same if "back_text" in o]
     vals["back"] = None
     if any(backs):
-        back, back_unresolved = merge_reads([b or "" for b in backs])
+        back, back_unresolved = merge_reads([b or "" for b in backs], picker)
         back_unresolved = placed_elsewhere(back_unresolved, back)
         vals["back"] = back.strip() or None
         if back_unresolved:
@@ -1298,7 +1333,7 @@ def read_as_text(kinds):
 
 ORIENT_PROMPT = ("Image 1 is one printed game component. Which way does its main printed text (title, labels) run "
                  "in the image as you see it: 'upright', 'bottom to top' (lines run upwards), 'top to bottom' (lines "
-                 "run downwards), 'upside down', or 'no text'?")
+                 "run downwards), 'upside down', 'several directions' (the main text runs different ways, as around a round board, so no single turn makes it upright), or 'no text'?")
 ORIENT_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["text_direction"],
                  "properties": {"text_direction": {"enum": DIRECTIONS}}}
 
@@ -1413,8 +1448,8 @@ def mismatched_kinds(reads):
 
 def component_reads(a, work, cfg, spent):
     """Queue entries that read every design until every value has a majority. A design gets one
-    read first; if it is read sideways it is not read further, so the bulk of its reading waits
-    until it is turned."""
+    read first; one read sideways gets a second and no more, so the bulk of its reading waits until
+    it is turned, while a component no turn makes upright still has two reads to vote with."""
     groups = load_json(work / "groups.json")
     own = own_backs(groups)
     overrides = cfg.get("overrides", {})
@@ -1453,8 +1488,10 @@ def component_reads(a, work, cfg, spent):
     def more(design):
         rs = reads[design]
         ov = overrides.get(design, {}).get("set", {})
-        upright = ov.get("orientation") == "upright"
-        if busy[design] or failed[design] >= 2 or len(rs) >= a.max_reads or (orientation(rs) and not upright):
+        upright = any(overrides.get(k, {}).get("set", {}).get("orientation") == "upright"
+                      for k in [design] + groups["designs"][design])
+        sideways = orientation(rs) and not upright
+        if busy[design] or failed[design] >= 2 or len(rs) >= a.max_reads or (sideways and len(rs) >= a.reads):
             return []
         if rs and not ov.get("kind") and Counter(r["output"]["kind"] for r in rs).most_common(1)[0][0] in mismatched_kinds(reads):
             return []
@@ -1463,8 +1500,10 @@ def component_reads(a, work, cfg, spent):
         elif len(rs) < a.reads:
             need = a.reads - len(rs)
         else:
-            _, unsettled, text_ok = resolve(cfg, rs, ov.get("kind"))
-            need = 1 if unsettled or not text_ok else 0
+            vals, unsettled, text_ok = resolve(cfg, rs, ov.get("kind"), design_ocr(work, groups["designs"][design]))
+            # An entry one read alone lists gets one more read to be confirmed or dropped.
+            dropped = any(k.startswith("dropped.") for k in vals.get("votes", {})) and len(rs) < 3
+            need = 1 if unsettled or not text_ok or dropped else 0
         out = []
         for _ in range(need):
             busy[design] += 1
@@ -1493,6 +1532,9 @@ def reread_note(work, cfg, only):
 def cmd_read(a):
     work, cfg = Path(a.work), load_config(a)
     spent = []
+    with ThreadPoolExecutor(a.jobs) as ex:
+        list(ex.map(lambda k: item_ocr(work, k), [k for ms in load_json(work / "groups.json")["designs"].values()
+                                                   for k in ms[:1] if (work / "items" / k).exists()]))
     queue = component_reads(a, work, cfg, spent)
     reread_note(work, cfg, a.designs)
     do_rules = bool(cfg.get("rules_regions")) and not a.designs
@@ -1533,7 +1575,8 @@ def build_resolved(work, cfg):
         if not reads:
             designs[design] = {"members": members, "reads": 0, "unsettled": ["unread"]}
             continue
-        vals, unsettled, text_ok = resolve(cfg, reads, overrides.get(design, {}).get("set", {}).get("kind"))
+        vals, unsettled, text_ok = resolve(cfg, reads, overrides.get(design, {}).get("set", {}).get("kind"),
+                                           design_ocr(work, members))
         unanimous = all(r["output"] == reads[0]["output"] for r in reads) or (
             not unsettled and len({json.dumps(r["output"]["fields"], sort_keys=True) for r in reads}) == 1
             and len({r["output"]["kind"] for r in reads}) == 1)
@@ -1846,10 +1889,22 @@ def space_dots(text):
     return re.sub(r"(●\([a-z]+\))(?=[●\w])", r"\1 ", re.sub(r"(\S)(?=●\()", r"\1 ", text))
 
 
-def merge_reads(texts):
+def ocr_pick(versions, seen):
+    """The one version of a disputed passage whose own words Tesseract all sees, where every other
+    version either lacks words (a reader skipped them) or has a word Tesseract doesn't see. None if
+    Tesseract doesn't single one out."""
+    ws = [set(re.findall(r"[^\W_]+", " ".join(words_only(v)).casefold())) for v in versions]
+    own = [w - set().union(*(o for j, o in enumerate(ws) if j != i)) for i, w in enumerate(ws)]
+    ok = [i for i, o in enumerate(own) if o and o <= seen]
+    if len(ok) == 1 and all(not o or not o <= seen for i, o in enumerate(own) if i != ok[0]):
+        return versions[ok[0]]
+    return None
+
+
+def merge_reads(texts, seen=frozenset()):
     """Word-level majority over independent transcriptions. Start from the read closest to the
     others; a differing span is replaced when more reads agree on the replacement than on the
-    base. Returns (text, unresolved spans)."""
+    base, or when Tesseract (`seen`) singles out one version. Returns (text, unresolved spans)."""
     ts = [tokens(t) for t in texts]
     ratio = lambda a, b: difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
     b = max(range(len(ts)), key=lambda j: sum(ratio(ts[j], t) for t in ts))
@@ -1869,8 +1924,11 @@ def merge_reads(texts):
         # Readers drop text far more often than they invent it, so a passage that only a minority
         # transcribed is flagged rather than voted away.
         dropped = any(len(words_only(v)) >= len(words_only(base[i1:i2])) + 5 for v in votes)
+        picked = ocr_pick([tuple(base[i1:i2])] + list(votes), seen) if seen and n <= keep else None
         if n > keep:
             out[i1:i2] = list(alt)
+        elif picked is not None:
+            out[i1:i2] = list(picked)
         elif (n == keep or len(votes) > 1 or dropped) and len({words_only(base[i1:i2])} | {words_only(v) for v in votes}) > 1:
             unresolved.append({"kept": ctx(base[max(0, i1 - 4):i2 + 4]),
                                "alternatives": [ctx(base[max(0, i1 - 4):i1] + list(v) + base[i2:i2 + 4]) for v in votes]})
@@ -1889,7 +1947,41 @@ def ocr_region(work, r):
     crop = rotate(crop, r.get("rotate", 0)).point(lambda v: 255 if v > 160 else 0)
     buf = io.BytesIO()
     crop.save(buf, "PNG")
-    return subprocess.run(["tesseract", "-", "-", "-l", "eng", "--psm", "3"], input=buf.getvalue(),
+    return subprocess.run(["tesseract", "-", "-", "-l", OCR_LANGS, "--psm", "3"], input=buf.getvalue(),
+                          capture_output=True, env=os.environ | {"OMP_THREAD_LIMIT": "1"}, check=True).stdout.decode()
+
+
+def item_ocr(work, key):
+    """The words Tesseract reads on an item, cached next to its crop: upright, and as sparse text at
+    four turns, which catches sideways labels. Only used to confirm what a reader wrote."""
+    d = work / "items" / key
+    iid, cached = image_id(work, key), load_json(d / "ocr.json", {})
+    if cached.get("image") != iid:
+        texts = []
+        for name in ("front.png", "back.png"):
+            if (d / name).exists():
+                im = Image.open(d / name).convert("RGB")
+                if max(im.size) < 2000:
+                    s = 2000 / max(im.size)
+                    im = im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS)
+                texts.append(tesseract(im, 3))
+                texts += [tesseract(im.rotate(-t, expand=True), 11) for t in (0, 90, 180, 270)]
+        cached = {"image": iid, "text": "\n".join(texts)}
+        save_json(d / "ocr.json", cached)
+    t = cached["text"]
+    # Joining words broken at a line-end hyphen too, as readers write them.
+    return frozenset(re.findall(r"[^\W_]+", (t + "\n" + re.sub(r"-\n\s*", "", t)).casefold()))
+
+
+def design_ocr(work, members):
+    key = next((k for k in members if (work / "items" / k).exists()), None)
+    return item_ocr(work, key) if key else frozenset()
+
+
+def tesseract(im, psm):
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return subprocess.run(["tesseract", "-", "-", "-l", OCR_LANGS, "--psm", str(psm)], input=buf.getvalue(),
                           capture_output=True, env=os.environ | {"OMP_THREAD_LIMIT": "1"}, check=True).stdout.decode()
 
 
