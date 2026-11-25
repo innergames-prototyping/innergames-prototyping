@@ -27,7 +27,9 @@ error, just like a misread value.
 every item, groups pixel-identical copies into designs, reads every design and every rules region
 with independent, tool-less model calls (each sees one item or one region), re-reads until every
 value and word has a majority, flags what doesn't, runs consistency checks, and assembles and
-validates the output.
+validates the output. Where a PDF has a text layer, every reader also gets the text layer inside its
+item or region as a hint, a rules region whose read has exactly the text layer's words is done after
+that read, and `check` and `rules` flag words the text layer has that the reading lacks.
 
 Your job is the judgment: the layout, the fields, checking the overlays, and resolving what the
 script flags. **Don't read component values yourself, and don't open item crops in bulk**: each image
@@ -49,12 +51,22 @@ anything else. Work in the five rounds below. Chain script commands with `&&` in
 the images a round needs in one turn as parallel Read calls, make each config change as one edit,
 and don't print files you just wrote or that the script already summarises.
 
+Every image you open stays in the conversation, and once the conversation passes 100,000 tokens
+every turn costs five times as much. A full page preview is about 2,000 tokens, so open the survey
+sheets first and full previews only where they are needed.
+
 ## Round 1: Survey
 
-Run `extract.py render <pdf> <pdf> ...`, then open every `work/preview/*.png` in one turn. Decide what
-each page is: rulebook, component sheet (fronts), backs of a sheet, board, or something else. Duplex
-backs are usually mirrored left to right. `work/text/` has the PDF text layer, which is often broken
-in image-exported PDFs; use it at most as a cross-check.
+Run `extract.py render <pdf> <pdf> ...`, then open every `work/survey/*.png` in one turn: each shows up
+to 12 pages, labelled `p<page>`. Decide what each page is: rulebook, component sheet (fronts), backs of a sheet, board, or something else. Duplex
+backs are usually mirrored left to right. `work/text/` has the PDF text layer. The script gives each
+reader the part of it inside the item or region it reads, so you don't need to read it yourself; it
+can hold hidden text and lose letters of ligatures (fi, fl), so the image always decides.
+
+Open a full preview (`work/preview/<pdf stem>_p<page>.png`) only for a page the survey sheet doesn't
+settle, or one you need to lay out: a page you cut items from or put rules regions on. Of pages that
+look alike (a deck printed one card per page, a run of rules pages in one layout), open one or two;
+the overlays of Round 2 show the rest.
 
 ## Round 2: Layout and regions
 
@@ -97,6 +109,11 @@ Fix problems through the layout:
   no other design shares is read too, into the item's `back`.
 - A component more than about 3,000 px across, such as a board, is also read in tiles at full
   resolution, so its labels are legible.
+- A component printed in parts on several pages, such as a board in A4 tiles: cut each part as an
+  item (`boxes` with one box per page) and list their keys in `join`, so `assemble` makes them one
+  component. Never leave a board unread or record it only from the rules.
+- A piece assembled from several printed parts (two halves folded and glued into one standing
+  figure) is one component: cut it as one item, or `join` the parts.
 
 **Designs.** `group` puts pixel-identical fronts into one design; any small local difference keeps
 them apart. Check `work/contact/designs_*.png` and `work/contact/backs.png`. Extra designs are
@@ -118,6 +135,12 @@ harmless.
 - Not text on a component (a card, a reference card, a tile) on a component sheet: that is the
   component's `text`. Text printed on a component sheet outside every component, such as an
   assembly note, is rules text.
+- Except in a game with no rulebook or rules page, whose rules are printed only on components:
+  instruction cards, or a rules page laid out as cards or panels. Then cover those components with
+  `rules_regions` as well, so their text is both the components' text and `rules.txt`. A game's
+  rules.txt is never just a score sheet's header. A game with a rulebook keeps the text of its cards
+  out of the rules, even cards that tell players what to do (story, event or instruction cards).
+- Not instructions for printing, cutting, folding or assembling the material.
 
 Add `rules_regions` in reading order, one box per column or block, as page fractions
 `[x0, y0, x1, y1]`, each small enough to stay legible at 1568 px. On a page made of panels (a folded
@@ -127,7 +150,11 @@ region of sideways or upside-down text `rotate` (degrees clockwise that make it 
 Tesseract and proofreaders then all see it upright. Don't ask readers to turn it in a `note`; they
 read turned text, but silently correct its typos. `preview` draws the regions on
 `work/preview/regions_*.png`, flags printed text outside every region as **UNCOVERED**, and says
-what to do with it.
+what to do with it. It also flags a region edge that goes through a line of text as **CUT**, with a
+picture of each: every reader sees the same cut words, so no later check can catch them. Put each
+edge in the gap beside the text. Where a CUT picture shows no text cut, such as a decorative border,
+accept that edge in the region: `"edges_ok": {"L": "<why>"}`. An accepted edge doesn't make the
+region be read again; a moved one does.
 
 ## Round 3: Kinds and reading
 
@@ -154,6 +181,14 @@ only some designs print, or print in another place.
   to fit. When the same sort of mark (a number, a colour) appears in more than one place, say which
   place the field reads and which to ignore. For a colour, say which shape carries it (the fill of
   the small card symbol, not its frame or border). A value that isn't printed is null, never 0.
+- A component whose content is pictures (symbols on a card, icons on a tile) needs a `list` field
+  naming each picture, e.g. "one short name for each separate picture on the disc". A count of them
+  alone loses what tells the designs apart.
+- Options printed with labels (A and B, yes and no) get a field each, so the label stays with its
+  option.
+- A board: give it fields for what play needs from it, not only its labels: how many spaces its
+  track has, and a `list` field of the special spaces, each with its number and what is printed in it,
+  a picture included ("6: bridge picture, Bridge, go to 12", "5: goose").
 - `count_in_rules` and `expect` come only from numbers printed in the rules: `expect` entries look
   like `{"kind": "k", "where": {"field": "value"}, "count": 20, "distribution": {"gold": {"1": 8, "2": 12}}}`
   (`where` can also filter on `title`). Both count the files' items plus `rules_items`.
@@ -184,7 +219,9 @@ Each design is read once first. A design still read sideways is not read further
 kind whose reads mostly say its description doesn't match the image; `read` says what to do next.
 Every other design is read a second time (another copy where one exists) and gets more reads, up to
 5, wherever something has no majority; then `read` runs `check`. Changing a kind's name, description
-or fields makes `read` read that kind again.
+or fields makes `read` read every design of that kind again from the start (`read` prints
+**REREAD** lines saying how many), which costs as much as the first reading. Rewrite a kind only when
+its values come out wrong; when readers only word a value differently, decide it with an override.
 
 Each rules region is also transcribed by Tesseract (OCR). A region whose first read has exactly
 Tesseract's words is done; any other is read until every word has a majority and proofread in
@@ -194,9 +231,11 @@ enlarged halves for misspellings. Reads are cached per region definition, so aft
 ## Round 4: Resolve
 
 `check` (also run at the end of `read`) and `rules` print every flag with what to do about it:
-component flags (CONFLICT, TEXT UNCERTAIN, SPELLING, DESCRIPTION, ORIENTATION, CHECK) and rules
-flags (NO MAJORITY, SPELLING; region images in `work/rules/region_NN.png`). CHECK lines catch what
-voting can't, because every reader can make the same mistake. Open every flagged crop and region
+component flags (CONFLICT, TEXT UNCERTAIN, SPELLING, DESCRIPTION, ORIENTATION, TEXT LAYER, CHECK) and
+rules flags (NO MAJORITY, SPELLING, TEXT LAYER, ORDER; region images in `work/rules/region_NN.png`).
+CHECK and TEXT LAYER lines catch what voting can't, because every reader can make the same mistake. A
+TEXT LAYER word missing from most designs of a kind is usually a label or code the kind doesn't ask
+for: add a field for it if the game needs it (an identifier, a value), and run `read`. Open every flagged crop and region
 image in one turn, record all decisions in one config edit, and run `extract.py check && extract.py
 assemble && extract.py cost`. Repeat only if something is left.
 
@@ -249,6 +288,7 @@ confidence, identical items merged with a count, for the steps after extraction)
   "back_kinds": {},
   "expect": [],
   "separate": [],
+  "join": [["<item key>", "<item key>"]],
   "overrides": {},
   "rules_regions": [{"file": "<file>.pdf", "page": 1, "box": [0.03, 0.05, 0.5, 0.5]},
                     {"file": "<file>.pdf", "page": 2, "box": [0.5, 0.6, 0.97, 0.95], "rotate": 180},
@@ -264,6 +304,8 @@ confidence, identical items merged with a count, for the steps after extraction)
   layout as `back_page`; don't list it as a layout of its own, or every back becomes an item. Leave
   out `back_page` only when a page has no backs.
 - `separate`: item keys that must never be grouped with anything (use this if a group looks wrong).
+- `join`: item keys (as in `work/items`) of parts printed apart that make one component; `assemble`
+  merges each list into its first item (text joined, list fields concatenated).
 - `rules_items`: one entry per group of components the rules name that the files don't show (see
   Round 3). `assemble` turns each into `count` entries in `items`. A config still using `not_in_files`
   is refused; move those names into `rules_items` with their counts.

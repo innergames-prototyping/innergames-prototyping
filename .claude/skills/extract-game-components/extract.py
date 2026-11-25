@@ -30,6 +30,7 @@ Everything lives in --work (default ./work); the config is <work>/config.json.
 """
 import argparse
 import base64
+import ctypes
 import difflib
 import hashlib
 import html
@@ -43,12 +44,14 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 from collections import Counter, defaultdict, deque
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
 import numpy as np
 import pypdfium2 as pdfium
+import pypdfium2.raw as pdfium_c
 from scipy import ndimage
 from PIL import Image, ImageDraw
 
@@ -56,6 +59,7 @@ SKILL_DIR = Path(__file__).resolve().parent
 MAX_SIDE = 1568  # the API downsizes larger images anyway
 TILE_SIDE = 2000  # a component more than twice MAX_SIDE is also read in tiles of about this size
 PREVIEW_SIDE = 1400
+SURVEY_PAGES = 12  # pages per survey sheet: one image instead of twelve previews
 
 DIRECTIONS = ["upright", "bottom to top", "top to bottom", "upside down", "no text"]
 TURN = {"bottom to top": 90, "top to bottom": 270, "upside down": 180}  # clockwise turn that makes it upright
@@ -89,6 +93,14 @@ HELP = {
                    "they invent it, so check the image before accepting the shorter version. Fix rules text with "
                    "`rules_fixes` (`{\"find\": \"...\", \"replace\": \"...\"}`, applied to the assembled text), with "
                    "`find` long enough to match only the intended place.",
+    "layer": "TEXT LAYER lists words in the PDF's text layer inside an item's outline that its reading doesn't have: a "
+             "dropped line, a misread code or number, a corrected typo. The text layer can also hold text that isn't "
+             "visible, or text inside a picture. Open the crops (a contact sheet of several is fine): where the image shows "
+             "the words, set them with an override; where it doesn't, leave it. " + ONLY_THE_IMAGE,
+    "rules_layer": "TEXT LAYER here lists words that both the PDF's text layer and Tesseract see in a region but the "
+                   "transcription lacks. Open the region image; if it shows them, restore them with `rules_fixes`.",
+    "order": "ORDER: a region ends mid-sentence but the next starts a new section. Check that the regions are in "
+             "reading order (panels of a folded leaflet in the order they are meant to be read) and fix their order.",
     "rules_spelling": "SPELLING here is a misspelled word proofreaders saw that the transcription has corrected: usually "
                       "a real typo, almost always when Tesseract also reads it as printed. Open the region image and "
                       "restore it with `rules_fixes` if the image shows it; never dismiss one without looking.",
@@ -132,6 +144,38 @@ def render_page(pdf, page, dpi, box=None):
             doc.close()
 
 
+def layer_letters(pdf, page, size, min_pt=4.5):
+    """Boxes (x0, y0, x1, y1, in pixels of the page's render of `size`) of the letters in the PDF's
+    text layer on page `page`. Letters under `min_pt` (the font's height, or its width for
+    turned text) are left out: print that small next to a card is a printer's mark in the margin."""
+    W, H = size
+    x, y = ctypes.c_int(), ctypes.c_int()
+
+    def to_px(pg, box):
+        corners = []
+        for px, py in zip(*[iter(box)] * 2):
+            pdfium_c.FPDF_PageToDevice(pg.raw, 0, 0, W, H, 0, px, py, ctypes.byref(x), ctypes.byref(y))
+            corners.append((x.value, y.value))
+        (x0, y0), (x1, y1) = corners
+        return min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)
+
+    with PDFIUM_LOCK:
+        doc = pdfium.PdfDocument(str(pdf))
+        try:
+            pg = doc[page - 1]
+            w, h = pg.get_size()
+            px_per_pt = W / (h if pg.get_rotation() in (90, 270) else w)
+            tp = pg.get_textpage()
+            out = []
+            for i in range(tp.count_chars()):
+                lx0, ly0, lx1, ly1 = to_px(pg, tp.get_charbox(i, loose=True))
+                if max(lx1 - lx0, ly1 - ly0) >= min_pt * px_per_pt:
+                    out.append(to_px(pg, tp.get_charbox(i)))
+        finally:
+            doc.close()
+    return np.array(out, int).reshape(-1, 4)
+
+
 def pdf_pages(pdf):
     """Number of pages and the first page's size in points."""
     with PDFIUM_LOCK:
@@ -144,6 +188,43 @@ def pdf_pages(pdf):
 
 def page_path(work, stem, page):
     return work / "pages" / f"{stem}_p{page}.png"
+
+
+def layer_text(pdf, page, box):
+    """The PDF's text layer inside `box` ([x0, y0, x1, y1] as page fractions) on page `page`, in
+    pdftotext's reading order, with ligatures as plain letters. Empty if the PDF has none there."""
+    with PDFIUM_LOCK:
+        doc = pdfium.PdfDocument(str(pdf))
+        try:
+            w, h = doc[page - 1].get_size()
+        finally:
+            doc.close()
+    x0, y0, x1, y1 = box
+    out = subprocess.run(["pdftotext", "-f", str(page), "-l", str(page), "-r", "72", "-x", str(int(x0 * w)),
+                          "-y", str(int(y0 * h)), "-W", str(math.ceil((x1 - x0) * w)), "-H", str(math.ceil((y1 - y0) * h)),
+                          "-nopgbrk", str(pdf), "-"], capture_output=True, text=True)
+    return unicodedata.normalize("NFKC", out.stdout).replace("\xad", "").strip()
+
+
+def layer_tokens(text):
+    """Words to compare with the text layer: case folded, punctuation dropped, and hyphenated words
+    joined, since readers and text layers break and join them at line ends differently."""
+    text = unicodedata.normalize("NFKC", text or "").replace("\xad", "")
+    return re.findall(r"[^\W_]+", re.sub(r"(\w)-\s*(\w)", r"\1\2", text).casefold())
+
+
+def missing_from(layer, reading):
+    """Words of the text layer that the reading lacks. A word counts as there when it is part of a
+    read word, so letters the layer splits off a ligature (dol / fi / jn for dolfijn) don't count."""
+    have = layer_tokens(reading)
+    seen = set(have)
+    return list(dict.fromkeys(t for t in layer_tokens(layer)
+                              if len(t) > 1 and t not in seen and not any(t in w for w in have)))
+
+
+LAYER_NOTE = ("It is a hint, not an answer: transcribe only what the image shows. The text layer can hold text that "
+              "isn't printed visibly, leave out text printed as a picture, split letters off a word (fi, fl, ff) or run "
+              "in another order. Where it agrees with the image, it gives the exact letters, typos included.")
 
 
 def item_key(stem, page, row, col):
@@ -176,7 +257,7 @@ def png_b64(img):
 
 
 def ask(images, prompt, schema=None, model="haiku", tries=3):
-    """One independent, tool-less `claude -p` call. Returns (structured output or text, cost)."""
+    """One independent, tool-less `claude -p` call. Returns (structured output or text, cost, usage)."""
     content = [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": png_b64(im)}}
                for im in images]
     content.append({"type": "text", "text": prompt})
@@ -201,7 +282,7 @@ def ask(images, prompt, schema=None, model="haiku", tries=3):
         cost += r.get("total_cost_usd") or 0
         out = r.get("structured_output") if schema else r.get("result")
         if not r.get("is_error") and out is not None:
-            return out, cost
+            return out, cost, r.get("usage")
         err = r.get("result") or r.get("subtype")
         if r.get("api_error_status") == 429 and pause <= 480:
             # Rate limited even after claude's own retries: wait without using up a try.
@@ -243,11 +324,13 @@ def page_background(arr):
     return np.median(border, axis=0).astype(np.int16)
 
 
-def trim(img, bg=(255, 255, 255), min_frac=0.01):
-    """Crop to the connected ink regions that are not small, which drops cut marks, dashes and
+def trim(img, bg=(255, 255, 255), min_frac=0.01, text=None, allow=None):
+    """The box of the connected ink regions that are not small, which drops cut marks, dashes and
     thin lines in the margins. Regions close to each other count together, so the letters of a
     card printed in plain text are kept; long thin or sparse marks (lines, brackets, crop marks)
-    don't join a group. Returns None for an empty cell."""
+    don't join a group. A group with letters of the text layer (`text`, a mask over `img`) is kept
+    whatever its size, so an identifier or a value set apart from the rest of the card stays, but
+    only inside `allow` when that is given. Returns None for an empty cell."""
     ink = ink_mask(np.asarray(img.convert("RGB")), np.array(bg, np.int16))
     if ink.mean() < min_frac:
         return None
@@ -263,10 +346,18 @@ def trim(img, bg=(255, 255, 255), min_frac=0.01):
     groups, _ = ndimage.label(ndimage.maximum_filter(near, size=2 * r + 1))
     group_sizes = np.bincount(groups[near], minlength=groups.max() + 1)
     kept = (sizes[labels] >= min_size) & ink | near & (group_sizes[groups] >= min_size)
+    if text is not None:
+        lettered = np.unique(groups[near & text])
+        lettered = lettered[lettered > 0]
+        if allow is not None:
+            objs = ndimage.find_objects(groups)
+            lettered = [k for k in lettered if objs[k - 1][1].start >= allow[0] and objs[k - 1][0].start >= allow[1]
+                        and objs[k - 1][1].stop <= allow[2] and objs[k - 1][0].stop <= allow[3]]
+        kept |= near & np.isin(groups, lettered)
     if not kept.any():
         return None
     ys, xs = np.flatnonzero(kept.any(1)), np.flatnonzero(kept.any(0))
-    return img.crop((xs[0], ys[0], xs[-1] + 1, ys[-1] + 1))
+    return xs[0], ys[0], xs[-1] + 1, ys[-1] + 1
 
 
 def rotate(img, deg):
@@ -345,7 +436,13 @@ def cmd_render(a):
             small.save(work / "preview" / out.name)
             print(f"{pdf.name} page {n}: {im.size[0]}x{im.size[1]} px at {a.dpi} dpi ({size}) -> {out}")
         subprocess.run(["pdftotext", "-layout", str(pdf), str(work / "text" / f"{pdf.stem}.txt")])
-    print(f"Previews (max {PREVIEW_SIDE} px) in {work / 'preview'}; text layer in {work / 'text'}.")
+        for i in range(0, pages, SURVEY_PAGES):
+            entries = [(f"p{n}", Image.open(work / "preview" / page_path(work, pdf.stem, n).name))
+                       for n in range(i + 1, min(pages, i + SURVEY_PAGES) + 1)]
+            print("survey sheet:", contact_sheet(entries, work / "survey" / f"{pdf.stem}_{i // SURVEY_PAGES + 1}.png",
+                                                 width=1600, thumb=390))
+    print(f"Previews (max {PREVIEW_SIDE} px) in {work / 'preview'}; survey sheets of {SURVEY_PAGES} pages each in "
+          f"{work / 'survey'}; text layer in {work / 'text'}.")
 
 
 def longest_runs(cont):
@@ -476,13 +573,55 @@ def detect(page, L):
     return assign_rows(detect_segment(page, L))
 
 
-def cut(page, box, mask):
+def letters_in(letters, box):
+    """A mask over `box` of the letters wholly inside it: a letter the box cuts belongs to the item
+    next to it."""
+    text = np.zeros((box[3] - box[1], box[2] - box[0]), bool)
+    inside = letters[(letters[:, 0] >= box[0]) & (letters[:, 1] >= box[1]) & (letters[:, 2] <= box[2]) & (letters[:, 3] <= box[3])]
+    for x0, y0, x1, y1 in inside - [box[0], box[1], box[0], box[1]]:
+        text[y0:y1, x0:x1] = True
+    return text
+
+
+def masked(page, box, mask):
     img = page.crop(box)
     if mask is None:
-        return trim(img)
+        return img
     arr = np.asarray(img).copy()
     arr[~mask[:arr.shape[0], :arr.shape[1]]] = 255
-    return trim(Image.fromarray(arr))
+    return Image.fromarray(arr)
+
+
+def common_area(boxes, sizes):
+    """For each cell, the part of it that the trimmed boxes of at least half the cells cover, as
+    fractions of each cell's size, so cells a few pixels apart in size compare."""
+    grid, n = np.zeros((200, 200), int), 0
+    for b, (w, h) in zip(boxes, sizes):
+        if b is not None:
+            n += 1
+            grid[int(b[1] / h * 200):math.ceil(b[3] / h * 200), int(b[0] / w * 200):math.ceil(b[2] / w * 200)] += 1
+    ys, xs = np.nonzero(grid >= max(1, n / 2))
+    if not len(xs):
+        return [None] * len(sizes)
+    out = []
+    for w, h in sizes:
+        r = max(1, round(0.015 * min(w, h)))
+        out.append((xs.min() / 200 * w - r, ys.min() / 200 * h - r, (xs.max() + 1) / 200 * w + r, (ys.max() + 1) / 200 * h + r))
+    return out
+
+
+def trim_cells(page, cells, letters):
+    """Each (box, mask) of `page` cut out, with the box (in the cut-out) that trims it to its print. On a sheet of three or more items,
+    letters keep print only where most items have print: past that is the sheet's margin, with
+    labels such as a page number, a file name or "Front"."""
+    imgs = [masked(page, box, mask) for box, mask in cells]
+    texts = [None if letters is None else letters_in(letters, box) for box, _ in cells]
+    boxes = [trim(img, text=t) for img, t in zip(imgs, texts)]
+    if letters is not None and len(cells) >= 3:
+        allows = common_area(boxes, [img.size for img in imgs])
+        boxes = [b if b is None or al is None or (b[0] >= al[0] and b[1] >= al[1] and b[2] <= al[2] and b[3] <= al[3])
+                 else trim(img, text=t, allow=al) for img, t, b, al in zip(imgs, texts, boxes, allows)]
+    return list(zip(imgs, boxes))
 
 
 def crop_files(work, L, n):
@@ -528,6 +667,9 @@ def cmd_crop(a):
         stem = Path(L["file"]).stem
         front = Image.open(page_path(work, stem, L["page"])).convert("RGB")
         back = Image.open(page_path(work, stem, L["back_page"])).convert("RGB") if L.get("back_page") else None
+        pdf = str(L["file"]).lower().endswith(".pdf")
+        letters = layer_letters(L["file"], L["page"], front.size) if pdf else None
+        bletters = layer_letters(L["file"], L["back_page"], back.size) if pdf and back is not None else None
         found = [t for t in detect(front, L) if f"r{t[2]}c{t[3]}" not in L.get("skip", [])]
         row_len = Counter(r for _, _, r, _ in found)
         n_rows = max(row_len, default=-1) + 1
@@ -537,8 +679,21 @@ def cmd_crop(a):
         f = overlay.width / front.width
         draw = ImageDraw.Draw(overlay)
         thumbs = []
-        for box, mask, r, c in found:
-            cell = cut(front, box, mask)
+        mirrored = []
+        if back is not None:
+            # The back of an item sits at the mirrored position, with a mirrored outline.
+            W, H = back.size
+            for box, mask, r, c in found:
+                if mirror == "horizontal":
+                    mirrored.append(((W - box[2], box[1], W - box[0], box[3]), mask[:, ::-1] if mask is not None else None, r, row_len[r] - 1 - c))
+                elif mirror == "vertical":
+                    mirrored.append(((box[0], H - box[3], box[2], H - box[1]), mask[::-1] if mask is not None else None, n_rows - 1 - r, c))
+                else:
+                    mirrored.append((box, mask, r, c))
+        cut = lambda img, b: None if b is None else img.crop(b)
+        cells = [cut(*t) for t in trim_cells(front, [(box, mask) for box, mask, _, _ in found], letters)]
+        bcells = [cut(*t) for t in trim_cells(back, [(b, m) for b, m, _, _ in mirrored], bletters)] if back is not None else [None] * len(found)
+        for (box, mask, r, c), cell, bcell, bk in zip(found, cells, bcells, mirrored or [None] * len(found)):
             if cell is None:
                 continue
             rot = L.get("rotate_items", {})
@@ -550,19 +705,10 @@ def cmd_crop(a):
             upright.save(d / "front.png")
             entry = {"key": key, "file": L["file"], "page": L["page"], "row": r, "col": c, "rotate": deg, "level": tilt,
                      "box": box}
-            if back is not None:
-                # The back of an item sits at the mirrored position, with a mirrored outline.
-                W, H = back.size
-                if mirror == "horizontal":
-                    bbox, bm, br, bc = (W - box[2], box[1], W - box[0], box[3]), mask[:, ::-1] if mask is not None else None, r, row_len[r] - 1 - c
-                elif mirror == "vertical":
-                    bbox, bm, br, bc = (box[0], H - box[3], box[2], H - box[1]), mask[::-1] if mask is not None else None, n_rows - 1 - r, c
-                else:
-                    bbox, bm, br, bc = box, mask, r, c
-                bcell = cut(back, bbox, bm)
-                if bcell is not None:
-                    level(rotate(bcell, deg))[0].save(d / "back.png")
-                    entry |= {"back_page": L["back_page"], "back_row": br, "back_col": bc}
+            if bcell is not None:
+                bbox, _, br, bc = bk
+                level(rotate(bcell, deg))[0].save(d / "back.png")
+                entry |= {"back_page": L["back_page"], "back_row": br, "back_col": bc, "back_box": bbox}
             manifest.append(entry)
             thumbs.append((f"r{r}c{c}", upright))
             draw.rectangle([box[0] * f, box[1] * f, box[2] * f, box[3] * f], outline="red", width=2)
@@ -579,7 +725,18 @@ def cmd_crop(a):
             print(f"    size outliers (area / median): {odd} - split or merged objects? "
                   "Check the outlines; adjust merge/line_width or use a grid or boxes layout.")
     save_json(work / "items.json", manifest)
-    print(f"{len(manifest)} items")
+    with_layer = 0
+    for e in manifest:
+        if "box" not in e or not str(e["file"]).lower().endswith(".pdf"):
+            continue
+        W, H = Image.open(page_path(work, Path(e["file"]).stem, e["page"])).size
+        frac = lambda b: [b[0] / W, b[1] / H, b[2] / W, b[3] / H]
+        layer = {"front": layer_text(e["file"], e["page"], frac(e["box"]))}
+        if "back_box" in e:
+            layer["back"] = layer_text(e["file"], e["back_page"], frac(e["back_box"]))
+        save_json(work / "items" / e["key"] / "layer.json", layer)
+        with_layer += bool(layer["front"])
+    print(f"{len(manifest)} items, {with_layer} with text in the PDF's text layer")
 
 
 def uncovered_text(img, boxes, min_glyphs=15):
@@ -613,6 +770,108 @@ def uncovered_text(img, boxes, min_glyphs=15):
             for i, sl in enumerate(ndimage.find_objects(blocks), 1) if counts[i] >= min_glyphs and plain[sl].mean() >= 0.3]
 
 
+def overlap(a0, a1, b0, b1):
+    return np.maximum(0, np.minimum(a1, b1) - np.maximum(a0, b0))
+
+
+def line_count(ys, g):
+    ys = np.sort(ys)
+    return 1 + int((np.diff(ys) > 0.6 * g).sum())
+
+
+def cut_edges(img, boxes, others):
+    """Region edges that cut printed lines. boxes: {region index: pixel box}; others: pixel boxes of
+    every region and excluded box on the page. A glyph-sized mark on plain background counts when the
+    edge goes through its middle, or when it sits just outside the edge, isn't in another box and (for
+    a left or right edge) its line goes on inside the region. A top or bottom edge needs 5 marks.
+    Tuned on 94 saved runs, then tried on 9 new ones: every real cut found; the false alarms were
+    decoration (a border of small repeated shapes) and the descenders of a line that the next region
+    already has."""
+    arr = np.asarray(img.convert("RGB")).astype(np.int16)
+    ink = np.abs(arr - page_background(arr)).max(-1) > 80
+    plain = ~ndimage.maximum_filter(ink, size=7)
+    H = arr.shape[0]
+    lab, _ = ndimage.label(ink)
+    G = np.array([(s[1].start, s[0].start, s[1].stop, s[0].stop) for s in ndimage.find_objects(lab)
+                  if 0.003 * H <= s[0].stop - s[0].start <= 0.03 * H and s[1].stop - s[1].start <= 4 * (s[0].stop - s[0].start)],
+                 int).reshape(-1, 4)
+    if not len(G):
+        return []
+    gx0, gy0, gx1, gy1 = G.T
+    h, w = gy1 - gy0, gx1 - gx0
+    g = float(np.median(h))
+    cx, cy = (gx0 + gx1) / 2, (gy0 + gy1) / 2
+    m = int(g)
+    on_plain = lambda k: plain[max(0, gy0[k] - m):gy1[k] + m, max(0, gx0[k] - m):gx1[k] + m].mean() >= 0.3
+    cuts = []
+    for i, box in boxes.items():
+        x0, y0, x1, y1 = box
+        in_other = np.zeros(len(G), bool)
+        for b in others:
+            if tuple(b) != tuple(box):
+                in_other |= (b[0] <= cx) & (cx <= b[2]) & (b[1] <= cy) & (cy <= b[3])
+        inside = (gx0 >= x0) & (gx1 <= x1)
+        for edge in "LRTB":
+            if edge in "LR":
+                e = x0 if edge == "L" else x1
+                rows = overlap(gy0, gy1, y0, y1) >= h / 2
+                cross = (gx0 + 0.1 * w <= e) & (e <= gx1 - 0.1 * w)
+                near = (gx1 <= e) & (e - gx1 <= 0.5 * g) if edge == "L" else (gx0 >= e) & (gx0 - e <= 0.5 * g)
+                dist = gx0 - e if edge == "L" else e - gx1
+                start = inside & (dist >= 0) & (dist <= 1.5 * g)
+                hit = [k for k in np.flatnonzero(rows & (cross | near & ~in_other))
+                       if (start & (np.minimum(gy1, gy1[k]) - np.maximum(gy0, gy0[k]) > h[k] / 2)).any() and on_plain(k)]
+            else:
+                e = y0 if edge == "T" else y1
+                cols = overlap(gx0, gx1, x0, x1) >= w / 2
+                cross = (gy0 + 0.1 * h <= e) & (e <= gy1 - 0.1 * h)
+                near = (gy1 <= e) & (e - gy1 <= 0.25 * g) if edge == "T" else (gy0 >= e) & (gy0 - e <= 0.25 * g)
+                hit = [k for k in np.flatnonzero(cols & (cross | near & ~in_other)) if on_plain(k)]
+                if len(hit) < 5:
+                    hit = []
+            if hit:
+                along = cy[hit] if edge in "LR" else cx[hit]
+                cuts.append({"region": i, "edge": edge, "lines": line_count(cy[hit], g) if edge in "LR" else 1,
+                             "glyphs": len(hit), "g": g, "box": [int(v) for v in box],
+                             "span": [int(along.min()), int(along.max())]})
+    return cuts
+
+
+def edge_picture(img, cut, rot):
+    """The cut edge with some page around it and the region in red, turned upright like the region."""
+    x0, y0, x1, y1 = cut["box"]
+    W, H = img.size
+    m = int(4 * cut["g"])
+    a, b = cut["span"]
+    if cut["edge"] == "L":
+        c = (max(0, x0 - m), max(0, a - m), min(W, x0 + 3 * m), min(H, b + m))
+    elif cut["edge"] == "R":
+        c = (max(0, x1 - 3 * m), max(0, a - m), min(W, x1 + m), min(H, b + m))
+    else:
+        e = y0 if cut["edge"] == "T" else y1
+        c = (max(0, x0 - m), max(0, e - 2 * m), min(W, x1 + m), min(H, e + 2 * m))
+    im = img.convert("RGB").crop(c)
+    ImageDraw.Draw(im).rectangle((x0 - c[0], y0 - c[1], x1 - c[0], y1 - c[1]), outline=(255, 0, 0), width=2)
+    im = rotate(im, rot)
+    im.thumbnail((900, 900))
+    return im
+
+
+def region_cuts(work, cfg):
+    """Cut edges per page, leaving out those a region accepts in `edges_ok`."""
+    found = {}
+    regions = cfg.get("rules_regions", [])
+    for stem, page in rules_pages(work, cfg):
+        same = lambda e: Path(e["file"]).stem == stem and e["page"] == page
+        img = Image.open(page_path(work, stem, page))
+        boxes = {i: region_box(r["box"], img.size) for i, r in enumerate(regions) if same(r)}
+        others = list(boxes.values()) + [region_box(e["box"], img.size) for e in cfg.get("rules_excluded", []) if same(e) and "box" in e]
+        cuts = [c for c in cut_edges(img, boxes, others) if c["edge"] not in regions[c["region"]].get("edges_ok", {})]
+        if cuts:
+            found[(stem, page)] = (img, cuts)
+    return found
+
+
 def rules_pages(work, cfg):
     """Every page of the files that have rules regions, except component pages."""
     stems = {Path(r["file"]).stem for r in cfg.get("rules_regions", [])}
@@ -644,6 +903,8 @@ def cmd_preview(a):
     """Rules regions drawn on their pages, with text left outside them."""
     work, cfg = Path(a.work), load_config(a)
     uncovered = coverage(work, cfg)
+    cuts = region_cuts(work, cfg)
+    regions = cfg.get("rules_regions", [])
     for stem, page in rules_pages(work, cfg):
         full = Image.open(page_path(work, stem, page))
         im = full.convert("RGB")
@@ -664,6 +925,11 @@ def cmd_preview(a):
             x0, y0, x1, y1 = region_box(box, full.size)
             d.rectangle([x0 * f, y0 * f, x1 * f, y1 * f], outline="red", width=3)
             d.text((x0 * f + 5, y0 * f + 5), f"u{n}", fill="red")
+        for c in cuts.get((stem, page), (None, []))[1]:
+            x0, y0, x1, y1 = c["box"]
+            a, b = c["span"][0] - 2 * c["g"], c["span"][1] + 2 * c["g"]
+            line = {"L": (x0, a, x0, b), "R": (x1, a, x1, b), "T": (a, y0, b, y0), "B": (a, y1, b, y1)}[c["edge"]]
+            d.line([v * f for v in line], fill="red", width=6)
         out = work / "preview" / f"regions_{stem}_p{page}.png"
         im.save(out)
         print(out)
@@ -673,9 +939,22 @@ def cmd_preview(a):
     if uncovered:
         print("Cover each UNCOVERED block with a rules region, or list it in `rules_excluded` with the reason (leave "
               "out `box` to exclude a whole page, such as a cover). `assemble` refuses while any are left.")
+    for (stem, page), (img, page_cuts) in cuts.items():
+        for c in page_cuts:
+            out = work / "preview" / f"cut_{stem}_p{page}_r{c['region']:02d}{c['edge']}.png"
+            edge_picture(img, c, regions[c["region"]].get("rotate", 0)).save(out)
+            what = f"{c['lines']} lines" if c["edge"] in "LR" else f"a line ({c['glyphs']} letters)"
+            print(f"CUT region {c['region']} ({stem} page {page}): its {c['edge']} edge (on the page as drawn, before "
+                  f"`rotate`) goes through {what}; see {out}")
+    if cuts:
+        print("Open every CUT picture in one turn. Where the edge goes through letters, or leaves the start or end of a "
+              "line outside, move that edge into the gap beside the text so whole lines are inside, then run `rules` "
+              "again. Where no text is cut (a border of repeated shapes, a picture, the edge of a line that a "
+              "neighbouring region has whole), accept the edge in that region: \"edges_ok\": {\"R\": \"<why>\"}. "
+              "`assemble` refuses while any CUT is left.")
     print("This check misses page numbers, very short lines, and light text on dark or coloured bands: check the "
-          "previews for headings yourself. No line of text may be cut by a region edge.")
-    return uncovered
+          "previews for headings yourself.")
+    return uncovered, cuts
 
 
 SHIFT_POOL = ThreadPoolExecutor(os.cpu_count())
@@ -801,7 +1080,7 @@ def reader_schema(cfg, own_back=False):
     return schema
 
 
-def reader_prompt(cfg, has_back, own_back=False, grid=(0, 0)):
+def reader_prompt(cfg, has_back, own_back=False, grid=(0, 0), layer=None):
     lines = ["Image 1 is the front of ONE physical game component" + (", image 2 is its back." if has_back else ".")]
     if grid[0]:
         first = 3 if has_back else 2
@@ -853,6 +1132,11 @@ def reader_prompt(cfg, has_back, own_back=False, grid=(0, 0)):
                   "text. Words misspelled on the back go in misspelled too."]
     elif has_back:
         lines += ["Image 2 only helps recognise the kind: take no title or text from the back."]
+    layer = layer or {}
+    for side, label in (("front", "front (image 1)"), ("back", "back (image 2)")):
+        if layer.get(side) and (side == "front" or own_back):
+            lines += ["", f"The PDF's text layer inside this component's outline on the {label} reads:",
+                      "<<<", layer[side][:3000], ">>>", LAYER_NOTE]
     return "\n".join(lines)
 
 
@@ -865,6 +1149,18 @@ def vote(values, key=lambda v: json.dumps(v, sort_keys=True)):
     if ranked and len(ranked[0]) >= 2 and (len(ranked) == 1 or len(ranked[0]) > len(ranked[1])):
         return True, Counter(map(json.dumps, ranked[0])).most_common(1)[0][0], len(ranked[0])
     return False, None, 0
+
+
+LIST_FILLER = {"a", "an", "the", "de", "het", "een", "le", "la", "les", "un", "une", "des"}
+
+
+def list_key(v):
+    """Lists vote ignoring case, punctuation and articles in their entries. Order still counts: on a
+    board it is the order of the spaces."""
+    if not isinstance(v, list):
+        return json.dumps(v)
+    norm = lambda x: " ".join(w for w in re.sub(r"[^\w\s]", " ", str(x).casefold()).split() if w not in LIST_FILLER)
+    return json.dumps([norm(x) for x in v])
 
 
 def clean(out):
@@ -909,7 +1205,7 @@ def resolve(cfg, reads, kind=None):
     kdef = next((k for k in cfg["kinds"] if k["id"] == kind), {"fields": []})
     for f in kdef.get("fields", []):
         got = [o["fields"][kind].get(f["name"]) for o in same if o["fields"].get(kind) is not None]
-        ok, v, _ = vote(got)
+        ok, v, _ = vote(got, key=list_key) if f["type"] == "list" else vote(got)
         fields[f["name"]] = json.loads(v) if ok else None
         if not ok:
             unsettled.append(f"fields.{f['name']}")
@@ -1024,8 +1320,10 @@ def cmd_orient(a):
         def run():
             members = groups["designs"][design]
             key = members[n % len(members)]
-            out, cost = ask([Image.open(work / "items" / key / "front.png")], ORIENT_PROMPT, ORIENT_SCHEMA, a.model)
-            r = {"item": key, "image": image_id(work, key), "model": a.model, "output": out, "cost_usd": cost}
+            out, cost, usage = ask([Image.open(work / "items" / key / "front.png")], ORIENT_PROMPT, ORIENT_SCHEMA,
+                                   a.model)
+            r = {"item": key, "image": image_id(work, key), "model": a.model, "output": out, "cost_usd": cost,
+                 "usage": usage}
             save_json(work / "orient" / design / f"{n:02d}.json", r)
             return r
         return run
@@ -1134,10 +1432,11 @@ def component_reads(a, work, cfg, spent):
             imgs = [front] + ([Image.open(d / "back.png")] if (d / "back.png").exists() else [])
             own_back = len(imgs) == 2 and design in own
             rows, cols, parts = tiles(front)
-            out, cost = ask(imgs + parts, reader_prompt(cfg, len(imgs) == 2, own_back, (rows, cols)),
-                            reader_schema(cfg, own_back), a.model)
+            layer = load_json(d / "layer.json", {})
+            out, cost, usage = ask(imgs + parts, reader_prompt(cfg, len(imgs) == 2, own_back, (rows, cols), layer),
+                                   reader_schema(cfg, own_back), a.model)
             r = {"item": key, "image": image_id(work, key), "kind_def": kind_hashes(cfg).get(out["kind"]),
-                 "model": a.model, "output": out, "cost_usd": cost}
+                 "model": a.model, "output": out, "cost_usd": cost, "usage": usage}
             save_json(work / "reads" / design / f"{n:02d}.json", r)
             return r
         return run
@@ -1176,10 +1475,26 @@ def component_reads(a, work, cfg, spent):
     return [e for d in reads for e in more(d)]
 
 
+def reread_note(work, cfg, only):
+    """Says which designs are read again from the start because their kind was rewritten."""
+    index, stale = read_index(work, cfg), Counter()
+    for d, ms in load_json(work / "groups.json")["designs"].items():
+        old = sorted((work / "reads" / d).glob("*.json"))
+        if old and not design_reads(index, ms) and (not only or d in only):
+            last = load_json(old[-1])
+            if (work / "items" / last["item"]).exists() and last.get("image") == image_id(work, last["item"]):
+                stale[last["output"]["kind"]] += 1
+    for kind, n in stale.most_common():
+        print(f"REREAD: {n} designs read as {kind} are read again from the start, because what readers are told "
+              "about the kind changed (its name, description or fields). That costs as much as reading them the "
+              "first time; rewrite a kind only when its values come out wrong, not for wording readers differ on.")
+
+
 def cmd_read(a):
     work, cfg = Path(a.work), load_config(a)
     spent = []
     queue = component_reads(a, work, cfg, spent)
+    reread_note(work, cfg, a.designs)
     do_rules = bool(cfg.get("rules_regions")) and not a.designs
     if do_rules:
         queue += rules_reads(a, work, cfg, spent)
@@ -1335,6 +1650,61 @@ def cmd_check(a):
             if dict(got) != want:
                 report["count_checks"].append(f"{label}: {f} expected {want}, found {dict(got)}")
 
+    own = own_backs(groups)
+    report["layer"] = []
+    for design, v in designs.items():
+        layer = load_json(work / "items" / v["members"][0] / "layer.json", {})
+        text = layer.get("front", "") + ("\n" + layer.get("back", "") if design in own else "")
+        if not text.strip():
+            continue
+        fields = " ".join(" ".join(map(str, x)) if isinstance(x, list) else str(x)
+                          for x in (v.get("fields") or {}).values() if x is not None)
+        missing = missing_from(text, f"{v.get('title') or ''}\n{v.get('text') or ''}\n{v.get('back') or ''}\n{fields}")
+        if missing:
+            report["layer"].append({"design": design, "kind": v.get("kind"), "missing": missing,
+                                    "image": str(work / "items" / v["members"][0] / "front.png")})
+    kind_designs = Counter(v.get("kind") for v in designs.values())
+    common = defaultdict(Counter)
+    for t in report["layer"]:
+        common[t["kind"]].update(t["missing"])
+    report["layer_common"] = {k: [w for w, n in c.items() if kind_designs[k] >= 3 and n * 2 >= kind_designs[k]]
+                              for k, c in common.items()}
+    for t in report["layer"]:
+        t["missing"] = [w for w in t["missing"] if w not in report["layer_common"].get(t["kind"], [])]
+    report["layer"] = [t for t in report["layer"] if t["missing"]]
+    by_kind = defaultdict(list)
+    for design, v in designs.items():
+        if not v["unsettled"]:
+            by_kind[v.get("kind")].append((design, v))
+    for k in cfg["kinds"]:
+        ds = by_kind.get(k["id"], [])
+        if len(ds) < 2:
+            continue
+        for f in k.get("fields", []):
+            if all(v["fields"].get(f["name"]) is None for _, v in ds):
+                report["checks"].append(
+                    f"field {f['name']} of kind {k['id']} is null on all {len(ds)} designs: either it isn't printed "
+                    "(remove it) or its description sends readers to the wrong place (open one crop and rewrite it)")
+        same = defaultdict(list)
+        for d, v in ds:
+            same[json.dumps([v.get(x) for x in ("title", "text", "fields", "back")], sort_keys=True)].append(d)
+        for group in same.values():
+            if len(group) >= 3:
+                report["checks"].append(
+                    f"{len(group)} designs of kind {k['id']} differ in their pictures but read identically "
+                    f"({' '.join(group[:8])}{' ...' if len(group) > 8 else ''}): if what tells them apart is a picture, "
+                    "symbol or colour, the kind needs a field for it (a list field naming each picture); if they really "
+                    "are the same, ignore this")
+    if cfg.get("rules_regions"):
+        rules_words = sum(len(p.read_text().split()) for p in (work / "rules").glob("region_*.txt"))
+        comp_words = sum(len(f"{v.get('title') or ''} {v.get('text') or ''} {v.get('back') or ''}".split())
+                         for v in designs.values())
+        if rules_words < 100 and comp_words > 300:
+            report["checks"].append(
+                f"the rules regions hold only {rules_words} words while the components carry {comp_words}: if the rules "
+                "are printed on components (instruction cards, a rules page laid out as cards), cover those with "
+                "rules_regions too, so their text is both rules and the components' text")
+
     save_json(work / "check.json", report)
     n = len(designs)
     settled = sum(1 for v in designs.values() if not v["unsettled"])
@@ -1367,6 +1737,19 @@ def cmd_check(a):
         print(line)
     if report["orientation"]:
         print(ORIENTATION_NEXT)
+    for k, ws in report["layer_common"].items():
+        if ws:
+            print(f"TEXT LAYER kind {k}: most designs' readings lack these words of the text layer: {' '.join(ws[:20])} "
+                  "(a label, logo or code readers leave out, or hidden text)")
+    by_kind_layer = defaultdict(list)
+    for t in report["layer"]:
+        by_kind_layer[t["kind"]].append(t)
+    for k, ts in by_kind_layer.items():
+        shown = "; ".join(f"{t['design']}: {' '.join(t['missing'][:8])}" for t in ts[:25])
+        print(f"TEXT LAYER kind {k}, words the reading lacks per design: {shown}{' ...' if len(ts) > 25 else ''} "
+              f"(images: work/items/<first member>/front.png, listed in check.json)")
+    if report["layer"] or any(report["layer_common"].values()):
+        print(HELP["layer"])
     for c in report["checks"]:
         print(f"CHECK {c}")
     for c in report["back_checks"]:
@@ -1522,12 +1905,40 @@ def ocr_confirms(read, ocr):
     return bool(ocr and ocr_words(ocr)) and ocr_words(read) == ocr_words(ocr)
 
 
+def region_layer(work, rdir, key, r):
+    """The PDF's text layer inside a rules region, cached next to its reads."""
+    p = rdir / "reads" / f"{key}.layer.txt"
+    if not p.exists():
+        box = r["box"]
+        if max(box) > 1:
+            w, h = Image.open(page_path(work, Path(r["file"]).stem, r["page"])).size
+            box = [box[0] / w, box[1] / h, box[2] / w, box[3] / h]
+        p.write_text(layer_text(r["file"], r["page"], box) if str(r["file"]).lower().endswith(".pdf") else "")
+    return p.read_text()
+
+
+def layer_confirms(read, layer, ocr):
+    """A read with exactly the text layer's words, where Tesseract sees most of those words too (so
+    they are printed visibly, not hidden in the PDF): the PDF's own text and a reader agree."""
+    lw = layer_tokens(layer)
+    if not lw or layer_tokens(read) != lw or not ocr:
+        return False
+    seen = set(layer_tokens(ocr))
+    return sum(w in seen for w in lw) >= 0.8 * len(lw)
+
+
+def region_key(r):
+    """Hash of what is read, so accepting an edge in `edges_ok` doesn't read the region again."""
+    r = {k: v for k, v in r.items() if k != "edges_ok"}
+    return hashlib.sha1(json.dumps(r, sort_keys=True).encode()).hexdigest()[:12]
+
+
 def rules_setup(work, cfg):
     regions = cfg.get("rules_regions", [])
     rdir = work / "rules"
     # Reads are stored under a hash of the region's definition, so editing or reordering regions
     # never reuses a read of a different crop.
-    keys = {i: hashlib.sha1(json.dumps(r, sort_keys=True).encode()).hexdigest()[:12] for i, r in enumerate(regions)}
+    keys = {i: region_key(r) for i, r in enumerate(regions)}
     (rdir / "reads").mkdir(parents=True, exist_ok=True)
     crops = {}
     for i, r in enumerate(regions):
@@ -1555,13 +1966,18 @@ def rules_reads(a, work, cfg, spent):
     ocr_path = {i: rdir / "reads" / f"{keys[i]}.ocr.txt" for i in crops}
     ocr = {i: p.read_text() if p.exists() else None for i, p in ocr_path.items()}
     busy, failed, proofed = Counter(), Counter(), set()
+    layer = {i: region_layer(work, rdir, keys[i], regions[i]) for i in crops}
 
     def read_task(i, n):
         def run():
             prompt = RULES_PROMPT + (f"\n\nNote for this region: {regions[i]['note']}" if regions[i].get("note") else "")
-            text, cost = ask([enlarge(crops[i])], prompt, None, a.model)
+            if layer[i]:
+                prompt += ("\n\nThe PDF's text layer inside this region reads:\n<<<\n" + layer[i][:6000] + "\n>>>\n"
+                           + LAYER_NOTE + " Text inside pictures is still left out as [image].")
+            text, cost, usage = ask([enlarge(crops[i])], prompt, None, a.model)
             text = space_dots(html.unescape(text))
-            save_json(rdir / "reads" / f"{keys[i]}.read{n}.json", {"text": text, "cost_usd": cost, "model": a.model})
+            save_json(rdir / "reads" / f"{keys[i]}.read{n}.json", {"text": text, "cost_usd": cost, "model": a.model,
+                                                                         "usage": usage})
             spent.append(cost)
             return text
         return run
@@ -1579,8 +1995,9 @@ def rules_reads(a, work, cfg, spent):
 
     def proof_task(i, h, n):
         def run():
-            out, cost = ask([enlarge(halves(crops[i])[h])], PROOF_PROMPT, PROOF_SCHEMA, a.model)
-            save_json(rdir / "reads" / f"{keys[i]}.proof{h}_{n}.json", {**out, "cost_usd": cost, "model": a.model})
+            out, cost, usage = ask([enlarge(halves(crops[i])[h])], PROOF_PROMPT, PROOF_SCHEMA, a.model)
+            save_json(rdir / "reads" / f"{keys[i]}.proof{h}_{n}.json", {**out, "cost_usd": cost, "model": a.model,
+                                                                                     "usage": usage})
             spent.append(cost)
         return run
 
@@ -1601,7 +2018,7 @@ def rules_reads(a, work, cfg, spent):
         rs = reads[i]
         if busy[i] or failed[i] >= 2:
             return []
-        if len(rs) == 1 and ocr_confirms(rs[0], ocr[i]):
+        if len(rs) == 1 and (ocr_confirms(rs[0], ocr[i]) or layer_confirms(rs[0], layer[i], ocr[i])):
             return []
         if len(rs) < a.reads:
             need = a.reads - len(rs)
@@ -1637,12 +2054,18 @@ def rules_reads(a, work, cfg, spent):
 
 def rules_report(a, work, cfg):
     regions, rdir, keys, crops = rules_setup(work, cfg)
-    conflicts, confirmed = [], 0
+    conflicts, confirmed, by_layer, order = [], 0, 0, []
+    texts = {}
     for i in crops:
         rs = region_reads(rdir, keys[i])
         ocr_file = rdir / "reads" / f"{keys[i]}.ocr.txt"
-        confirmed += len(rs) == 1 and ocr_file.exists() and ocr_confirms(rs[0], ocr_file.read_text())
+        ocr_text = ocr_file.read_text() if ocr_file.exists() else ""
+        layer = region_layer(work, rdir, keys[i], regions[i])
+        one = len(rs) == 1 and ocr_file.exists()
+        confirmed += one and ocr_confirms(rs[0], ocr_text)
+        by_layer += one and not ocr_confirms(rs[0], ocr_text) and layer_confirms(rs[0], layer, ocr_text)
         text, unresolved = merge_reads(rs) if rs else ("", [])
+        texts[i] = text
         (rdir / f"region_{i:02d}.txt").write_text(text)
         proofs = [m for p in sorted((rdir / "reads").glob(f"{keys[i]}.proof*.json")) for m in load_json(p)["misspelled"]]
         spelling = spelling_flags(text, proofs)
@@ -1651,14 +2074,27 @@ def rules_report(a, work, cfg):
             f["tesseract_agrees"] = bare(f["printed"]) in ocr_seen
         if not rs:
             unresolved = [{"kept": "", "alternatives": ["(no read succeeded; run `rules` again)"]}]
-        if unresolved or spelling:
+        ocr_tokens = set(layer_tokens(ocr_text))
+        lost = [w for w in missing_from(layer, text) if w in ocr_tokens]
+        if unresolved or spelling or lost:
             conflicts.append({"region": i, "image": str(rdir / f"region_{i:02d}.png"), "reads": len(rs),
-                              "unresolved": unresolved, "spelling": spelling})
+                              "unresolved": unresolved, "spelling": spelling, "layer": lost})
+    order_ids = sorted(texts)
+    for i, j in zip(order_ids, order_ids[1:]):
+        lines_i = [l for l in texts[i].strip().split("\n") if l.strip()]
+        lines_j = [l for l in texts[j].strip().split("\n") if l.strip()]
+        if not lines_i or not lines_j:
+            continue
+        last, first = lines_i[-1].strip(), lines_j[0].strip()
+        if (not last.startswith("#") and len(last.split()) >= 6 and re.search(r"[\w,]$", last)
+                and re.fullmatch(r"[^\W\d_]+,?", last.split()[-1]) and last.split()[-1][:1].islower()
+                and (first.startswith("#") or re.match(r"(\d+[.)]|- )", first))):
+            order.append((i, j, last[-60:], first[:60]))
     save_json(work / "rules_conflicts.json", conflicts)
     save_json(rdir / "regions.json", keys)
     same = sum(1 for i in crops if len({tuple(tokens(t)) for t in region_reads(rdir, keys[i])}) == 1)
-    print(f"{len(crops)} regions transcribed; {confirmed} confirmed by Tesseract after one read, "
-          f"{same - confirmed} with all reads identical")
+    print(f"{len(crops)} regions transcribed; {confirmed} confirmed by Tesseract and {by_layer} by the PDF's text layer "
+          f"after one read, {same - confirmed - by_layer} with all reads identical")
     for c in conflicts:
         print(f"REGION {c['region']} ({c['image']}):")
         for u in c["unresolved"][:10]:
@@ -1666,6 +2102,14 @@ def rules_report(a, work, cfg):
         for f in c["spelling"]:
             print(f"    SPELLING: proofreaders saw {f['printed']!r} ({f['context']!r}); transcription has {f['transcribed']!r}"
                   + ("; Tesseract also reads it as printed" if f["tesseract_agrees"] else ""))
+        if c.get("layer"):
+            print(f"    TEXT LAYER: in the text layer and Tesseract's reading, not in the transcription: {' '.join(c['layer'][:15])}")
+    for i, j, last, first in order:
+        print(f"ORDER: region {i} ends mid-sentence ({last!r}) and region {j} starts a new section ({first!r})")
+    if any(c.get("layer") for c in conflicts):
+        print(HELP["rules_layer"])
+    if order:
+        print(HELP["order"])
     if any(c["unresolved"] for c in conflicts):
         print(HELP["no_majority"])
     if any(c["spelling"] for c in conflicts):
@@ -1690,11 +2134,13 @@ def cmd_assemble(a):
     out.mkdir(parents=True, exist_ok=True)
 
     regions = cfg.get("rules_regions", [])
-    keys = {str(i): hashlib.sha1(json.dumps(r, sort_keys=True).encode()).hexdigest()[:12] for i, r in enumerate(regions)}
+    keys = {str(i): region_key(r) for i, r in enumerate(regions)}
     if load_json(work / "rules" / "regions.json") != keys:
         sys.exit("rules_regions changed since the last `rules` run; run `rules` again")
     if coverage(work, cfg) and not a.force:
         sys.exit("text outside every rules region; run `preview`, then cover it or list it in `rules_excluded`")
+    if region_cuts(work, cfg) and not a.force:
+        sys.exit("a rules region edge cuts text; run `preview`, then move the edge or accept it in `edges_ok`")
     rules = []
     for i in range(len(regions)):
         p = work / "rules" / f"region_{i:02d}.txt"
@@ -1723,8 +2169,9 @@ def cmd_assemble(a):
     item_design = {k: d for d, ms in groups["designs"].items() for k in ms}
     overrides = cfg.get("overrides", {})
     kinds = {k["id"]: k for k in cfg["kinds"]}
-    out_items = []
+    out_items, out_keys = [], []
     for it in items:
+        out_keys.append(it["key"])
         d = item_design[it["key"]]
         v = dict(designs[d])
         v["fields"] = dict(v.get("fields") or {})
@@ -1753,6 +2200,23 @@ def cmd_assemble(a):
             "title": v.get("title"), "fields": {f["name"]: v["fields"].get(f["name"]) for f in kinds.get(kind, {}).get("fields", [])},
             "text": v.get("text"), "back": v.get("back"), "from_rules": False, "confidence": conf,
             "notes": "; ".join(notes)})
+    for keys in cfg.get("join", []):
+        missing = [k for k in keys if k not in out_keys]
+        if missing:
+            sys.exit(f"join: items {missing} not found (keys as in work/items)")
+        parts = [out_items[out_keys.index(k)] for k in keys]
+        whole = parts[0]
+        whole["title"] = next((p["title"] for p in parts if p.get("title")), None)
+        whole["text"] = " / ".join(p["text"] for p in parts if p.get("text")) or None
+        for f, v in whole["fields"].items():
+            vals = [p["fields"].get(f) for p in parts if p["fields"].get(f) is not None]
+            whole["fields"][f] = ([x for v_ in vals for x in v_] if vals and isinstance(vals[0], list)
+                                  else vals[0] if vals else None)
+        whole["notes"] += f"; joined from {len(parts)} parts printed apart: {' '.join(keys)}"
+        whole["confidence"] = min((p["confidence"] for p in parts), key=["low", "medium", "high"].index)
+        for p in parts[1:]:
+            i = out_items.index(p)
+            del out_items[i], out_keys[i]
     out_items += expand_rules_items(cfg)
     count = Counter(i["kind"] for i in out_items)
     kind_list = [{"id": k["id"], "name": k["name"], "fields": k.get("fields", []), "count_found": count[k["id"]],
