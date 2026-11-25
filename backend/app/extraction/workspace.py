@@ -2,7 +2,7 @@
 
     <run>/input/      the uploaded PDFs (and image files)
     <run>/work/       everything the steps make: page renders, crops, reads, config.json, ...
-    <run>/results/    rules.md, components.json, game_model_v1.json, review.html
+    <run>/results/    rules.txt, components.json, game_model_v1.json, review.html
 
 Paths in tool output are relative to the run folder, so the agent can pass them to `view_images`.
 """
@@ -42,6 +42,11 @@ class Workspace:
         return self
 
     # ------------------------------------------------------------ paths
+
+    @property
+    def skill(self) -> Path:
+        """The folder of the skill session (`skill.py`)."""
+        return self.work / "skill"
 
     @property
     def config_path(self) -> Path:

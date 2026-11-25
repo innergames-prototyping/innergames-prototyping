@@ -34,7 +34,7 @@ PROPOSAL = {
 
 def write_results(ws: Workspace) -> None:
     """What a finished agent session leaves in `results/`."""
-    (ws.results / "rules.md").write_text("On your turn, play one card.\n")
+    (ws.results / "rules.txt").write_text("On your turn, play one card.\n")
     (ws.results / "components.json").write_text(json.dumps(COMPONENTS))
 
 

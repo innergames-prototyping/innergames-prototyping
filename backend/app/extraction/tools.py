@@ -263,7 +263,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], ToolFunction]] = {
         _check,
     ),
     "assemble": (
-        "Write work/components.json, results/rules.md, results/components.json and "
+        "Write work/components.json, results/rules.txt, results/components.json and "
         "work/review.html, and validate them. Fix the config until it prints VALID.",
         {"type": "object", "properties": {"force": {"type": "boolean"}}},
         _assemble,

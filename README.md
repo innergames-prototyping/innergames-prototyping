@@ -18,7 +18,7 @@ cd backend && uv sync && uv run uvicorn app.main:app
 cd frontend && npm install && npm run dev
 ```
 
-Open http://localhost:5173 and drop the PDFs on the page. Each extraction works in its own folder under `backend/jobs/`, with the session log in `claude.jsonl` and the results in `results/`.
+Open http://localhost:5173 and drop the PDFs on the page. Each extraction is a run folder under `~/.innergames/runs/` (see `backend/README.md`): the skill's session works in `work/skill/`, with its log in `claude.jsonl`, and the run's `results/` gets the `rules.txt` and `components.json` it makes, unchanged.
 
 ## Run the whole pipeline
 
@@ -28,4 +28,4 @@ Open http://localhost:5173 and drop the PDFs on the page. Each extraction works 
 uv run python -m app.pipeline <folder with the PDFs>
 ```
 
-The job folder under `backend/jobs/` holds the extraction as above, and the simulation in `simulation/`: its session log in `claude.jsonl`, its files in `out/` and the check in `check.json`. The simulation plays several thousand games and can take hours.
+The run folder holds the extraction as above, and the simulation in `work/simulation/`: its session log in `claude.jsonl`, its files in `out/` and the check in `check.json`. The simulation plays several thousand games and can take hours.

@@ -43,7 +43,7 @@ def test_run_goes_through_agent_and_proposal(settings):
     assert status.files == ["rules.pdf"]
     assert status.finished is not None
     assert "results/game_model_v1.json" in status.results
-    assert "results/rules.md" in status.results
+    assert "results/rules.txt" in status.results
     assert (settings.runs_dir / run_id / "input" / "rules.pdf").exists()
     assert [e.kind for e in manager.events(run_id)] == ["tool", "text", "step"]
     assert [e.index for e in manager.events(run_id, after=1)] == [2, 3]

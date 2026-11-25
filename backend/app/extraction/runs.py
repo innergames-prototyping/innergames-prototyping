@@ -4,7 +4,7 @@
     <run>/events.jsonl   one `RunEvent` per line: every tool call and text block of the agent
     <run>/input/ work/ results/   see `workspace.py`
 
-A run does the whole flow: the agent session, then `propose_model` when the agent made
+A run does the whole flow: the skill session (`skill.py`), then `propose_model` when the agent made
 `results/components.json`. One run at a time: the machine is busy with reader calls during a run.
 """
 
@@ -20,10 +20,11 @@ from typing import Literal
 from pydantic import BaseModel
 
 from ..settings import Settings
-from .agent import AgentResult, EventSink, run_agent
+from .agent import AgentResult, EventSink
 from .proposal import propose_model
 from .queue import ReadLimits
 from .reader import Reader, ReaderError
+from .skill import run_skill
 from .workspace import ExtractionError, Workspace
 
 log = logging.getLogger(__name__)
@@ -76,7 +77,7 @@ class RunManager:
         self,
         settings: Settings,
         reader: Reader,
-        agent: AgentFunction = run_agent,
+        agent: AgentFunction = run_skill,
         propose: Callable[[Workspace, Reader], Awaitable[object]] = propose_model,
     ):
         self.settings = settings

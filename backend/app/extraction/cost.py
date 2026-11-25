@@ -29,6 +29,10 @@ def _proposal_cost(ws: Workspace) -> float:
 
 def total_cost(ws: Workspace) -> float:
     paths = _component_reads(ws) + _orientation_reads(ws) + _rules_reads(ws)
+    # The skill keeps its reads in its own work/, laid out as the run's.
+    skill = Workspace(ws.skill)
+    if skill.root.exists():
+        paths += _component_reads(skill) + _orientation_reads(skill) + _rules_reads(skill)
     return sum(_costs(paths)) + _proposal_cost(ws)
 
 

@@ -2,7 +2,7 @@
 
 Turn the uploaded game files (PDFs and images) into two files:
 
-- `results/rules.md`: the rules, transcribed verbatim.
+- `results/rules.txt`: the rules, transcribed verbatim.
 - `results/components.json`: every kind of physical component the game uses, and each different
   piece once with how many there are. `assemble` derives it from `work/components.json`, which
   lists every item on its own with where it came from: every item the files show, plus every item
@@ -101,7 +101,7 @@ Fix problems through the layout:
 them apart. Check `work/contact/designs_*.png` and `work/contact/backs.png`. Extra designs are
 harmless.
 
-**Rules regions.** What belongs in `results/rules.md`:
+**Rules regions.** What belongs in `results/rules.txt`:
 
 - All rules text: headings, paragraphs, lists, tables, and captions next to pictures. Anything
   printed on a rules page is rules text unless listed below; when unsure, include it.
@@ -207,11 +207,11 @@ settle it, leave it and say so in your reply.
 ## Round 5: Reply
 
 `assemble` writes `work/components.json` and validates it (fix the config until it prints `VALID`),
-then writes `results/rules.md`, `results/components.json` (the same without sources, ids, notes and
+then writes `results/rules.txt`, `results/components.json` (the same without sources, ids, notes and
 confidence, identical items merged with a count) and `work/review.html` with each rules region
 beside its text. Your session ends with your reply, so make it the last thing you do. Reply with:
 
-- the two paths (`results/rules.md`, `results/components.json`), and the review page
+- the two paths (`results/rules.txt`, `results/components.json`), and the review page
   `work/review.html` for the user to read;
 - the validation result and the item count per kind, with how many of each came from `rules_items`;
 - the model cost from `cost`;

@@ -1,6 +1,6 @@
 """The first game model: action kinds and game variables, proposed from the extracted rules.
 
-After the agent session, one tool-less reader call (no images) reads `results/rules.md` and lists
+After the agent session, one tool-less reader call (no images) reads `results/rules.txt` and lists
 what a later step needs:
 
 - action kinds: the things a player does on a turn (each gets a time later), and
@@ -46,10 +46,10 @@ Answer again and fix this.
 
 async def propose_model(ws: Workspace, reader: Reader) -> GameModel:
     """Reads the rules, saves `results/game_model_v1.json` and `work/proposal.json`."""
-    rules_path = ws.results / "rules.md"
+    rules_path = ws.results / "rules.txt"
     components_path = ws.results / "components.json"
     if not rules_path.exists() or not components_path.exists():
-        raise ExtractionError("results/rules.md and results/components.json are needed first")
+        raise ExtractionError("results/rules.txt and results/components.json are needed first")
     rules = rules_path.read_text()
     components = ComponentsFile.model_validate_json(components_path.read_text())
 

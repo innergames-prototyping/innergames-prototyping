@@ -1,49 +1,34 @@
-"""Runs the extract-game-components skill on a set of PDFs with a Haiku Claude Code session.
+"""The extraction: the extract-game-components skill in a headless Claude Code session.
 
-Port of the run.sh used for the extraction tests: no user customisations or user settings, no MCP
-servers, only the tools the extraction needs, and the skill as the whole system prompt. Each job
-gets a read-only copy of the skill and no file tools in .claude, so a session can't patch its
-script.
+The `RunManager` runs this in place of the agent session of `agent.py`. The session gets the folder
+`work/skill/` of the run, laid out as the skill's test runs had it: the uploaded PDFs, and a
+read-only copy of the skill at `.claude/skills/extract-game-components`. It has no user
+customisations or user settings, no MCP servers, only the tools the extraction needs, and the skill
+as the whole system prompt. Its `results/rules.txt` and `results/components.json` are copied to
+`results/` of the run unchanged.
 """
 
 import asyncio
 import filecmp
 import json
+import os
 import shutil
-import time
-import uuid
-from dataclasses import dataclass, field
+import signal
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
+from ..settings import Settings
+from .agent import AgentResult, EventSink
+from .queue import ReadLimits
+from .reader import Reader
+from .workspace import Workspace
+
+REPO = Path(__file__).resolve().parents[3]
 SKILL = REPO / ".claude" / "skills" / "extract-game-components"
 # The job folder has its copy of the skill at this relative path, as the test runs had it: with the
 # absolute path the model starts aliasing it, and the aliased command no longer matches the allowed
 # tool rule.
 SKILL_LINK = ".claude/skills/extract-game-components"
-JOBS = REPO / "backend" / "jobs"
 RESULT_FILES = ("rules.txt", "components.json")
-
-
-@dataclass
-class Job:
-    id: str
-    dir: Path
-    pdfs: list[str]
-    started: float = field(default_factory=time.time)
-    finished: float | None = None
-    state: str = "running"
-    activity: str = "Starting"
-    result: str | None = None
-    cost_usd: float | None = None
-    skill_changed: list[str] = field(default_factory=list)
-    task: asyncio.Task | None = None
-
-    def results(self) -> list[str]:
-        return [name for name in RESULT_FILES if (self.dir / "results" / name).is_file()]
-
-
-jobs: dict[str, Job] = {}
 
 
 def system_prompt(workdir: Path) -> str:
@@ -92,11 +77,11 @@ def command(workdir: Path) -> list[str]:
     ]
 
 
-def prepare(pdfs: dict[str, bytes]) -> Path:
-    workdir = JOBS / uuid.uuid4().hex[:12]
+def prepare(ws: Workspace) -> Path:
+    workdir = ws.skill
     workdir.mkdir(parents=True)
-    for name, data in pdfs.items():
-        (workdir / name).write_bytes(data)
+    for pdf in ws.pdfs():
+        shutil.copy(pdf, workdir / pdf.name)
     skill = workdir / SKILL_LINK
     shutil.copytree(SKILL, skill, ignore=shutil.ignore_patterns("__pycache__"))
     for p in [skill, *skill.rglob("*")]:
@@ -118,14 +103,6 @@ def skill_changes(workdir: Path) -> list[str]:
     return sorted(walk(filecmp.dircmp(SKILL, workdir / SKILL_LINK, ignore=["__pycache__"])))
 
 
-def start(pdfs: dict[str, bytes]) -> Job:
-    workdir = prepare(pdfs)
-    job = Job(workdir.name, workdir, sorted(pdfs))
-    job.task = asyncio.create_task(run(job))
-    jobs[job.id] = job
-    return job
-
-
 def describe(tool: dict) -> str | None:
     args = tool.get("input", {})
     if tool.get("name") == "Bash":
@@ -135,41 +112,57 @@ def describe(tool: dict) -> str | None:
     return None
 
 
-async def run(job: Job) -> None:
-    try:
-        returncode = await run_claude(job)
-        job.skill_changed = skill_changes(job.dir)
-    except (OSError, ValueError) as e:
-        job.state, job.activity = "failed", f"Failed: {e!r}"
-    else:
-        ok = returncode == 0 and len(job.results()) == len(RESULT_FILES)
-        job.state = "done" if ok else "failed"
-        job.activity = "Finished" if ok else f"Failed (exit code {returncode})"
-    job.finished = time.time()
+async def run_skill(
+    ws: Workspace, settings: Settings, reader: Reader, limits: ReadLimits, on_event: EventSink
+) -> AgentResult:
+    """An `AgentFunction`; `settings`, `reader` and `limits` are for the agent session only."""
+    workdir = prepare(ws)
+    returncode, result = await run_claude(workdir, on_event)
+    reply = (result or {}).get("result") or ""
+    cost = (result or {}).get("total_cost_usd") or 0.0
+    if changed := skill_changes(workdir):
+        on_event("warning", f"the extraction changed its copy of the skill: {', '.join(changed)}")
+    missing = [name for name in RESULT_FILES if not (workdir / "results" / name).is_file()]
+    if returncode != 0 or missing:
+        why = f"claude exited with code {returncode}" if returncode else f"no {', '.join(missing)}"
+        return AgentResult(f"{why}\n\n{reply}".strip(), cost, is_error=True)
+    for name in RESULT_FILES:
+        shutil.copy(workdir / "results" / name, ws.results / name)
+    return AgentResult(reply, cost, is_error=False)
 
 
-async def run_claude(job: Job) -> int:
+async def run_claude(workdir: Path, on_event: EventSink) -> tuple[int, dict | None]:
+    result = None
     with (
-        (job.dir / "claude.jsonl").open("wb") as log,
-        (job.dir / "claude.err").open("wb") as err,
+        (workdir / "claude.jsonl").open("wb") as log,
+        (workdir / "claude.err").open("wb") as err,
     ):
         # Read results come back as base64 images, so a single line of output can be megabytes long.
+        # The session starts extract.py, which starts the readers: a session of its own lets a
+        # cancelled run stop all of them.
         proc = await asyncio.create_subprocess_exec(
-            *command(job.dir),
-            cwd=job.dir,
+            *command(workdir),
+            cwd=workdir,
             limit=2**26,
             stdout=asyncio.subprocess.PIPE,
             stderr=err,
+            start_new_session=True,
         )
         assert proc.stdout is not None
-        async for line in proc.stdout:
-            log.write(line)
-            event = json.loads(line)
-            if event.get("type") == "assistant":
-                for block in event["message"]["content"]:
-                    if block.get("type") == "tool_use" and (text := describe(block)):
-                        job.activity = text
-            elif event.get("type") == "result":
-                job.result = event.get("result")
-                job.cost_usd = event.get("total_cost_usd")
-        return await proc.wait()
+        try:
+            async for line in proc.stdout:
+                log.write(line)
+                event = json.loads(line)
+                if event.get("type") == "assistant":
+                    for block in event["message"]["content"]:
+                        if block.get("type") == "tool_use" and (text := describe(block)):
+                            on_event("tool", text)
+                        elif block.get("type") == "text" and block["text"].strip():
+                            on_event("text", block["text"].strip())
+                elif event.get("type") == "result":
+                    result = event
+            return await proc.wait(), result
+        except asyncio.CancelledError:
+            os.killpg(proc.pid, signal.SIGTERM)
+            await proc.wait()
+            raise

@@ -23,7 +23,7 @@ def test_writes_all_four_files(ws: Workspace):
     )
     out = assemble(ws)
     assert "VALID" in out and "INVALID" not in out
-    assert (ws.results / "rules.md").read_text() == "# Rules\nPlay cards.\n"
+    assert (ws.results / "rules.txt").read_text() == "# Rules\nPlay cards.\n"
     assert (ws.work / "review.html").exists()
     record = load_json(ws.work / "components.json")
     assert record["spec_version"] == "extraction-1.0"
@@ -76,7 +76,7 @@ def test_refuses_a_rules_fix_that_does_not_match(ws: Workspace):
 def test_rules_fix_is_applied(ws: Workspace):
     settled(ws, rules_fixes=[{"find": "Play", "replace": "Draw"}])
     assemble(ws)
-    assert (ws.results / "rules.md").read_text() == "# Rules\nDraw cards.\n"
+    assert (ws.results / "rules.txt").read_text() == "# Rules\nDraw cards.\n"
 
 
 def test_refuses_without_a_game(ws: Workspace):

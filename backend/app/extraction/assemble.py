@@ -1,6 +1,6 @@
 """Puts the rules text, the components and a review page together from everything settled.
 
-Writes `results/rules.md`, `work/components.json` (every item with its paper trail),
+Writes `results/rules.txt`, `work/components.json` (every item with its paper trail),
 `results/components.json` (what the later steps read) and `work/review.html`.
 """
 
@@ -294,7 +294,7 @@ def assemble(ws: Workspace, force: bool = False) -> str:
         raise ExtractionError("`game` is not set; set it with `update_config` (title, credits)")
     ws.results.mkdir(parents=True, exist_ok=True)
 
-    rules_path = ws.results / "rules.md"
+    rules_path = ws.results / "rules.txt"
     rules_path.write_text(rules_text(ws, cfg, force))
     write_review(ws, cfg)
 
