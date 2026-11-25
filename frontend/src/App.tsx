@@ -2,13 +2,16 @@ import { useEffect, useState, type DragEvent } from 'react'
 
 type Extraction = {
   id: string
-  state: 'running' | 'done' | 'failed'
-  pdfs: string[]
+  state: 'running' | 'done' | 'failed' | 'cancelled' | 'interrupted'
+  files: string[]
+  started: string
+  finished: string | null
   activity: string
-  seconds: number
+  agent_cost_usd: number
+  reads_cost_usd: number
+  reply: string
+  error: string
   results: string[]
-  result: string | null
-  cost_usd: number | null
 }
 
 type Components = { components: { kind: string; count: number }[] }
@@ -24,7 +27,14 @@ async function getJson(url: string, init?: RequestInit) {
   return data
 }
 
-function duration(seconds: number) {
+// The game model proposal comes after the extraction and can fail on its own.
+function delivered(job: Extraction) {
+  return ['results/rules.txt', 'results/components.json'].every((f) => job.results.includes(f))
+}
+
+function duration(job: Extraction) {
+  const end = job.finished ? Date.parse(job.finished) : Date.now()
+  const seconds = Math.round((end - Date.parse(job.started)) / 1000)
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
@@ -80,13 +90,14 @@ export default function App() {
       {job ? (
         <>
           <p>
-            {job.pdfs.join(', ')}: <strong>{job.state}</strong> after {duration(job.seconds)}
+            {job.files.join(', ')}: <strong>{job.state}</strong> after {duration(job)}
             {job.state === 'running' && <> · {job.activity}</>}
           </p>
           {job.state !== 'running' && <button onClick={reset}>Extract another game</button>}
-          {job.result && <pre>{job.result}</pre>}
-          {job.cost_usd !== null && <p>Orchestration cost: ${job.cost_usd.toFixed(2)}</p>}
-          {job.state === 'done' && <Results id={job.id} />}
+          {job.error && <p className="error">{job.error}</p>}
+          {job.reply && job.reply !== job.error && <pre>{job.reply}</pre>}
+          <p>Cost: ${(job.agent_cost_usd + job.reads_cost_usd).toFixed(2)}</p>
+          {delivered(job) && <Results id={job.id} />}
         </>
       ) : (
         <>
@@ -125,10 +136,10 @@ function Results({ id }: { id: string }) {
   const [components, setComponents] = useState<Components | null>(null)
 
   useEffect(() => {
-    fetch(`${api}/${id}/results/rules.txt`)
+    fetch(`${api}/${id}/files/results/rules.txt`)
       .then((res) => res.text())
       .then(setRules)
-    getJson(`${api}/${id}/results/components.json`).then(setComponents)
+    getJson(`${api}/${id}/files/results/components.json`).then(setComponents)
   }, [id])
 
   const counts = new Map<string, number>()
@@ -138,7 +149,7 @@ function Results({ id }: { id: string }) {
   return (
     <>
       <h2>
-        <a href={`${api}/${id}/results/components.json`}>components.json</a>
+        <a href={`${api}/${id}/files/results/components.json`}>components.json</a>
       </h2>
       <table>
         <tbody>
@@ -151,7 +162,7 @@ function Results({ id }: { id: string }) {
         </tbody>
       </table>
       <h2>
-        <a href={`${api}/${id}/results/rules.txt`}>rules.txt</a>
+        <a href={`${api}/${id}/files/results/rules.txt`}>rules.txt</a>
       </h2>
       <pre>{rules}</pre>
     </>
