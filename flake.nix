@@ -25,17 +25,13 @@
           mkShell {
             buildInputs = [
               nodejs
-              python3
+              python314
+              uv
               pkg-config
             ];
-            shellHook = ''
-              if ! cmp -s backend/requirements.txt .venv/requirements.txt; then
-                python3 -m venv .venv
-                .venv/bin/pip install -q -r backend/requirements.txt
-                cp backend/requirements.txt .venv/requirements.txt
-              fi
-              source .venv/bin/activate
-            '';
+            # The wheels uv installs, such as numpy's, link against these.
+            LD_LIBRARY_PATH = lib.makeLibraryPath [ stdenv.cc.cc.lib ];
+            UV_PYTHON_DOWNLOADS = "never";
           };
       }
     );
