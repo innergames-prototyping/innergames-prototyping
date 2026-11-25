@@ -118,6 +118,14 @@ async def run_skill(
     """An `AgentFunction`; `settings`, `reader` and `limits` are for the agent session only."""
     workdir = prepare(ws)
     returncode, result = await run_claude(workdir, on_event)
+    return deliver(ws, returncode, result, on_event)
+
+
+def deliver(
+    ws: Workspace, returncode: int, result: dict | None, on_event: EventSink
+) -> AgentResult:
+    """Copies the session's results to the run's when it delivered them both."""
+    workdir = ws.skill
     reply = (result or {}).get("result") or ""
     cost = (result or {}).get("total_cost_usd") or 0.0
     if changed := skill_changes(workdir):
@@ -129,6 +137,20 @@ async def run_skill(
     for name in RESULT_FILES:
         shutil.copy(workdir / "results" / name, ws.results / name)
     return AgentResult(reply, cost, is_error=False)
+
+
+def report(event: dict, on_event: EventSink) -> dict | None:
+    """Sends the tool calls and text blocks of one session event to `on_event`; returns the event
+    when it is the session's result."""
+    if event.get("type") == "assistant":
+        for block in event["message"]["content"]:
+            if block.get("type") == "tool_use" and (text := describe(block)):
+                on_event("tool", text)
+            elif block.get("type") == "text" and block["text"].strip():
+                on_event("text", block["text"].strip())
+    elif event.get("type") == "result":
+        return event
+    return None
 
 
 async def run_claude(workdir: Path, on_event: EventSink) -> tuple[int, dict | None]:
@@ -153,15 +175,7 @@ async def run_claude(workdir: Path, on_event: EventSink) -> tuple[int, dict | No
         try:
             async for line in proc.stdout:
                 log.write(line)
-                event = json.loads(line)
-                if event.get("type") == "assistant":
-                    for block in event["message"]["content"]:
-                        if block.get("type") == "tool_use" and (text := describe(block)):
-                            on_event("tool", text)
-                        elif block.get("type") == "text" and block["text"].strip():
-                            on_event("text", block["text"].strip())
-                elif event.get("type") == "result":
-                    result = event
+                result = report(json.loads(line), on_event) or result
             return await proc.wait(), result
         except asyncio.CancelledError:
             os.killpg(proc.pid, signal.SIGTERM)
