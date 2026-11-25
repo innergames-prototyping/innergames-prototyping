@@ -10,6 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 
+from .activity import Activity, activity
 from .progress import Progress, progress
 from .runs import RunBusyError, RunEvent, RunManager, RunNotFoundError, RunStatus
 from .workspace import ExtractionError
@@ -77,6 +78,15 @@ async def get_progress(request: Request, run_id: str) -> Progress:
     except RunNotFoundError as e:
         raise _not_found(run_id) from e
     return await asyncio.to_thread(progress, ws)
+
+
+@router.get("/{run_id}/activity")
+async def get_activity(request: Request, run_id: str) -> Activity:
+    try:
+        ws = _runs(request).workspace(run_id)
+    except RunNotFoundError as e:
+        raise _not_found(run_id) from e
+    return await asyncio.to_thread(activity, ws)
 
 
 @router.get("/{run_id}/files/{path:path}")
