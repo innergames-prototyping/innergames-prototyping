@@ -215,8 +215,9 @@ Then run `extract.py read` with a 10-minute timeout on the call. It reads every 
 rules region in one queue, many at a time, and prints the component and rules flags. `rules_items` are
 not read: they are not in the files.
 
-Each design is read once first. A design still read sideways is not read further, and neither is a
-kind whose reads mostly say its description doesn't match the image; `read` says what to do next.
+Each design is read once first. A design still read sideways is read only twice, and a
+kind whose reads mostly say its description doesn't match the image isn't read further; `read` says
+what to do next.
 Every other design is read a second time (another copy where one exists) and gets more reads, up to
 5, wherever something has no majority; then `read` runs `check`. Changing a kind's name, description
 or fields makes `read` read every design of that kind again from the start (`read` prints
