@@ -54,15 +54,22 @@ FOLDERS = {
 CUT = re.compile(r": (\d+) items in \d+ rows")
 READERS = re.compile(r"reading with (\d+) parallel readers")
 
-# Minutes per stage over 31 finished runs of the extraction-skill repo (19 to 23 Nov, 17 games):
-# (20th percentile, median, 80th percentile). Reading is fitted on the size of the game instead.
+# Minutes per stage, from the finished runs of the extraction-skill repo (19 to 23 Nov, 17 games):
+# (20th percentile, median, 80th percentile) of 31 runs for the first two rounds; for reading and
+# for what comes after it, a least-squares fit on the size of the game over 36 runs, with the
+# 10th and 90th percentile of the real time as a share of the fit: the error grows with the game.
 SURVEY = (1.5, 2.3, 3.8)
 LAYOUT = (1.3, 2.5, 3.6)
-READ_UNKNOWN = (2.0, 4.0, 9.8)
-FINISH = (0.4, 0.6, 2.3)
-READ_FIT = (2.6, 0.048, 0.046)
-"""Reading minutes = 2.6 + 0.048 per design + 0.046 per rules region (least squares, 31 runs)."""
-READ_SPREAD = (-1.7, 3.6)
+READ_UNKNOWN = (0.2, 2.6, 5.6)
+READ_FIT = (1.76, 0.041, -0.015)
+"""Minutes from `read` to its output: 1.76 + 0.041 per design - 0.015 per rules region."""
+READ_SPREAD = (0.61, 1.79)
+AFTER_UNKNOWN = (0.7, 3.2, 5.9)
+AFTER_FIT = (0.73, 0.030, 0.084)
+"""Minutes from the output of `read` to the end: checking, re-reading and delivering."""
+AFTER_SPREAD = (0.2, 1.87)
+DELIVER_SHARE = 0.2
+"""The part of the time after reading that delivering takes; checking takes the rest."""
 EARLIER_RUNS = 31
 
 
@@ -145,7 +152,7 @@ def activity(ws: Workspace, now: datetime | None = None) -> Activity:
         sources=_sources(ws, work),
         events=events,
         kinds=_kinds(work, p),
-        estimate=_estimate(p, starts, start, end),
+        estimate=_estimate(p, starts, start, end, _first_read(events)),
         readers=session.readers,
         model=session.model,
     )
@@ -438,9 +445,12 @@ def _stage_starts(p: Progress, events: list[Event]) -> list[datetime | None]:
     for i in reversed(range(len(starts) - 1)):
         if starts[i] is None and p.stages[i].state == "done":
             starts[i] = starts[i + 1]
+    # The current stage, reached on disk before its command ran: from what marks it on disk.
+    marks = {1: "files", 2: "reads", 3: "check", 4: "delivered"}
     for i, s in enumerate(p.stages):
         if starts[i] is None and s.state != "waiting":
-            starts[i] = starts[i - 1]
+            marked = [e.at for e in events if e.kind == marks.get(i)]
+            starts[i] = min(marked) if marked and i != 1 else starts[i - 1]
     return starts
 
 
@@ -468,19 +478,35 @@ def _minutes(a: datetime, b: datetime) -> float:
     return max(0.0, (b - a).total_seconds() / 60)
 
 
+def _fit(fit, spread, designs: int, regions: int) -> tuple[float, float, float]:
+    mid = max(0.5, fit[0] + fit[1] * designs + fit[2] * regions)
+    return (mid * spread[0], mid, mid * spread[1])
+
+
+def _first_read(events: list[Event]) -> datetime | None:
+    return min((e.at for e in events if e.kind == "reads"), default=None)
+
+
 def _estimate(
-    p: Progress, starts: list[datetime | None], start: datetime, now: datetime
+    p: Progress,
+    starts: list[datetime | None],
+    start: datetime,
+    now: datetime,
+    first_read: datetime | None = None,
 ) -> Estimate:
     elapsed = _minutes(start, now)
     current = next((i for i, s in enumerate(p.stages) if s.state == "active"), len(STAGES))
-    regions = len(p.regions)
-    if p.designs or regions:
-        mid = READ_FIT[0] + READ_FIT[1] * len(p.designs) + READ_FIT[2] * regions
-        read = (max(1.0, mid + READ_SPREAD[0]), mid, mid + READ_SPREAD[1])
+    designs, regions = len(p.designs), len(p.regions)
+    # The rules regions are known before the designs: the size is known once both are.
+    sized = bool(designs) or current >= 2
+    if sized:
+        read = _fit(READ_FIT, READ_SPREAD, designs, regions)
+        after = _fit(AFTER_FIT, AFTER_SPREAD, designs, regions)
     else:
-        read = READ_UNKNOWN
-    priors = [SURVEY, LAYOUT, read, (FINISH[0] / 2, FINISH[1] / 2, FINISH[2] / 2)]
-    priors.append(priors[-1])
+        read, after = READ_UNKNOWN, AFTER_UNKNOWN
+    check = tuple(a * (1 - DELIVER_SHARE) for a in after)
+    deliver = tuple(a * DELIVER_SHARE for a in after)
+    priors = [SURVEY, LAYOUT, read, check, deliver]
     times = []
     for i, prior in enumerate(priors):
         if i < current:
@@ -499,20 +525,33 @@ def _estimate(
     over = in_stage > times[current].high
     name = p.stages[current].name.lower()
     basis = f"How long the {name} round took in {EARLIER_RUNS} earlier runs"
-    if current == 2 and (p.designs or regions):
-        needed = SETTLED_READS * len(p.designs) + regions
+    if current >= 2 and sized:
+        basis = (
+            f"{designs} card designs and {regions} rules blocks: after reading, games this size "
+            f"took {after[0]:.0f} to {after[2]:.0f} min to check and deliver"
+        )
+    if current == 2 and sized:
+        needed = SETTLED_READS * designs + regions
         done = sum(min(d.reads, SETTLED_READS) for d in p.designs) + sum(
             r.reads > 0 for r in p.regions
         )
         share = done / needed if needed else 0
-        if share >= 0.15 and in_stage > 0.5:
-            left = in_stage / share * (1 - share)
-            low, high = left * 0.8 + later[0].low * 2, left * 1.3 + later[0].high * 2
-            basis = f"The reading pace so far: {done} of {needed} reads in {in_stage:.0f} min"
+        # The readers start after the session has queued everything: their pace starts with them.
+        reading = _minutes(first_read, now) if first_read else in_stage
+        if share >= 0.15 and reading > 0.5:
+            left = reading / share * (1 - share)
+            rest = sum(t.low for t in later), sum(t.high for t in later)
+            low, high = left * 0.8 + rest[0], left * 1.3 + rest[1]
+            over = False  # the pace already says how long the reading still takes
+            basis = (
+                f"The reading pace so far ({done} of {needed} reads in {reading:.0f} min), "
+                f"then {rest[0]:.0f} to {rest[1]:.0f} min to check and deliver"
+            )
         else:
             basis = (
-                f"{len(p.designs)} card designs and {regions} rules blocks: games this size "
-                f"took {read[0]:.0f} to {read[2]:.0f} min to read"
+                f"{designs} card designs and {regions} rules blocks: games this size took "
+                f"{read[0] + after[0]:.0f} to {read[2] + after[2]:.0f} min "
+                "to read, check and deliver"
             )
     if over:
         basis = f"The {name} round is taking longer than usual: the AI is redoing part of its work"

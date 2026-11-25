@@ -1,3 +1,4 @@
+import os
 from datetime import UTC, datetime, timedelta
 
 from test_progress import assistant, bash, read, session
@@ -66,7 +67,7 @@ def test_estimate_before_the_designs_are_known_uses_earlier_runs(ws: Workspace):
     e = activity(ws, now=T0 + timedelta(minutes=1)).estimate
 
     assert e.elapsed == 1
-    assert 4 < e.low < e.high < 20
+    assert 2 < e.low < e.high < 20
     assert "earlier runs" in e.basis
 
 
@@ -74,21 +75,39 @@ def test_estimate_while_reading_follows_the_pace(ws: Workspace):
     work = ws.skill / "work"
     designs = {f"d{i:03d}": [f"item{i}"] for i in range(10)}
     save_json(work / "groups.json", {"designs": designs})
+    first_read = (T0 + timedelta(minutes=5)).timestamp()
     for i in range(5):
         for r in range(2):
-            save_json(work / "reads" / f"d{i:03d}" / f"0{r}.json", {"output": {}})
+            path = work / "reads" / f"d{i:03d}" / f"0{r}.json"
+            save_json(path, {"output": {}})
+            os.utime(path, (first_read, first_read))
     session(
         ws,
         assistant(bash(f"{SCRIPT} render a.pdf"), at=at(0)),
-        assistant(bash(f"{SCRIPT} read"), id="m2", at=at(5)),
+        assistant(bash(f"{SCRIPT} read"), id="m2", at=at(3)),
     )
 
     e = activity(ws, now=T0 + timedelta(minutes=9)).estimate
 
-    # Half the reads in 4 minutes: about 4 minutes of reading left, and a little to finish.
-    assert e.basis.startswith("The reading pace so far: 10 of 20 reads")
-    assert 3 < e.low < 4 < e.high < 8
-    assert [s.took for s in e.stages[:2]] == [5, 0]
+    # The readers started at 5, two minutes after the command: half the reads in 4 minutes is
+    # about 4 minutes of reading left, then checking and delivering.
+    assert e.basis.startswith("The reading pace so far (10 of 20 reads in 4 min), then")
+    assert not e.over
+    assert 3.2 < e.low < 4 + 1 < e.high < 12
+    assert [s.took for s in e.stages[:2]] == [3, 0]
+
+
+def test_a_stage_reached_on_disk_starts_when_its_file_appears(ws: Workspace):
+    check = ws.skill / "work" / "check.json"
+    save_json(check, {"conflicts": []})
+    t = (T0 + timedelta(minutes=10)).timestamp()
+    os.utime(check, (t, t))
+    session(ws, assistant(bash(f"{SCRIPT} read"), at=at(0)))
+
+    e = activity(ws, now=T0 + timedelta(minutes=11)).estimate
+
+    assert e.stages[2].took == 10
+    assert not e.over
 
 
 def test_a_round_that_overruns_says_so(ws: Workspace):
