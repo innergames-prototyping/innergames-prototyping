@@ -119,8 +119,9 @@ Fix problems through the layout:
   pictured in an overview), with no component sheet of its own: its picture is the only print of it,
   so cut each pictured piece out of that page with `boxes` as an item, so readers read its printed
   text and values, and give it its number with `copies` from the rules' count. The picture stays out
-  of `rules.txt` (Round 2, rules regions). A piece that a component sheet prints is cut from the
-  sheet only, never also from its picture in the rules.
+  of `rules.txt` (Round 2, rules regions), except a pictured form or summary whose printed
+  instructions are rules (a score sheet): that one is both an item and a rules region. A piece that a
+  component sheet prints is cut from the sheet only, never also from its picture in the rules.
 - Sideways items: `rotate` (degrees clockwise) for the page, `rotate_items` per item or row
   (`{"r3c2": 0, "r5": 90}`). Readers all misread sideways symbols the same way (a sideways minus looks
   like a zero), so voting can't catch it. `crop` levels text that runs at any other angle by itself,
@@ -200,6 +201,9 @@ full-size crops (`work/items/<key>/front.png`) of the two or
 three designs that differ most within each kind. One crop per kind misses values that
 only some designs print, or print in another place.
 
+- A kind's `id` and `name` are the name the files give that sort of piece (the rules' contents list
+  or setup, the heading on a sheet): "Monster Tokens" is `monster_token`, not `picture_token`. Pieces
+  the files name apart are kinds apart, even when they look alike.
 - `fields` are the values printed on the item, especially those encoded as symbols: `integer` for
   counted symbols, `enum` (with `enum_values`) for colours and signs, `string` for printed values
   like "+ 3%", `list` only when nothing else fits. Title and other printed text go in no field;
