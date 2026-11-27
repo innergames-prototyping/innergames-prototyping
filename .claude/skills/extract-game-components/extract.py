@@ -287,6 +287,7 @@ CONJUNCTIONS = {"en", "of", "and", "or", "nor", "tot", "to", "noch"}
 
 
 HYPHENATED = None
+PLAIN = None
 
 
 def hyphenated_words():
@@ -299,19 +300,35 @@ def hyphenated_words():
     return HYPHENATED
 
 
+def plain_words():
+    """Every word the PDFs print (`work/text`), case folded."""
+    global PLAIN
+    if PLAIN is None:
+        PLAIN = frozenset(w.casefold() for f in Path("work/text").glob("*.txt")
+                          for w in re.findall(r"\w+", f.read_text(errors="ignore")))
+    return PLAIN
+
+
 def layer_join(layer):
     """The text layer with words broken at a line end joined: a hyphen at the end of a line before a
-    lower-case letter splits a word, unless the next word is a conjunction (meso- en macroniveau). The
-    hyphen of a compound stays, on one line: one whose next part is hyphenated itself
-    (privacy-/by-design), or one the files print with its hyphen elsewhere (proto-languages)."""
+    lower-case letter splits a word, unless it is the shortened half of a pair (meso- en macroniveau,
+    in- en uitstappen): the next word a conjunction, followed by a word of five letters or more, and the
+    halves together no word the files print elsewhere ("buit- en de boot" is "buiten de boot"). The
+    hyphen of a compound stays, on one line: one the files print with its hyphen elsewhere
+    (proto-languages), or one whose next part is hyphenated itself (privacy-/by-design), unless the
+    files print the joined word elsewhere (re-/gio-overleg is "regio-overleg")."""
     def join(m):
-        a, b, more = m.group(1), m.group(2), m.group(3) or ""
-        if not b[0].islower() or b.casefold() in CONJUNCTIONS:
+        a, b, tail, after = m.group(1), m.group(2), m.group(3) or "", m.group(4) or ""
+        if not b[0].islower():
             return m.group(0)
-        if more or f"{a}-{b}".casefold() in hyphenated_words():
-            return f"{a}-{b}{more}"
-        return a + b + more
-    return re.sub(r"(\w+)-[ \t]*\n[ \t]*(\w+)(-(?=\w))?", join, layer or "")
+        if (b.casefold() in CONJUNCTIONS and not tail and len(after) >= 5
+                and (a + b).casefold() not in plain_words()):
+            return m.group(0)
+        hyphenated = hyphenated_words()
+        if f"{a}-{b}{tail}".casefold() in hyphenated or (tail and f"{a}{b}{tail}".casefold() not in hyphenated):
+            return f"{a}-{b}{tail}"
+        return a + b + tail
+    return re.sub(r"(\w+)-[ \t]*\n[ \t]*(\w+)((?:-\w+)+)?(?=[ \t\n]+(\w+))?", join, layer or "")
 
 
 def is_word(t):
