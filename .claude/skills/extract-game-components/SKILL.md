@@ -28,8 +28,12 @@ every item, groups pixel-identical copies into designs, reads every design and e
 with independent, tool-less model calls (each sees one item or one region), re-reads until every
 value and word has a majority, flags what doesn't, runs consistency checks, and assembles and
 validates the output. Where a PDF has a text layer, every reader also gets the text layer inside its
-item or region as a hint, a rules region whose read has exactly the text layer's words is done after
-that read, and `check` and `rules` flag words the text layer has that the reading lacks.
+item or region as a hint. Where Tesseract confirms that layer is printed and it covers the reading,
+the layer decides the words: every reading is made to agree with its letters (printed typos and
+words broken at a line end included) before the vote, a rules region whose first read then has
+the whole layer is done after that read, and the layer gives the colour of coloured dots set in
+the text. The reading still decides layout, order, `[image]` and the words the layer lacks.
+`check` and `rules` flag words the text layer has that the reading lacks.
 
 A second, stronger model (Sonnet) checks the readers where more votes can't help: it decides values
 the readers still split on after five reads (the **arbiter**), reads every design once and, where

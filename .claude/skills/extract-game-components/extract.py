@@ -203,7 +203,9 @@ def page_path(work, stem, page):
 
 def layer_text(pdf, page, box):
     """The PDF's text layer inside `box` ([x0, y0, x1, y1] as page fractions) on page `page`, in
-    pdftotext's reading order, with ligatures as plain letters. Empty if the PDF has none there."""
+    pdftotext's reading order, with ligatures as plain letters. Empty if the PDF has none there.
+    A coloured symbol glyph (a dot or pip set in the text, Unicode category So) is written with the
+    fill colour the PDF gives it, as readers write such dots: ●(green)."""
     with PDFIUM_LOCK:
         doc = pdfium.PdfDocument(str(pdf))
         try:
@@ -214,7 +216,185 @@ def layer_text(pdf, page, box):
     out = subprocess.run(["pdftotext", "-f", str(page), "-l", str(page), "-r", "72", "-x", str(int(x0 * w)),
                           "-y", str(int(y0 * h)), "-W", str(math.ceil((x1 - x0) * w)), "-H", str(math.ceil((y1 - y0) * h)),
                           "-nopgbrk", str(pdf), "-"], capture_output=True, text=True)
-    return unicodedata.normalize("NFKC", out.stdout).replace("\xad", "").strip()
+    text = unicodedata.normalize("NFKC", out.stdout).replace("\xad", "").strip()
+    glyphs = [c for c in text if unicodedata.category(c) == "So"]
+    if glyphs:
+        found = layer_glyphs(pdf, page, box)
+        if [c for c, _ in found] == glyphs:
+            colours = iter(c for _, c in found)
+            out, line_start = [], True
+            for c in text:
+                if unicodedata.category(c) == "So":
+                    colour = next(colours)
+                    # A glyph that starts a line is a list bullet, not a dot that counts something.
+                    out.append(c if line_start or colour in ("black", "grey", "white") else f" {c}({colour}) ")
+                else:
+                    out.append(c)
+                line_start = c == "\n" or (line_start and c in " \t")
+            text = re.sub(r"[ \t]{2,}", " ", re.sub(r" +\n|\n +", "\n", "".join(out))).strip()
+    return text
+
+
+GLYPH_COLOURS = {"red": (220, 30, 30), "orange": (240, 130, 0), "yellow": (240, 200, 0), "green": (30, 150, 60),
+                 "blue": (30, 80, 200), "purple": (130, 40, 150), "pink": (240, 100, 170), "brown": (120, 70, 30),
+                 "black": (0, 0, 0), "white": (255, 255, 255), "grey": (128, 128, 128)}
+
+
+def colour_name(rgb):
+    """The closest of the colour names readers are told to use."""
+    return min(GLYPH_COLOURS, key=lambda n: sum((a - b) ** 2 for a, b in zip(rgb, GLYPH_COLOURS[n])))
+
+
+def layer_glyphs(pdf, page, box):
+    """(character, colour name) of every symbol glyph (Unicode category So) of the text layer whose
+    centre is inside `box` (page fractions), in the text layer's character order."""
+    S = 10000
+    x, y = ctypes.c_int(), ctypes.c_int()
+    rgba = [ctypes.c_uint() for _ in range(4)]
+    out = []
+    with PDFIUM_LOCK:
+        doc = pdfium.PdfDocument(str(pdf))
+        try:
+            pg = doc[page - 1]
+            tp = pg.get_textpage()
+            for i in range(tp.count_chars()):
+                ch = chr(pdfium_c.FPDFText_GetUnicode(tp.raw, i))
+                if unicodedata.category(ch) != "So":
+                    continue
+                l, b, r, t = tp.get_charbox(i)
+                pdfium_c.FPDF_PageToDevice(pg.raw, 0, 0, S, S, 0, (l + r) / 2, (b + t) / 2, ctypes.byref(x), ctypes.byref(y))
+                fx, fy = x.value / S, y.value / S
+                if not (box[0] <= fx <= box[2] and box[1] <= fy <= box[3]):
+                    continue
+                pdfium_c.FPDFText_GetFillColor(tp.raw, i, *(ctypes.byref(v) for v in rgba))
+                out.append((ch, colour_name([v.value for v in rgba[:3]])))
+        finally:
+            doc.close()
+    return out
+
+
+GLYPH_TOKEN = re.compile(r"^[^\w\s]\([a-z]+\)[.,;:!?]?$")
+CONJUNCTIONS = {"en", "of", "and", "or", "nor", "tot", "to", "noch"}
+
+
+def layer_join(layer):
+    """The text layer with words broken at a line end joined: a hyphen at the end of a line before a
+    lower-case letter splits a word, unless the next word is a conjunction (meso- en macroniveau)."""
+    def join(m):
+        nxt = m.group(2)
+        return m.group(0) if not nxt[0].islower() or nxt.casefold() in CONJUNCTIONS else m.group(1) + nxt
+    return re.sub(r"(\w)-[ \t]*\n[ \t]*(\w+)", join, layer or "")
+
+
+def is_word(t):
+    return (t not in ("\n", "/") and not re.fullmatch(r"\[[^\]]*\]", t)
+            and bool(GLYPH_TOKEN.match(t) or re.search(r"\w", t)))
+
+
+def word_core(t):
+    return t if GLYPH_TOKEN.match(t) else re.sub(r"^\W+|\W+$", "", t)
+
+
+def ocr_wordset(text):
+    """Tesseract's words as a set, case folded, with words broken at a line-end hyphen also joined."""
+    text = text or ""
+    return frozenset(re.findall(r"[^\W_]+", (text + "\n" + re.sub(r"-\n\s*", "", text)).casefold()))
+
+
+def seen_word(core, seen):
+    parts = re.findall(r"[^\W_]+", core.casefold())
+    return bool(parts) and (all(p in seen for p in parts) or "".join(parts) in seen)
+
+
+def layer_fit(text, layer, seen, exclude=frozenset()):
+    """`text` (a transcription) with its words made to agree with the PDF's text layer, where the
+    layer is trusted: Tesseract sees at least 75% of its words on the image (so it is printed, not
+    hidden) and at least 70% of the transcription's words are in it (so it covers this text). The
+    layer holds the exact printed letters, typos and words broken at line ends included, so where a
+    transcription differs from it in a few words that Tesseract also sees, the layer's words replace
+    them; a short run of layer words a transcription skipped is put back. The transcription keeps
+    its layout ([image] markers, headings, line breaks, order) and any words the layer lacks.
+    `exclude`: words never inserted (the item's title). Returns (text, trusted)."""
+    if not text or not layer:
+        return text, False
+    toks = tokens(text)
+    idx = [i for i, t in enumerate(toks) if is_word(t)]
+    A = [word_core(toks[i]) for i in idx]
+    L = [t for t in layer_join(layer).split() if is_word(t)]
+    B = [word_core(t) for t in L]
+    long_l = [b.casefold() for b in B if len(b) >= 3 and not GLYPH_TOKEN.match(b)]
+    long_a = [a.casefold() for a in A if len(a) >= 3 and not GLYPH_TOKEN.match(a)]
+    if len(long_l) < 3 or not long_a:
+        return text, False
+    have = set(long_l)
+    if (sum(seen_word(w, seen) for w in long_l) < 0.75 * len(long_l)
+            or sum(w in have for w in long_a) < 0.7 * len(long_a)):
+        return text, False
+    fa, fb = [a.casefold() for a in A], [b.casefold() for b in B]
+    # A layer that runs in another order than the transcription (labels in columns, a title last)
+    # aligns words that are both printed. Only a word the transcription has more often than the
+    # layer can be a misreading, and only a word the layer has more often can be missing from it.
+    ca, cb = Counter(fa), Counter(fb)
+    extra = lambda ws: any(ca[w] > cb[w] for w in ws)
+    short = lambda ws: all(cb[w] > ca[w] for w in ws)
+    edits = []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, fa, fb, autojunk=False).get_opcodes():
+        if op in ("equal", "delete"):
+            continue
+        new = L[j1:j2]
+        plain = [word_core(t) for t in new if not GLYPH_TOKEN.match(t)]
+        # Words the layer runs together ("fiches.Wanneer") are no better than the transcription's.
+        if not all(seen_word(w, seen) for w in plain) or any(re.search(r"\w[.,;:!?]\w", w) for w in plain):
+            continue
+        if op == "replace":
+            old = [toks[idx[k]] for k in range(i1, i2)]
+            glyphs = all(GLYPH_TOKEN.match(t) for t in old + new)
+            if any(GLYPH_TOKEN.match(t) for t in old + new) and not glyphs:
+                continue
+            if not glyphs and (max(i2 - i1, j2 - j1) > 6 or difflib.SequenceMatcher(
+                    None, " ".join(A[i1:i2]).casefold(), " ".join(B[j1:j2]).casefold()).ratio() < 0.6):
+                continue
+            if not extra(fa[i1:i2]) or not any(cb[w] > ca[w] for w in fb[j1:j2]):
+                continue
+            # Only spacing differs: a layer that runs two words together ("aRound") is wrong there,
+            # unless the transcription keeps a line-end hyphen in the word ("me- vrouw").
+            if (re.sub(r"\W", "", "".join(fa[i1:i2])) == re.sub(r"\W", "", "".join(fb[j1:j2]))
+                    and i2 - i1 > j2 - j1 and not any(o.endswith(("-", "‐")) for o in old[:-1])):
+                continue
+            letters = [o for o in old if re.search(r"[^\W\d_]", o)]
+            if letters and all(o.isupper() for o in letters):
+                new = [t.upper() for t in new]
+            if i2 - i1 == j2 - j1:
+                edits += [(idx[i1 + k], idx[i1 + k] + 1, [new[k]]) for k in range(i2 - i1)]
+            else:
+                edits.append((idx[i1], idx[i2 - 1] + 1, new))
+        else:
+            if i1 == 0 or i1 == len(A) or not 2 <= j2 - j1 <= 12:
+                continue
+            between = toks[idx[i1 - 1] + 1:idx[i1]]
+            words = [w.casefold() for w in B[j1:j2]]
+            k = idx[i1 - 1]
+            while k > 0 and toks[k - 1] != "\n":
+                k -= 1
+            # Only words skipped inside a line of running text: at a line or heading boundary, layer
+            # text in another order (a pictured card's name, a column beside) is easily taken for it.
+            if ("\n" in between or toks[k].startswith("#") or set(words) <= exclude
+                    or any(re.fullmatch(r"\[[^\]]*\]", t) for t in between) or any(GLYPH_TOKEN.match(t) for t in new)):
+                continue
+            # Text the layer has in another order is already in the transcription: never add it twice.
+            if not short(words):
+                continue
+            edits.append((idx[i1 - 1] + 1, idx[i1 - 1] + 1, new))
+    if not edits:
+        return text, True
+    for s, e, new in sorted(edits, key=lambda x: (-x[0], -x[1])):
+        toks[s:e] = new
+    return detokenize(toks), True
+
+
+def design_layer(work, members):
+    key = next((k for k in members if (work / "items" / k).exists()), None)
+    return load_json(work / "items" / key / "layer.json", {}) if key else {}
 
 
 def layer_tokens(text):
@@ -1258,11 +1438,13 @@ def placed_elsewhere(spans, text):
     return [s for s in spans if any(w not in have for alt in s["alternatives"] for w in alt.split() if w != "/")]
 
 
-def resolve(cfg, reads, kind=None, seen=frozenset()):
+def resolve(cfg, reads, kind=None, seen=frozenset(), layer=None):
     """Per-attribute majority over a design's reads. Returns (values, unsettled, text_settled).
     `kind` comes from an override; its fields are then voted among the reads that filled them in,
     so fields the override doesn't set still need a majority. `seen` holds the words Tesseract
-    reads on the item; it settles passages and list entries that only some readers wrote."""
+    reads on the item; it settles passages and list entries that only some readers wrote. `layer`
+    (the item's text layer, front and back): each read's text is first made to agree with it
+    (`layer_fit`), so readers differ only where the layer can't settle the words."""
     outs = [clean(r["output"]) for r in reads]
     if kind is None:
         ok, kind, _ = vote([o["kind"] for o in outs])
@@ -1296,7 +1478,9 @@ def resolve(cfg, reads, kind=None, seen=frozenset()):
             unsettled.append(f"fields.{f['name']}")
             votes[f"fields.{f['name']}"] = got
     vals["fields"] = fields
-    texts = [o["text"] for o in same]
+    layer = layer or {}
+    title_words = frozenset(re.findall(r"[^\W_]+", (vals.get("title") or "").casefold()))
+    texts = [layer_fit(o["text"], layer.get("front"), seen, title_words)[0] for o in same]
     # Tesseract not seeing a word only counts against it on an item it reads well: on curved or
     # decorated text it sees next to nothing, and would side with whatever fragment it does see.
     agreed = set.intersection(*(set(re.findall(r"[^\W_]+", (t or "").casefold())) for t in texts)) if texts else set()
@@ -1310,7 +1494,7 @@ def resolve(cfg, reads, kind=None, seen=frozenset()):
             votes["text"] = unresolved
     else:
         vals["text"] = None
-    backs = [o.get("back_text") for o in same if "back_text" in o]
+    backs = [layer_fit(o.get("back_text"), layer.get("back"), seen)[0] for o in same if "back_text" in o]
     vals["back"] = None
     if any(backs):
         back, back_unresolved = merge_reads([b or "" for b in backs], picker)
@@ -1569,7 +1753,8 @@ def component_reads(a, work, cfg, spent):
         elif len(rs) < a.reads:
             need = a.reads - len(rs)
         else:
-            vals, unsettled, text_ok = resolve(cfg, rs, ov.get("kind"), design_ocr(work, groups["designs"][design]))
+            vals, unsettled, text_ok = resolve(cfg, rs, ov.get("kind"), design_ocr(work, groups["designs"][design]),
+                                               design_layer(work, groups["designs"][design]))
             # An entry one read alone lists gets one more read to be confirmed or dropped.
             dropped = any(k.startswith("dropped.") for k in vals.get("votes", {})) and len(rs) < 3
             need = 1 if unsettled or not text_ok or dropped else 0
@@ -1726,7 +1911,10 @@ def spell_candidates(text, words, proofs=()):
     spans = word_spans(text)
     idx = [i for i, (_, _, t) in enumerate(spans) if bare(t).isalpha() and len(bare(t)) >= 4]
     a = [bare(spans[i][2]) for i in idx]
-    ws = [w for w in words if w[1] >= 50 and bare(w[0]).isalpha() and len(bare(w[0])) >= 4 and not w[0].endswith(("-", "‐"))]
+    # Neither half of a word broken at a line-end hyphen is a word of its own: its second half
+    # ("mensies" of "di-mensies") would look like a misspelling of the whole word.
+    ws = [w for k, w in enumerate(words) if w[1] >= 50 and bare(w[0]).isalpha() and len(bare(w[0])) >= 4
+          and not w[0].endswith(("-", "‐")) and not (k and words[k - 1][0].endswith(("-", "‐")))]
     b = [bare(w[0]) for w in ws]
     pair, found = {}, {}
     for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
@@ -1990,7 +2178,7 @@ def apply_arbiter(path, vals, unsettled, text_ok, disputes):
 def resolve_design(work, cfg, design, members, reads, kind=None, spelling=True, opinions=True):
     """`resolve`, then the arbiter's decisions, the spelling the word images showed and, where the
     second opinion differs, the second model's decisions."""
-    vals, unsettled, text_ok = resolve(cfg, reads, kind, design_ocr(work, members))
+    vals, unsettled, text_ok = resolve(cfg, reads, kind, design_ocr(work, members), design_layer(work, members))
     disputes = disputes_of(cfg, vals, unsettled)
     vals, unsettled, text_ok = apply_arbiter(work / "calls" / "arbiter" / f"{design}.json", vals, unsettled, text_ok,
                                              disputes)
@@ -2057,7 +2245,10 @@ def passage_disputes(side, mine, theirs, most=6, whole=40):
     words = lambda seq: [t for t in seq if t not in ("/", "\n")]
     spans = []
     for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
-        if op == "equal" or words(a[i1:i2]) == words(b[j1:j2]):
+        # A word broken at a line end ("me- vrouw", "me- / vrouw") against the same word whole is no
+        # difference in what is printed.
+        joined = lambda seq: re.sub(r"(\w)- (?=\w)", r"\1", " ".join(words(seq)))
+        if op == "equal" or words(a[i1:i2]) == words(b[j1:j2]) or joined(a[max(i1 - 1, 0):i2 + 1]) == joined(b[max(j1 - 1, 0):j2 + 1]):
             continue
         if spans and i1 - spans[-1][1] <= 4:
             spans[-1][1], spans[-1][3] = i2, j2
@@ -2100,9 +2291,13 @@ def opinion_disputes(work, cfg, design, members, vals, unsettled):
             same = norm(x) == norm(y)
         if not same and f"fields.{f['name']}" not in unsettled:
             disputes.append({"attr": f"fields.{f['name']}", "versions": [x, y], "schema": field_schema(f)})
-    disputes += passage_disputes("text", vals.get("text"), layer_forms(out.get("text"), layer.get("front"), ocr))
+    seen = design_ocr(work, members)
+    title_words = frozenset(re.findall(r"[^\W_]+", (vals.get("title") or "").casefold()))
+    text = layer_fit(out.get("text"), layer.get("front"), seen, title_words)[0]
+    disputes += passage_disputes("text", vals.get("text"), layer_forms(text, layer.get("front"), ocr))
     if "back_text" in out:
-        disputes += passage_disputes("back", vals.get("back"), layer_forms(out["back_text"], layer.get("back"), ocr))
+        back = layer_fit(out["back_text"], layer.get("back"), seen)[0]
+        disputes += passage_disputes("back", vals.get("back"), layer_forms(back, layer.get("back"), ocr))
     return [x | {"second": True} for x in disputes]
 
 
@@ -2183,7 +2378,7 @@ def second_pass(a, work, cfg):
         if not reads[d] or orientation(reads[d]):
             continue
         kind = overrides.get(d, {}).get("set", {}).get("kind")
-        vals, unsettled, _ = resolve(cfg, reads[d], kind, design_ocr(work, ms))
+        vals, unsettled, _ = resolve(cfg, reads[d], kind, design_ocr(work, ms), design_layer(work, ms))
         if vals.get("kind") in stopped:
             continue
         todo.append((d, ms, kind))
@@ -2201,7 +2396,7 @@ def second_pass(a, work, cfg):
     print(f"spent ${total_cost(work) - before:.4f} on the arbiter ({len(jobs)} designs), word images and second opinions")
 
 
-def rules_second_pass(a, work, rdir, key, r, crop, text, unresolved, proofs):
+def rules_second_pass(a, work, rdir, key, r, crop, text, unresolved, proofs, spelling=True):
     """A region's passages without a majority go to the arbiter; then the words that Tesseract or the
     proofreaders see spelled otherwise are looked at alone. Returns (text, passages still unresolved,
     spelling fixes, words the word images confirmed as transcribed)."""
@@ -2215,6 +2410,8 @@ def rules_second_pass(a, work, rdir, key, r, crop, text, unresolved, proofs):
         text = vals["text"]
         done = {x["n"] for x in vals.get("arbiter", [])}
         unresolved = [u for n, u in enumerate(unresolved, 1) if n not in done]
+    if not spelling:
+        return text, unresolved, [], set()
     path = rdir / "spell" / f"{key}.json"
     rec = load_json(path)
     if not rec or rec.get("sig") != sig(text, proofs):
@@ -2855,6 +3052,20 @@ def region_layer(work, rdir, key, r):
     return p.read_text()
 
 
+def layer_settles(read, layer, ocr):
+    """A first read the text layer can finish: the layer is trusted (`layer_fit`) and, once fitted, the
+    read has nearly every word of the layer, so it skipped no line. More reads and proofreading then
+    add nothing the layer doesn't already give letter for letter."""
+    if not ocr or not layer:
+        return False
+    text, trusted = layer_fit(read, layer, ocr_wordset(ocr))
+    if not trusted:
+        return False
+    have = {word_core(t).casefold() for t in tokens(text) if is_word(t)}
+    lw = [word_core(t).casefold() for t in layer_join(layer).split() if is_word(t) and len(word_core(t)) >= 2]
+    return bool(lw) and sum(w in have for w in lw) >= 0.97 * len(lw)
+
+
 def layer_confirms(read, layer, ocr):
     """A read with exactly the text layer's words, where Tesseract sees most of those words too (so
     they are printed visibly, not hidden in the PDF): the PDF's own text and a reader agree."""
@@ -2979,7 +3190,8 @@ def rules_reads(a, work, cfg, spent):
         rs = reads[i]
         if busy[i] or failed[i] >= 2:
             return []
-        if len(rs) == 1 and (ocr_confirms(rs[0], ocr[i]) or layer_confirms(rs[0], layer[i], ocr[i])):
+        if len(rs) == 1 and (ocr_confirms(rs[0], ocr[i]) or layer_confirms(rs[0], layer[i], ocr[i])
+                             or layer_settles(rs[0], layer[i], ocr[i])):
             return []
         if len(rs) < a.reads:
             need = a.reads - len(rs)
@@ -3025,16 +3237,25 @@ def rules_report(a, work, cfg):
         one = len(rs) == 1 and ocr_file.exists()
         confirmed += one and ocr_confirms(rs[0], ocr_text)
         by_layer += one and not ocr_confirms(rs[0], ocr_text) and layer_confirms(rs[0], layer, ocr_text)
+        seen = ocr_wordset(ocr_text)
+        trusted = bool(rs) and bool(ocr_text) and layer_fit(rs[0], layer, seen)[1]
+        if trusted:
+            rs = [layer_fit(t, layer, seen)[0] for t in rs]
         text, unresolved = merge_reads(rs) if rs else ("", [])
         proofs = [m for p in sorted((rdir / "reads").glob(f"{keys[i]}.proof*.json")) for m in load_json(p)["misspelled"]]
         fixes, spelled_ok = [], set()
         if rs:
             text, unresolved, fixes, spelled_ok = rules_second_pass(a, work, rdir, keys[i], regions[i], crops[i], text,
-                                                                   unresolved, [m["printed"] for m in proofs])
+                                                                   unresolved, [m["printed"] for m in proofs],
+                                                                   spelling=not trusted)
         text = layer_forms(text, layer, ocr_text)
         texts[i] = text
         (rdir / f"region_{i:02d}.txt").write_text(text)
         spelling = [f for f in spelling_flags(text, proofs) if bare(f["transcribed"]) not in spelled_ok]
+        if trusted:
+            # The trusted text layer has the printed spelling; a proofreader's other spelling is its own.
+            printed = {bare(w) for w in layer_join(layer).split()}
+            spelling = [f for f in spelling if bare(f["transcribed"]) not in printed]
         ocr_seen = {bare(w) for w in ocr_words(ocr_file.read_text())} if ocr_file.exists() else set()
         for f in spelling:
             f["tesseract_agrees"] = bare(f["printed"]) in ocr_seen
