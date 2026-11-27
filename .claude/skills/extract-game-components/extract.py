@@ -215,10 +215,17 @@ def layer_text(pdf, page, box):
         finally:
             doc.close()
     x0, y0, x1, y1 = box
-    out = subprocess.run(["pdftotext", "-f", str(page), "-l", str(page), "-r", "72", "-x", str(int(x0 * w)),
-                          "-y", str(int(y0 * h)), "-W", str(math.ceil((x1 - x0) * w)), "-H", str(math.ceil((y1 - y0) * h)),
-                          "-nopgbrk", str(pdf), "-"], capture_output=True, text=True)
+    crop = ["-f", str(page), "-l", str(page), "-r", "72", "-x", str(int(x0 * w)), "-y", str(int(y0 * h)),
+            "-W", str(math.ceil((x1 - x0) * w)), "-H", str(math.ceil((y1 - y0) * h)), "-nopgbrk"]
+    out = subprocess.run(["pdftotext", *crop, str(pdf), "-"], capture_output=True, text=True)
     text = unicodedata.normalize("NFKC", out.stdout).replace("\xad", "").strip()
+    # pdftotext joins a word broken at a line end and drops its hyphen, also the hyphen of a compound
+    # ("privacy-/by-design" becomes "privacyby-design"); its raw mode keeps the break. Put each break
+    # back and let `layer_join` decide which hyphens stay.
+    raw = subprocess.run(["pdftotext", "-raw", *crop, str(pdf), "-"], capture_output=True, text=True).stdout
+    for a, b in re.findall(r"(\w+)-\n(\w+)", unicodedata.normalize("NFKC", raw).replace("\xad", "")):
+        text = re.sub(rf"\b{re.escape(a + b)}(?!\w)", f"{a}-\n{b}", text, count=1)
+    text = layer_join(text)
     glyphs = [c for c in text if unicodedata.category(c) == "So"]
     if glyphs:
         found = layer_glyphs(pdf, page, box)
@@ -279,13 +286,32 @@ GLYPH_TOKEN = re.compile(r"^[^\w\s]\([a-z]+\)[.,;:!?]?$")
 CONJUNCTIONS = {"en", "of", "and", "or", "nor", "tot", "to", "noch"}
 
 
+HYPHENATED = None
+
+
+def hyphenated_words():
+    """Words the PDFs print with a hyphen inside a line (`work/text`, written by `render`), case folded:
+    a word broken at a line end that is one of these keeps its hyphen."""
+    global HYPHENATED
+    if HYPHENATED is None:
+        HYPHENATED = frozenset(w.casefold() for f in Path("work/text").glob("*.txt")
+                               for w in re.findall(r"\w+(?:-\w+)+", f.read_text(errors="ignore")))
+    return HYPHENATED
+
+
 def layer_join(layer):
     """The text layer with words broken at a line end joined: a hyphen at the end of a line before a
-    lower-case letter splits a word, unless the next word is a conjunction (meso- en macroniveau)."""
+    lower-case letter splits a word, unless the next word is a conjunction (meso- en macroniveau). The
+    hyphen of a compound stays, on one line: one whose next part is hyphenated itself
+    (privacy-/by-design), or one the files print with its hyphen elsewhere (proto-languages)."""
     def join(m):
-        nxt = m.group(2)
-        return m.group(0) if not nxt[0].islower() or nxt.casefold() in CONJUNCTIONS else m.group(1) + nxt
-    return re.sub(r"(\w)-[ \t]*\n[ \t]*(\w+)", join, layer or "")
+        a, b, more = m.group(1), m.group(2), m.group(3) or ""
+        if not b[0].islower() or b.casefold() in CONJUNCTIONS:
+            return m.group(0)
+        if more or f"{a}-{b}".casefold() in hyphenated_words():
+            return f"{a}-{b}{more}"
+        return a + b + more
+    return re.sub(r"(\w+)-[ \t]*\n[ \t]*(\w+)(-(?=\w))?", join, layer or "")
 
 
 def is_word(t):
@@ -1072,6 +1098,45 @@ def cut_edges(img, boxes, others):
     return cuts
 
 
+def layer_cut_edges(pdf, page, size, boxes):
+    """Region edges that cut words of the PDF's text layer: letters the edge goes through, and, for a
+    left or right edge, letters just outside it on a line whose word goes on inside. The letters' own
+    boxes say where each word is, so this sees cuts that the picture check misses (an edge a few letters
+    into a column). boxes: {region index: pixel box}. Same shape as `cut_edges`."""
+    L = layer_letters(pdf, page, size)
+    if not len(L):
+        return []
+    lx0, ly0, lx1, ly1 = L.T
+    lh = np.maximum(ly1 - ly0, 1)
+    g = float(np.median(lh))
+    cuts = []
+    for i, (x0, y0, x1, y1) in boxes.items():
+        rows = (ly0 + lh / 2 >= y0) & (ly0 + lh / 2 <= y1)
+        cols = ((lx0 + lx1) / 2 >= x0) & ((lx0 + lx1) / 2 <= x1)
+        inside = rows & cols
+        for edge in "LRTB":
+            if edge in "LR":
+                e = x0 if edge == "L" else x1
+                lw = lx1 - lx0
+                cross = rows & (lx0 + 0.25 * lw < e) & (e < lx1 - 0.25 * lw)
+                out = rows & ((lx1 <= e) & (e - lx1 < 0.6 * g) if edge == "L" else (lx0 >= e) & (lx0 - e < 0.6 * g))
+                # A letter just outside counts when a letter of its line starts just inside: one word.
+                ins = inside & ((lx0 >= e) & (lx0 - e < 0.6 * g) if edge == "L" else (lx1 <= e) & (e - lx1 < 0.6 * g))
+                hit = [k for k in np.flatnonzero(cross | out)
+                       if cross[k] or (ins & (np.abs((ly0 + ly1) / 2 - (ly0[k] + ly1[k]) / 2) < lh[k] / 2)).any()]
+                need = 2
+            else:
+                e = y0 if edge == "T" else y1
+                hit = list(np.flatnonzero(cols & (ly0 + 0.25 * lh < e) & (e < ly1 - 0.25 * lh)))
+                need = 5
+            if len(hit) >= need:
+                along = (ly0[hit] + ly1[hit]) / 2 if edge in "LR" else (lx0[hit] + lx1[hit]) / 2
+                cuts.append({"region": i, "edge": edge, "lines": line_count(along, g) if edge in "LR" else 1,
+                             "glyphs": len(hit), "g": g, "box": [int(v) for v in (x0, y0, x1, y1)],
+                             "span": [int(along.min()), int(along.max())]})
+    return cuts
+
+
 def edge_picture(img, cut, rot):
     """The cut edge with some page around it and the region in red, turned upright like the region."""
     x0, y0, x1, y1 = cut["box"]
@@ -1101,7 +1166,12 @@ def region_cuts(work, cfg):
         img = Image.open(page_path(work, stem, page))
         boxes = {i: region_box(r["box"], img.size) for i, r in enumerate(regions) if same(r)}
         others = list(boxes.values()) + [region_box(e["box"], img.size) for e in cfg.get("rules_excluded", []) if same(e) and "box" in e]
-        cuts = [c for c in cut_edges(img, boxes, others) if c["edge"] not in regions[c["region"]].get("edges_ok", {})]
+        cuts = cut_edges(img, boxes, others)
+        pdf = next((r["file"] for r in regions if same(r) and str(r["file"]).lower().endswith(".pdf")), None)
+        if pdf and not any(r.get("rotate") for r in regions if same(r)):
+            seen = {(c["region"], c["edge"]) for c in cuts}
+            cuts += [c for c in layer_cut_edges(pdf, page, img.size, boxes) if (c["region"], c["edge"]) not in seen]
+        cuts = [c for c in cuts if c["edge"] not in regions[c["region"]].get("edges_ok", {})]
         if cuts:
             found[(stem, page)] = (img, cuts)
     return found
@@ -2330,10 +2400,12 @@ def short(v, n=160):
 
 def layer_settled(work, cfg, members, v):
     """Whether a trusted text layer already settles what a second model's read would check on this
-    design: it has text, every side with text is fitted to a trusted layer, and every printed `string`
-    field's words are in that layer. Fields that name pictures, colours or counts are not printed as
-    words; where the readers share a mistake on those, it is on designs without a usable layer (photos,
-    image-only PDFs), which keep their second read."""
+    design: it has text, every side with text is fitted to a trusted layer, every printed `string` or
+    `list` field's words are in that layer, and every token with a digit in the text or those fields
+    (a code, a number, a link to another card) is printed as such in the layer ("5€" is not "5C").
+    Fields that name pictures, colours or counts are not printed as words; where the readers share a
+    mistake on those, it is on designs without a usable layer (photos, image-only PDFs), which keep
+    their second read."""
     if not v.get("text"):
         return False
     layer = design_layer(work, members)
@@ -2341,12 +2413,21 @@ def layer_settled(work, cfg, members, v):
     for attr, side in (("text", "front"), ("back", "back")):
         if v.get(attr) and not layer_fit(v[attr], layer.get(side), seen)[1]:
             return False
-    printed = ocr_wordset(layer_join(layer.get("front") or ""), layer_join(layer.get("back") or ""))
+    both = layer_join(layer.get("front") or "") + "\n" + layer_join(layer.get("back") or "")
+    printed = ocr_wordset(both)
+    whole = lambda s: {t.strip(".,;:!?()[]\"'“”‘’").casefold() for t in re.findall(r"\S+", s or "")}
+    tokens = whole(both)
+    numbered = lambda s: {t for t in whole(s) if re.search(r"\d", t)}
+    if numbered(v.get("text")) - tokens or numbered(v.get("back")) - tokens:
+        return False
     kdef = next((k for k in cfg["kinds"] if k["id"] == v.get("kind")), {"fields": []})
     for f in kdef.get("fields", []):
         x = (v.get("fields") or {}).get(f["name"])
-        if f["type"] == "string" and x and not ocr_wordset(str(x)) <= printed:
-            return False
+        values = ([str(e) for e in x] if f["type"] == "list" and isinstance(x, list)
+                  else [str(x)] if f["type"] == "string" and x else [])
+        for s in values:
+            if not ocr_wordset(s) <= printed or numbered(s) - tokens:
+                return False
     return True
 
 
@@ -2576,23 +2657,34 @@ AUDIT_NOTE = ("AUDIT: the second model went over each rules page, block by block
 
 def layer_audited(work, cfg, file, page, uncovered):
     """Whether the text layer already audits a rules page: it has rules regions, no printed text lies
-    outside them and the exclusions (`coverage`), and every region's transcription is settled by its
-    trusted layer (`layer_settles`: all the layer's words, next to no other words). Then each block of
-    the page is in rules.txt as the PDF prints it, and a model audit of the page adds nothing; what it
-    could still find, a block transcribed twice, `doubled_by_layer` finds for every page."""
+    outside them and the exclusions (`coverage`), every region's transcription is settled by its trusted
+    layer (`layer_settles`: all the layer's words, next to no other words), and the page's whole layer,
+    outside the exclusions, runs on in the regions' transcriptions (95% of its runs of four words): a
+    region edge through a column cuts its own layer the same way as its reading, so only the whole page
+    shows it. Then each block of the page is in rules.txt as the PDF prints it, and a model audit of the
+    page adds nothing; a block transcribed twice, `doubled_by_layer` finds for every page."""
     regions = [r for r in cfg.get("rules_regions", []) if r["file"] == file and r["page"] == page]
     if not regions or not str(file).lower().endswith(".pdf") or (Path(file).stem, page) in uncovered:
         return False
     rdir = work / "rules"
+    texts = []
     for r in regions:
         i, key = cfg["rules_regions"].index(r), region_key(r)
         ocr = rdir / "reads" / f"{key}.ocr.txt"
         text = rdir / f"region_{i:02d}.txt"
         if not (ocr.exists() and text.exists()):
             return False
-        if not layer_settles(text.read_text(), region_layer(work, rdir, key, r), ocr.read_text()):
+        texts.append(text.read_text())
+        if not layer_settles(texts[-1], region_layer(work, rdir, key, r), ocr.read_text()):
             return False
-    return True
+    boxes = [x["box"] for x in cfg.get("rules_excluded", []) if x["file"] == file and x["page"] == page and x.get("box")]
+    boxes += [b for L in cfg.get("layouts", []) if L.get("file") == file and L.get("page") == page for b in L.get("boxes", [])]
+    aside = {t for b in boxes for t in layer_tokens(layer_text(file, page, b))}
+    whole = layer_tokens(layer_text(file, page, [0, 0, 1, 1]))
+    grams = lambda seq: {tuple(seq[k:k + 4]) for k in range(len(seq) - 3)}
+    want = {g for g in grams(whole) if not set(g) & aside}
+    have = grams(layer_tokens("\n".join(texts)))
+    return bool(want) and len(want & have) >= 0.95 * len(want)
 
 
 def doubled_by_layer(work, cfg, text, n=8):
