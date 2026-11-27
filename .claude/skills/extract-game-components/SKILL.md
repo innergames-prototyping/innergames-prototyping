@@ -46,7 +46,8 @@ region correct; where the word alone shows the printed spelling, the script puts
 Your job is the judgment: the layout, the fields, checking the overlays, and resolving what the
 script flags. **Don't read component values yourself, and don't open item crops in bulk**: each image
 you open costs more than dozens of script reads. Open only previews, overlays, contact sheets and
-flagged crops. Don't hand work to subagents; the script already parallelises the reading.
+flagged crops. Don't hand work to subagents, except the one handover after Round 3; the script
+already parallelises the reading.
 
 **Never delete, move or edit reads** (`work/reads`, `work/rules/reads`) to get a different vote. When
 readers disagree, decide from the image and record an override; if the image doesn't settle it,
@@ -113,6 +114,12 @@ Fix problems through the layout:
   reference or summary card, is still a component. A card cut out like its neighbours is a component
   even when it looks like a placeholder (a grey card printed OUT, a blank, a spare): give it a kind and
   record it. Only print that isn't cut out (logos, page furniture) is skipped.
+- A component the files show only as a picture in the rules (a box-contents page, cards or tiles
+  pictured in an overview), with no component sheet of its own: its picture is the only print of it,
+  so cut each pictured piece out of that page with `boxes` as an item, so readers read its printed
+  text and values, and give it its number with `copies` from the rules' count. The picture stays out
+  of `rules.txt` (Round 2, rules regions). A piece that a component sheet prints is cut from the
+  sheet only, never also from its picture in the rules.
 - Sideways items: `rotate` (degrees clockwise) for the page, `rotate_items` per item or row
   (`{"r3c2": 0, "r5": 90}`). Readers all misread sideways symbols the same way (a sideways minus looks
   like a zero), so voting can't catch it. `crop` levels text that runs at any other angle by itself,
@@ -215,7 +222,10 @@ only some designs print, or print in another place.
   alone loses what tells the designs apart.
 - A field that names a symbol or picture is an `enum` of the names you give the ones the contact
   sheets show (leaf, coins, wheel), never free text: free names differ from reader to reader and from
-  card to card for the same symbol, and each difference costs a second-opinion decision.
+  card to card for the same symbol, and each difference costs a second-opinion decision. Where the
+  files print a name for the picture (a legend, a key, a rules sheet that shows the same figure with
+  its name), the enum values are those printed names, and the field's description says which
+  picture each name goes with.
 - Options printed with labels (A and B, yes and no) get a field each, so the label stays with its
   option.
 - A value printed only on a back that the deck shares, such as the team or colour of a card, is
@@ -297,6 +307,31 @@ Each rules region is also transcribed by Tesseract (OCR). A region whose first r
 Tesseract's words is done; any other is read until every word has a majority and proofread in
 enlarged halves for misspellings. Reads are cached per region definition, so after editing regions,
 `extract.py rules` reads only the changed ones, then runs `preview` again.
+
+## Hand over after Round 3
+
+Rounds 4 and 5 are done by a fresh subagent, so that the page images you opened in Rounds 1–3 are
+not sent again with every later turn. When `read` has finished and printed its flags:
+
+1. Write `work/notes.md` in one Write call: what each file and page is; every layout and rules
+   decision you made and why (what you left out, the order of panels, a board's parts, pieces cut
+   from pictures); each kind and what its fields read; the count ledger (each `expect` and how it is
+   met); and anything you expect the flags to raise, with how it should be decided.
+2. Start one subagent with the Agent tool (`subagent_type` "general-purpose", `model` "sonnet") and
+   this task, with the paths filled in: "You finish a game extraction in <working directory>. Read
+   <skill directory>/SKILL.md in full, then work/notes.md: Rounds 1–3 are done, their results are
+   work/config.json and work/. Do Round 4 and Round 5 as SKILL.md says, running <skill
+   directory>/extract.py <command> from the working directory. Don't install or delete anything,
+   don't change the files in <skill directory>, and never stop to ask: decide, note it in
+   extraction_notes, and finish. End with the Round 5 reply."
+3. When it returns, check that `results/rules.txt` and `results/components.json` exist; if not, do
+   Rounds 4 and 5 yourself. If they do, make one check of your own, in as few turns as you can: run
+   `extract.py check` and `extract.py assemble` again and read what they print, and fix only what is
+   still wrong (an AUDIT line not decided, a doubled heading or block, a count line, a flag left
+   open), then reply with the Round 5 reply, your fixes added.
+
+Don't start Round 4 yourself before the handover, and don't redo the subagent's decisions: reopen
+only what the check shows open or wrong.
 
 ## Round 4: Resolve
 

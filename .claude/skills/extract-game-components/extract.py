@@ -1918,9 +1918,13 @@ def spell_candidates(text, words, proofs=()):
     idx = [i for i, (_, _, t) in enumerate(spans) if bare(t).isalpha() and len(bare(t)) >= 4]
     a = [bare(spans[i][2]) for i in idx]
     # Neither half of a word broken at a line-end hyphen is a word of its own: its second half
-    # ("mensies" of "di-mensies") would look like a misspelling of the whole word.
+    # ("mensies" of "di-mensies") would look like a misspelling of the whole word. Tesseract can put
+    # a stray mark between the halves, so the last word with letters before it decides.
+    def after_break(k):
+        prev = next((p[0] for p in reversed(words[max(0, k - 3):k]) if re.search(r"[^\W\d_]", p[0])), "")
+        return prev.endswith(("-", "‐"))
     ws = [w for k, w in enumerate(words) if w[1] >= 50 and bare(w[0]).isalpha() and len(bare(w[0])) >= 4
-          and not w[0].endswith(("-", "‐")) and not (k and words[k - 1][0].endswith(("-", "‐")))]
+          and not w[0].endswith(("-", "‐")) and not after_break(k)]
     b = [bare(w[0]) for w in ws]
     pair, found = {}, {}
     for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
@@ -1995,11 +1999,12 @@ def respell(tok, word):
     return lead + word + trail
 
 
-def spell_fixes(a, work, text, image, words, proofs=(), jobs=1):
+def spell_fixes(a, work, text, image, words, proofs=(), jobs=1, printed=frozenset()):
     """Words of `text` that the word image alone shows spelled otherwise, as [{start, end, was, now,
-    image}], and the words it shows as transcribed. `image` is called only when there is a candidate."""
+    image}], and the words it shows as transcribed. `image` is called only when there is a candidate.
+    `printed`: words (bare) a trusted text layer prints; those are never respelled."""
     spans = word_spans(text)
-    cands = spell_candidates(text, words, proofs)
+    cands = [c for c in spell_candidates(text, words, proofs) if bare(spans[c[0]][2]) not in printed]
     if not cands:
         return [], set()
     im = image()
@@ -2215,13 +2220,22 @@ def spell_design(a, work, groups, own, design, vals, reads):
     proofs = [w for r in reads for w in r["output"].get("misspelled") or []]
     title = vals.get("title") or ""
     front = f"{title}\n{vals.get('text') or ''}"
-    fx, _ = spell_fixes(a, work, front, lambda: item_image(work, key, "front"), item_words(work, key, "front"), proofs)
+    layer = design_layer(work, members)
+
+    def printed(side, text):
+        """The bare words of the side's text layer where it is trusted for this text: what it prints
+        is printed, so the word images never respell them."""
+        seen = design_ocr(work, members) | ocr_wordset(text)
+        trusted = layer_fit(text, layer.get(side), seen)[1]
+        return frozenset(bare(w) for w in layer_join(layer.get(side) or "").split()) if trusted else frozenset()
+    fx, _ = spell_fixes(a, work, front, lambda: item_image(work, key, "front"), item_words(work, key, "front"), proofs,
+                        printed=printed("front", vals.get("text")))
     rec = {"sig": s, "title": [f for f in fx if f["end"] <= len(title)],
            "text": [f | {"start": f["start"] - len(title) - 1, "end": f["end"] - len(title) - 1}
                     for f in fx if f["start"] > len(title)]}
     if vals.get("back") and design in own and (work / "items" / key / "back.png").exists():
         rec["back"], _ = spell_fixes(a, work, vals["back"], lambda: item_image(work, key, "back"),
-                                     item_words(work, key, "back"), proofs)
+                                     item_words(work, key, "back"), proofs, printed=printed("back", vals.get("back")))
     save_json(path, rec)
 
 
@@ -3179,17 +3193,17 @@ BOX = r"\[box\](?:\s*%)?"
 
 
 def drop_boxes(text):
-    """Writing boxes go, with the signs that only join them and a label that only names a box
-    ('D = [box]', also before a formula or a sentence of its own); a caption of up to three words
-    after a box stays with its label ('G = [box] Gold' is G = Gold)."""
+    """Writing boxes go, with the signs that only join them; a label printed before a box stays
+    ('D = [box]' is 'D =', as printed on the form), and so does a caption of up to three words after
+    a box ('G = [box] Gold' is G = Gold)."""
     out = []
     for line in text.split("\n"):
         if "[box]" not in line:
             out.append(line)
             continue
-        line = re.sub(rf"^\s*{LABEL} ?{BOX}\s*$", "", line)
+        line = re.sub(rf"^\s*({LABEL}) ?{BOX}\s*$", r"\1", line)
         line = re.sub(rf"({LABEL} ?){BOX} (?=[^\W\d_][^\s=]*(?: [^\s=]+){{0,2}}(?:$| {LABEL}))", r"\1", line)
-        line = re.sub(rf"^\s*{LABEL} ?{BOX}\s*", "", line)
+        line = re.sub(rf"^\s*({LABEL}) ?{BOX}\s*", r"\1 ", line)
         line = re.sub(rf"(\s*[=+×*/−-]\s*)?{BOX}", "", line)
         line = re.sub(r" {2,}", " ", re.sub(r"^\s*[=+×]?\s*", "", line)).rstrip()
         if line.strip():
