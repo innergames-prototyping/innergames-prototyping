@@ -97,9 +97,11 @@ HELP = {
                 "real typo: if the image shows it, override `title` or `text` as printed.",
     "back": "Identical backs usually mean one kind. If the mix is real, record it in `back_kinds` "
             "(`{\"b02\": [\"kind_a\", \"kind_b\"]}`).",
-    "count": "On a count mismatch, the total is the files' items plus `rules_items`. Re-check the designs involved at "
-             "full size and fix only what the image shows. If the files really differ from the rules, leave it and say "
-             "so in `extraction_notes`. A mismatch caused by `rules_items` is fixed there, not by overrides.",
+    "count": "On a count mismatch, the total is the files' items plus `rules_items` plus `copies`. Re-check the designs "
+             "involved at full size and fix only what the image shows. Where the files print a design fewer times than "
+             "the rules count it, give it its number with `copies`, never with rules_items. If the files really differ "
+             "from the rules, leave it and say so in `extraction_notes`. A mismatch caused by `rules_items` or `copies` "
+             "is fixed there, not by overrides.",
     "no_majority": "NO MAJORITY includes passages only some readers transcribed: readers drop text far more often than "
                    "they invent it, so check the image before accepting the shorter version. Fix rules text with "
                    "`rules_fixes` (`{\"find\": \"...\", \"replace\": \"...\"}`, applied to the assembled text), with "
@@ -295,10 +297,11 @@ def word_core(t):
     return t if GLYPH_TOKEN.match(t) else re.sub(r"^\W+|\W+$", "", t)
 
 
-def ocr_wordset(text):
-    """Tesseract's words as a set, case folded, with words broken at a line-end hyphen also joined."""
-    text = text or ""
-    return frozenset(re.findall(r"[^\W_]+", (text + "\n" + re.sub(r"-\n\s*", "", text)).casefold()))
+def ocr_wordset(*texts):
+    """The words of Tesseract's readings (or of model reads) as a set, case folded, with words broken
+    at a line-end hyphen also joined ("di-\\nmensies", "me- / vrouw")."""
+    text = "\n".join(t for t in texts if t)
+    return frozenset(re.findall(r"[^\W_]+", (text + "\n" + re.sub(r"(\w)-\s*(?:/\s*)?(?=\w)", r"\1", text)).casefold()))
 
 
 def seen_word(core, seen):
@@ -1480,7 +1483,10 @@ def resolve(cfg, reads, kind=None, seen=frozenset(), layer=None):
     vals["fields"] = fields
     layer = layer or {}
     title_words = frozenset(re.findall(r"[^\W_]+", (vals.get("title") or "").casefold()))
-    texts = [layer_fit(o["text"], layer.get("front"), seen, title_words)[0] for o in same]
+    # A layer word counts as printed where Tesseract or any reader saw it (`ocr_wordset`); `seen`
+    # itself stays Tesseract's alone for settling votes below.
+    witnessed = seen | ocr_wordset(*(t for o in same for t in (o.get("title"), o.get("text"), o.get("back_text"))))
+    texts = [layer_fit(o["text"], layer.get("front"), witnessed, title_words)[0] for o in same]
     # Tesseract not seeing a word only counts against it on an item it reads well: on curved or
     # decorated text it sees next to nothing, and would side with whatever fragment it does see.
     agreed = set.intersection(*(set(re.findall(r"[^\W_]+", (t or "").casefold())) for t in texts)) if texts else set()
@@ -1494,7 +1500,7 @@ def resolve(cfg, reads, kind=None, seen=frozenset(), layer=None):
             votes["text"] = unresolved
     else:
         vals["text"] = None
-    backs = [layer_fit(o.get("back_text"), layer.get("back"), seen)[0] for o in same if "back_text" in o]
+    backs = [layer_fit(o.get("back_text"), layer.get("back"), witnessed)[0] for o in same if "back_text" in o]
     vals["back"] = None
     if any(backs):
         back, back_unresolved = merge_reads([b or "" for b in backs], picker)
@@ -2291,7 +2297,9 @@ def opinion_disputes(work, cfg, design, members, vals, unsettled):
             same = norm(x) == norm(y)
         if not same and f"fields.{f['name']}" not in unsettled:
             disputes.append({"attr": f"fields.{f['name']}", "versions": [x, y], "schema": field_schema(f)})
-    seen = design_ocr(work, members)
+    # A layer word counts as printed where Tesseract or a model reader saw it: Tesseract misses text
+    # on coloured or pictured backgrounds, and a reader alone vouches for what it transcribed.
+    seen = design_ocr(work, members) | ocr_wordset(out.get("text"), out.get("back_text"), vals.get("text"), vals.get("back"))
     title_words = frozenset(re.findall(r"[^\W_]+", (vals.get("title") or "").casefold()))
     text = layer_fit(out.get("text"), layer.get("front"), seen, title_words)[0]
     disputes += passage_disputes("text", vals.get("text"), layer_forms(text, layer.get("front"), ocr))
@@ -2627,6 +2635,66 @@ def expand_rules_items(cfg):
     return out
 
 
+def matches(v, where):
+    """Whether item values `v` fit `where`: each field (or `title`) equal to the value given, or one
+    of the values when a list is given."""
+    for f, want in (where or {}).items():
+        got = v.get("title") if f == "title" else (v.get("fields") or {}).get(f)
+        if not (got in want if isinstance(want, list) else got == want):
+            return False
+    return True
+
+
+def expand_copies(cfg, shown):
+    """Copies of printed designs that the files show fewer times than the rules say (two of each
+    number card where the sheet prints one, a sheet to be printed twice): for each `copies` entry,
+    every printed design of its kind that fits `where` is made `each` items in all. `shown` are the
+    files' items (dicts with kind, title, fields, text, back). Returns (items to add, problems)."""
+    out, problems, seen = [], [], Counter()
+    for e in cfg.get("copies", []):
+        kind, src, each = e["kind"], e["source"], int(e["each"])
+        groups = defaultdict(list)
+        for v in shown:
+            if v.get("kind") == kind and matches(v, e.get("where")):
+                groups[json.dumps([v.get("title"), v.get("fields"), v.get("text"), v.get("back")], sort_keys=True,
+                                  ensure_ascii=False)].append(v)
+        label = f"copies {kind} {e.get('where', {})} each {each}"
+        if not groups:
+            problems.append(f"{label}: no printed item fits; `copies` only adds copies of printed designs")
+        stem = Path(src["file"]).stem
+        for vs in groups.values():
+            if len(vs) > each:
+                problems.append(f"{label}: the files print {len(vs)} of {vs[0].get('title') or vs[0].get('fields')}")
+            for _ in range(each - len(vs)):
+                seen[(stem, src["page"], kind)] += 1
+                n = seen[(stem, src["page"], kind)]
+                v = vs[0]
+                out.append({"id": f"{stem}#p{src['page']}_{kind}_copy{n:02d}", "kind": kind,
+                            "source": {"file": src["file"], "page": src["page"]}, "title": v.get("title"),
+                            "fields": dict(v.get("fields") or {}), "text": v.get("text"), "back": v.get("back"),
+                            "from_rules": True, "confidence": "high",
+                            "notes": f"another copy of a printed design, as the rules say: {e.get('says', '')}"})
+    return out, problems
+
+
+def unprinted_check(cfg, shown):
+    """rules_items entries that leave a field empty that most printed pieces of their kind fill: usually
+    the rules' count of pieces the files do print (every number card twice), which belongs in `copies`."""
+    out = []
+    kinds = {k["id"]: k for k in cfg.get("kinds", [])}
+    for e in cfg.get("rules_items", []):
+        printed = [v for v in shown if v.get("kind") == e["kind"]]
+        empty = [f["name"] for f in kinds.get(e["kind"], {}).get("fields", [])
+                 if (e.get("fields") or {}).get(f["name"]) is None
+                 and sum((v.get("fields") or {}).get(f["name"]) is not None for v in printed) * 2 > len(printed)]
+        if printed and empty:
+            out.append(f"rules_items {e['kind']} x{e['count']} ({e.get('title') or e.get('text') or ''!s:.60}) leaves "
+                       f"{', '.join(empty)} empty, which most of the {len(printed)} printed pieces of this kind fill. If "
+                       "these pieces are printed, they are not rules_items: give the printed designs their number with "
+                       "`copies`. rules_items are only for pieces no file shows.")
+    return out
+
+
 def cmd_check(a):
     work, cfg = Path(a.work), load_config(a)
     groups, designs = build_resolved(work, cfg)
@@ -2682,16 +2750,18 @@ def cmd_check(a):
         elif b not in allowed and len(c) > 1:
             report["back_checks"].append(f"back group {b} (identical backs) holds several kinds: {dict(c)}")
 
-    cands = [item_vals(k) for k in items] + expand_rules_items(cfg)
+    shown = [item_vals(k) for k in items]
+    copies, copy_problems = expand_copies(cfg, shown)
+    cands = shown + expand_rules_items(cfg) + copies
+    report["count_checks"] += copy_problems + unprinted_check(cfg, shown)
     kind_count = Counter(v.get("kind") for v in cands)
     for k in cfg["kinds"]:
         if k.get("count_in_rules") is not None and k["count_in_rules"] != kind_count[k["id"]]:
-            report["count_checks"].append(f"kind {k['id']}: rules say {k['count_in_rules']}, found {kind_count[k['id']]} (files plus rules_items)")
+            report["count_checks"].append(f"kind {k['id']}: rules say {k['count_in_rules']}, found {kind_count[k['id']]} "
+                                          "(files plus rules_items plus copies)")
     for e in cfg.get("expect", []):
-        sel = [v for v in cands if v.get("kind") == e["kind"]
-               and all((v["fields"].get(f) if f != "title" else v.get("title")) == val
-                       for f, val in e.get("where", {}).items())]
-        label = f"expect {e['kind']} {e.get('where', {})}"
+        sel = [v for v in cands if v.get("kind") == e["kind"] and matches(v, e.get("where"))]
+        label = f"expect {e['kind']} {e.get('where', {})}" + (f" ({e['says']!r})" if e.get("says") else "")
         if "count" in e and e["count"] != len(sel):
             report["count_checks"].append(f"{label}: expected {e['count']} items, found {len(sel)}")
         for f, dist in e.get("distribution", {}).items():
@@ -3054,16 +3124,19 @@ def region_layer(work, rdir, key, r):
 
 def layer_settles(read, layer, ocr):
     """A first read the text layer can finish: the layer is trusted (`layer_fit`) and, once fitted, the
-    read has nearly every word of the layer, so it skipped no line. More reads and proofreading then
-    add nothing the layer doesn't already give letter for letter."""
+    read has nearly every word of the layer (it skipped no line) and next to no word the layer lacks
+    (it added no remark or picture text). More reads and proofreading then add nothing the layer
+    doesn't already give letter for letter."""
     if not ocr or not layer:
         return False
-    text, trusted = layer_fit(read, layer, ocr_wordset(ocr))
+    text, trusted = layer_fit(read, layer, ocr_wordset(ocr, read))
     if not trusted:
         return False
-    have = {word_core(t).casefold() for t in tokens(text) if is_word(t)}
+    rw = [word_core(t).casefold() for t in tokens(text) if is_word(t) and len(word_core(t)) >= 2]
     lw = [word_core(t).casefold() for t in layer_join(layer).split() if is_word(t) and len(word_core(t)) >= 2]
-    return bool(lw) and sum(w in have for w in lw) >= 0.97 * len(lw)
+    have, printed = set(rw), set(lw)
+    extra = sum(w not in printed for w in rw)
+    return bool(lw) and sum(w in have for w in lw) >= 0.97 * len(lw) and extra <= min(3, 0.03 * len(rw))
 
 
 def layer_confirms(read, layer, ocr):
@@ -3237,7 +3310,7 @@ def rules_report(a, work, cfg):
         one = len(rs) == 1 and ocr_file.exists()
         confirmed += one and ocr_confirms(rs[0], ocr_text)
         by_layer += one and not ocr_confirms(rs[0], ocr_text) and layer_confirms(rs[0], layer, ocr_text)
-        seen = ocr_wordset(ocr_text)
+        seen = ocr_wordset(ocr_text, *rs)
         trusted = bool(rs) and bool(ocr_text) and layer_fit(rs[0], layer, seen)[1]
         if trusted:
             rs = [layer_fit(t, layer, seen)[0] for t in rs]
@@ -3411,7 +3484,7 @@ def cmd_assemble(a):
         for p in parts[1:]:
             i = out_items.index(p)
             del out_items[i], out_keys[i]
-    out_items += expand_rules_items(cfg)
+    out_items += expand_rules_items(cfg) + expand_copies(cfg, [i for i in out_items if not i["from_rules"]])[0]
     count = Counter(i["kind"] for i in out_items)
     kind_list = [{"id": k["id"], "name": k["name"], "fields": k.get("fields", []), "count_found": count[k["id"]],
                   "count_in_rules": k.get("count_in_rules"), "back": k.get("back"), "notes": k.get("notes", "")}

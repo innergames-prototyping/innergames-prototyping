@@ -230,13 +230,31 @@ only some designs print, or print in another place.
   without words of its own is described by what is printed beside it, such as the name of the card
   deck placed there ("6: card space, Kanskaart"), never as "no label". Describe the field so that a
   part's reader lists only spaces whose number is printed whole in that part.
-- `count_in_rules` and `expect` come only from numbers printed in the rules: `expect` entries look
-  like `{"kind": "k", "where": {"field": "value"}, "count": 20, "distribution": {"gold": {"1": 8, "2": 12}}}`
-  (`where` can also filter on `title`). Both count the files' items plus `rules_items`.
+- `count_in_rules` and `expect` come only from numbers printed in the files: `expect` entries look
+  like `{"kind": "k", "where": {"field": "value"}, "count": 20, "distribution": {"gold": {"1": 8, "2": 12}},
+  "says": "<the printed words>", "source": {"file": "<pdf>", "page": 2}}` (`where` can also filter on
+  `title`, and take a list of values). They count the files' items plus `copies` plus `rules_items`.
 
-**Components the rules name that no file shows** still belong in `components.json`. For every
-component the rules give a number for, compare it with what the files show (the design contact
-sheets). Add the ones the files don't show to `rules_items`, one entry per group:
+**The count ledger.** Every number any file gives for components (a contents list, a setup
+section, a note on a sheet such as "print this page twice") is one `expect` entry, with the words
+that say it in `says`: the ledger of what the game has. Compare each with the design contact
+sheets, and meet it in exactly one of three ways:
+
+1. The files show every piece: nothing to add.
+2. The files show the design, but fewer times than the ledger counts it (one of each number card
+   where the rules say two of each, a sheet to be printed twice): give those designs their number
+   with `copies`, `{"kind": "k", "where": {"field": ["v1", "v2"]}, "each": 2, "says": "<printed
+   words>", "source": {...}}`. `assemble` makes every printed design that fits `where` `each` items in
+   all, copying its read values.
+3. No file shows the piece at all (dice, a pawn, tokens the rules only list): `rules_items`, below.
+
+Never meet a count with `rules_items` for pieces the files print: they would be pieces without the
+values their designs carry, and the printed designs would keep too few copies. `check` prints a
+CHECK line for a `rules_items` entry that leaves empty a field most printed pieces of its kind fill,
+and for each `expect` count the items don't meet.
+
+**Components the rules name that no file shows** still belong in `components.json`. Add them to
+`rules_items`, one entry per group:
 
 - `kind`: a kind in `kinds`. A sub-type the rules count separately ("2 red, 4 blue") gets its own
   entry, with the sub-type as a declared field value.
@@ -246,11 +264,11 @@ sheets). Add the ones the files don't show to `rules_items`, one entry per group
 - `fields`: only values the rules state. Other declared fields come out as null.
 
 `assemble` adds `count` items per entry, marked `"from_rules": true`. Set the kind's `count_in_rules`
-to the rules' total, so the count check compares it with the files' items plus `rules_items`. Don't
-add a component the rules only mention in passing or as an example, or one that belongs to another
-product or edition (a full version, an expansion, an advert for the retail game), and don't guess a
-count. This is only about `rules_items`: text about another product printed on a rules page is still
-rules text.
+to the rules' total, so the count check compares it with the files' items plus `copies` plus
+`rules_items`. Don't add a component the rules only mention in passing or as an example, or one that
+belongs to another product or edition (a full version, an expansion, an advert for the retail game),
+and don't guess a count. This is only about `rules_items` and `copies`: text about another product
+printed on a rules page is still rules text.
 
 Then run `extract.py read` with a 10-minute timeout on the call. It reads every design and every
 rules region in one queue, many at a time, and prints the component and rules flags. `rules_items` are
@@ -348,8 +366,13 @@ confidence, identical items merged with a count, for the steps after extraction)
      "title": "<printed name, if the rules give one>", "text": "<rules description, verbatim, optional>",
      "fields": {"field_b": "x"}}
   ],
+  "copies": [
+    {"kind": "kind_a", "where": {"field_b": ["x", "y"]}, "each": 2, "says": "<printed words>",
+     "source": {"file": "<rules>.pdf", "page": 2}}
+  ],
   "back_kinds": {},
-  "expect": [],
+  "expect": [{"kind": "kind_a", "where": {"field_b": "x"}, "count": 19, "says": "<printed words>",
+              "source": {"file": "<rules>.pdf", "page": 2}}],
   "separate": [],
   "join": [{"keys": ["<item key>", "<item key>"], "title": "<printed name, or null>"}],
   "overrides": {},
@@ -372,4 +395,6 @@ confidence, identical items merged with a count, for the steps after extraction)
 - `rules_items`: one entry per group of components the rules name that the files don't show (see
   Round 3). `assemble` turns each into `count` entries in `items`. A config still using `not_in_files`
   is refused; move those names into `rules_items` with their counts.
+- `copies`: printed designs the files show fewer times than a file counts them (see Round 3,
+  the count ledger). `assemble` adds copies of each design that fits `where` until it has `each`.
 - Pixel coordinates refer to the page renders in `work/pages/` (300 dpi by default).
