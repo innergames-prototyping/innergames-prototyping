@@ -353,7 +353,11 @@ the image contradicts; don't reopen the rest.
 whose status the script confirmed in `rules.txt` by its first words. Open the page and decide each by
 the rules of Round 2: add or move a region for rules text that is missing, remove a doubled one, or
 keep your choice and say why in your reply. The auditor sees only the page, so it can be wrong about
-what belongs in the rules; it is right far more often about what is on the page.
+what belongs in the rules; it is right far more often about what is on the page. A page whose every
+region the text layer settled, with no text outside the regions and exclusions, isn't sent to the
+auditor: the layer already shows every block is in, once. AUDIT TWICE (text layer) lines name a
+passage rules.txt has more often than the PDF prints it in the regions: remove the doubled region or
+line.
 CHECK and TEXT LAYER lines catch what voting can't, because every reader can make the same mistake. A
 TEXT LAYER word missing from most designs of a kind is usually a label or code the kind doesn't ask
 for: add a field for it if the game needs it (an identifier, a value), and run `read`. Open every flagged crop and region

@@ -2574,6 +2574,58 @@ AUDIT_NOTE = ("AUDIT: the second model went over each rules page, block by block
               "auditor can misjudge what belongs in the rules; the rules in Round 2 decide.")
 
 
+def layer_audited(work, cfg, file, page, uncovered):
+    """Whether the text layer already audits a rules page: it has rules regions, no printed text lies
+    outside them and the exclusions (`coverage`), and every region's transcription is settled by its
+    trusted layer (`layer_settles`: all the layer's words, next to no other words). Then each block of
+    the page is in rules.txt as the PDF prints it, and a model audit of the page adds nothing; what it
+    could still find, a block transcribed twice, `doubled_by_layer` finds for every page."""
+    regions = [r for r in cfg.get("rules_regions", []) if r["file"] == file and r["page"] == page]
+    if not regions or not str(file).lower().endswith(".pdf") or (Path(file).stem, page) in uncovered:
+        return False
+    rdir = work / "rules"
+    for r in regions:
+        i, key = cfg["rules_regions"].index(r), region_key(r)
+        ocr = rdir / "reads" / f"{key}.ocr.txt"
+        text = rdir / f"region_{i:02d}.txt"
+        if not (ocr.exists() and text.exists()):
+            return False
+        if not layer_settles(text.read_text(), region_layer(work, rdir, key, r), ocr.read_text()):
+            return False
+    return True
+
+
+def doubled_by_layer(work, cfg, text, n=8):
+    """Passages that rules.txt (`text`) has more often than the text layers of all rules regions
+    together: a block transcribed twice (two regions over one block, a heading repeated). Runs of `n`
+    words, and lines shorter than that (a heading); only where a layer has the words at all. Returns
+    the first words of each doubled passage."""
+    rdir = work / "rules"
+    layer = []
+    for r in cfg.get("rules_regions", []):
+        if str(r["file"]).lower().endswith(".pdf"):
+            layer += layer_tokens(layer_join(region_layer(work, rdir, region_key(r), r)))
+    toks = layer_tokens(text)
+    if len(layer) < n:
+        return []
+    grams = lambda seq, m: Counter(tuple(seq[k:k + m]) for k in range(len(seq) - m + 1))
+    have, printed = grams(toks, n), grams(layer, n)
+    out, last = [], -n
+    for k in range(len(toks) - n + 1):
+        g = tuple(toks[k:k + n])
+        if printed[g] and have[g] > printed[g] and k - last >= n:
+            out.append(" ".join(g[:6]))
+            last = k
+    for line in text.split("\n"):
+        t = tuple(layer_tokens(line))
+        if 2 <= len(t) < n:
+            m = len(t)
+            p = grams(layer, m)[t]
+            if p and grams(toks, m)[t] > p:
+                out.append(" ".join(t))
+    return list(dict.fromkeys(out))
+
+
 def cmd_audit(a):
     work, cfg = Path(a.work), load_config(a)
     out = Path(cfg.get("output", "results")) / "rules.txt"
@@ -2581,10 +2633,14 @@ def cmd_audit(a):
         print(f"audit: skipped, {'no rules regions' if not cfg.get('rules_regions') else f'no {out} yet (run assemble)'}")
         return
     toks = layer_tokens(out.read_text())
-    pages = audit_pages(cfg)
+    uncovered = coverage(work, cfg)
+    every = audit_pages(cfg)
+    by_layer = [fp for fp in every if layer_audited(work, cfg, *fp, uncovered)]
+    pages = [fp for fp in every if fp not in by_layer]
     before = total_cost(work)
     recs = parallel(lambda fp: audit_page(a, work, cfg, *fp), pages, a.jobs)
-    flags = []
+    flags = [f"AUDIT TWICE (text layer): {w!r}... is in rules.txt more often than the PDF prints it"
+             for w in doubled_by_layer(work, cfg, out.read_text())]
     for (file, page), rec in zip(pages, recs):
         where = f"{Path(file).stem} p{page}"
         lines = {tuple(layer_tokens(l)) for i, r in enumerate(cfg["rules_regions"]) if r["file"] == file and r["page"] == page
@@ -2606,8 +2662,10 @@ def cmd_audit(a):
             elif b["status"] == "in" and n == 0 and len(layer_tokens(b["first_words"])) >= 4:
                 flags.append(f"AUDIT NOT FOUND {where}: {b['first_words']!r} is said to be transcribed, but rules.txt "
                              "doesn't have those words (misread by the auditor, or missing)")
-    save_json(work / "audit.json", {"pages": [f"{Path(f).stem}_p{p}" for f, p in pages], "flags": flags})
-    print(f"audit: {len(pages)} rules pages checked, ${total_cost(work) - before:.4f} spent this time")
+    save_json(work / "audit.json", {"pages": [f"{Path(f).stem}_p{p}" for f, p in pages],
+                                    "by_layer": [f"{Path(f).stem}_p{p}" for f, p in by_layer], "flags": flags})
+    print(f"audit: {len(pages)} rules pages checked by {a.second_model}, {len(by_layer)} settled by the text layer; "
+          f"${total_cost(work) - before:.4f} spent this time")
     print(*flags, sep="\n") if flags else print("audit: no block missing or doubled")
     if flags:
         print(AUDIT_NOTE)
