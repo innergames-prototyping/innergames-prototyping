@@ -2328,14 +2328,39 @@ def short(v, n=160):
     return v if len(v) <= n else v[:n] + '..."'
 
 
+def layer_settled(work, cfg, members, v):
+    """Whether a trusted text layer already settles what a second model's read would check on this
+    design: it has text, every side with text is fitted to a trusted layer, and every printed `string`
+    field's words are in that layer. Fields that name pictures, colours or counts are not printed as
+    words; where the readers share a mistake on those, it is on designs without a usable layer (photos,
+    image-only PDFs), which keep their second read."""
+    if not v.get("text"):
+        return False
+    layer = design_layer(work, members)
+    seen = design_ocr(work, members) | ocr_wordset(v.get("text"), v.get("back"))
+    for attr, side in (("text", "front"), ("back", "back")):
+        if v.get(attr) and not layer_fit(v[attr], layer.get(side), seen)[1]:
+            return False
+    printed = ocr_wordset(layer_join(layer.get("front") or ""), layer_join(layer.get("back") or ""))
+    kdef = next((k for k in cfg["kinds"] if k["id"] == v.get("kind")), {"fields": []})
+    for f in kdef.get("fields", []):
+        x = (v.get("fields") or {}).get(f["name"])
+        if f["type"] == "string" and x and not ocr_wordset(str(x)) <= printed:
+            return False
+    return True
+
+
 def second_opinions(a, work, cfg, groups, designs, reads):
-    """The second model reads every design whose kind is settled once; where that read differs from the
-    majority, it decides from the image as the arbiter does for a split. Readers of one model share
-    mistakes (a symbol they all misname, a value they all take from the wrong place, a line they all
-    skip) that voting can't see; a model that reads differently can."""
+    """The second model reads every design whose kind is settled once, unless a trusted text layer
+    already settles it (`layer_settled`); where that read differs from the majority, it decides from
+    the image as the arbiter does for a split. Readers of one model share mistakes (a symbol they all
+    misname, a value they all take from the wrong place, a line they all skip) that voting can't see;
+    a model that reads differently can."""
     own, hashes, overrides = own_backs(groups), kind_hashes(cfg), cfg.get("overrides", {})
-    picks = [d for d, v in designs.items() if "kind" not in v["unsettled"] and v.get("kind") in hashes
+    ready = [d for d, v in designs.items() if "kind" not in v["unsettled"] and v.get("kind") in hashes
              and v["kind"] != "other" and kind_reader(cfg, v["kind"]) in (None, a.model)]
+    settled = [d for d in ready if layer_settled(work, cfg, groups["designs"][d], designs[d])]
+    picks = [d for d in ready if d not in settled]
 
     def one(design):
         key = groups["designs"][design][0]
@@ -2383,7 +2408,9 @@ def second_opinions(a, work, cfg, groups, designs, reads):
             report.append({"design": design, "kind": kind, "image": str(work / "items" / ms[0] / "front.png"),
                            "diffs": [f"{x['attr']}: majority {short(x['versions'][0])}, {a.second_model} {short(x['versions'][1])}"
                                      for x in open_]})
-    save_json(work / "second.json", {"model": a.second_model, "checked": picks, "differ": report})
+    save_json(work / "second.json", {"model": a.second_model, "checked": picks, "layer_settled": settled,
+                                     "differ": report})
+    print(f"second opinions: {len(picks)} designs read by {a.second_model}; {len(settled)} settled by the text layer, not read again")
 
 
 def second_pass(a, work, cfg):

@@ -36,8 +36,9 @@ the text. The reading still decides layout, order, `[image]` and the words the l
 `check` and `rules` flag words the text layer has that the reading lacks.
 
 A second, stronger model (Sonnet) checks the readers where more votes can't help: it decides values
-the readers still split on after five reads (the **arbiter**), reads every design once and, where
-its read differs from the majority, looks again at the image and decides (**second opinions**), and
+the readers still split on after five reads (the **arbiter**), reads once every design whose text
+and printed values a trusted text layer doesn't already settle and, where its read differs from the
+majority, looks again at the image and decides (**second opinions**), and
 goes over every rules page block by block against
 `rules.txt` (the **audit**). Every word that Tesseract or a proofreader sees spelled differently from
 the transcription is cut out and read on its own, which keeps printed typos that readers of a whole
