@@ -22,4 +22,4 @@ Every Claude call in the backend goes through the Claude Agent SDK. Every `claud
 - Issue #126 (backend map) and #128 (how the Agent SDK runs the analysis the way `claude -p` does).
 - `backend/app/claude.py` and `backend/app/settings.py`.
 
-The short version for agents is [`context/decisions/0013-claude-agent-sdk.md`](../../context/decisions/0013-claude-agent-sdk.md).
+The short version for agents is [`context/decisions/0013-claude-agent-sdk.md`](https://github.com/innergames-prototyping/innergames-prototyping/blob/staging/context/decisions/0013-claude-agent-sdk.md).

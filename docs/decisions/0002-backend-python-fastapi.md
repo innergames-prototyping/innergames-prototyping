@@ -36,4 +36,4 @@ Reasons:
 - Tech Stack draft (#106), 15 October 2026.
 - Technical Requirements, 24 September 2026.
 
-The short version for agents is [`context/decisions/0002-backend-python-fastapi.md`](../../context/decisions/0002-backend-python-fastapi.md).
+The short version for agents is [`context/decisions/0002-backend-python-fastapi.md`](https://github.com/innergames-prototyping/innergames-prototyping/blob/staging/context/decisions/0002-backend-python-fastapi.md).

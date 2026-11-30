@@ -19,4 +19,4 @@ After the group meeting of 1 October 2026, Amilie and Luc split the pipeline int
 
 - Meeting notes, follow-up discussion after the group meeting of 1 October 2026.
 
-The short version for agents is [`context/decisions/0006-analysis-on-request.md`](../../context/decisions/0006-analysis-on-request.md).
+The short version for agents is [`context/decisions/0006-analysis-on-request.md`](https://github.com/innergames-prototyping/innergames-prototyping/blob/staging/context/decisions/0006-analysis-on-request.md).

@@ -16,6 +16,6 @@ In the group meeting of 1 October 2026 the team decided to drop the CLI UI and t
 
 ## Sources
 
-- Meeting notes, group meeting 1 October 2026 (`docs/INNERGAMES-Meeting-Notes.md`).
+- Meeting notes, group meeting 1 October 2026 ([Meeting Notes](../team/INNERGAMES-Meeting-Notes.md)).
 
-The short version for agents is [`context/decisions/0004-web-ui-instead-of-cli.md`](../../context/decisions/0004-web-ui-instead-of-cli.md).
+The short version for agents is [`context/decisions/0004-web-ui-instead-of-cli.md`](https://github.com/innergames-prototyping/innergames-prototyping/blob/staging/context/decisions/0004-web-ui-instead-of-cli.md).

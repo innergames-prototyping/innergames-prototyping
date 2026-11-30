@@ -35,4 +35,4 @@ The status decides how much weight an agent gives an ADR. When a task conflicts 
 - Benjamin Cane, *Your coding agent is missing one thing: architectural context*, 28 May 2026.
 - Duncan Davidson, *Coding agents love decision records*, 1 September 2026.
 
-The short version for agents is [`context/decisions/0001-record-decisions-as-adrs.md`](../../context/decisions/0001-record-decisions-as-adrs.md).
+The short version for agents is [`context/decisions/0001-record-decisions-as-adrs.md`](https://github.com/innergames-prototyping/innergames-prototyping/blob/staging/context/decisions/0001-record-decisions-as-adrs.md).

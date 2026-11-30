@@ -23,4 +23,4 @@ What changes because of this decision? What is still open?
 
 Meetings, issues and documents this decision is based on.
 
-The short version for agents is [`context/decisions/NNNN-title.md`](../../context/decisions/NNNN-title.md).
+The short version for agents is [`context/decisions/NNNN-title.md`](https://github.com/innergames-prototyping/innergames-prototyping/blob/staging/context/decisions/NNNN-title.md).

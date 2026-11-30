@@ -20,4 +20,4 @@ After the group meeting of 1 October 2026, Amilie and Luc agreed to take the sim
 - Meeting notes, follow-up discussion after the group meeting of 1 October 2026.
 - Meeting notes, client meeting 17 September 2026 (budget for AI tokens).
 
-The short version for agents is [`context/decisions/0005-simulation-runs-locally.md`](../../context/decisions/0005-simulation-runs-locally.md).
+The short version for agents is [`context/decisions/0005-simulation-runs-locally.md`](https://github.com/innergames-prototyping/innergames-prototyping/blob/staging/context/decisions/0005-simulation-runs-locally.md).

@@ -19,4 +19,4 @@ Tests use recorded LLM responses. The test strategy (#113) will fix the details.
 - Code Guidelines draft (#107), rule X2.
 - Issue #113.
 
-The short version for agents is [`context/decisions/0012-tests-use-recorded-llm-responses.md`](../../context/decisions/0012-tests-use-recorded-llm-responses.md).
+The short version for agents is [`context/decisions/0012-tests-use-recorded-llm-responses.md`](https://github.com/innergames-prototyping/innergames-prototyping/blob/staging/context/decisions/0012-tests-use-recorded-llm-responses.md).

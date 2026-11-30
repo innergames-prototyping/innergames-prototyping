@@ -27,4 +27,4 @@ The backend starts each simulation run in a separate Python process with a time 
 
 - Tech Stack draft (#106), 15 October 2026.
 
-The short version for agents is [`context/decisions/0007-simulation-in-separate-process.md`](../../context/decisions/0007-simulation-in-separate-process.md).
+The short version for agents is [`context/decisions/0007-simulation-in-separate-process.md`](https://github.com/innergames-prototyping/innergames-prototyping/blob/staging/context/decisions/0007-simulation-in-separate-process.md).

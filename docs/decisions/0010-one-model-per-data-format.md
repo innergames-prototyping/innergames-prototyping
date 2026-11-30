@@ -20,4 +20,4 @@ Each data format is one Pydantic model in the backend. FastAPI makes the OpenAPI
 - Tech Stack draft (#106), 15 October 2026.
 - Code Guidelines draft (#107), rules E4, E5, T4 and T5.
 
-The short version for agents is [`context/decisions/0010-one-model-per-data-format.md`](../../context/decisions/0010-one-model-per-data-format.md).
+The short version for agents is [`context/decisions/0010-one-model-per-data-format.md`](https://github.com/innergames-prototyping/innergames-prototyping/blob/staging/context/decisions/0010-one-model-per-data-format.md).
