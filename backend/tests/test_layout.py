@@ -3,7 +3,8 @@ import json
 import pytest
 from PIL import Image, ImageDraw
 
-from app.extraction.layout import assign_rows, back_position, crop_items, item_key
+from app.extraction.detection import assign_rows
+from app.extraction.layout import back_position, crop_items, item_key
 from app.extraction.workspace import ExtractionError, Workspace
 
 PAGE = (900, 600)

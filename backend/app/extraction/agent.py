@@ -11,11 +11,12 @@ from pathlib import Path
 
 from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock, ToolUseBlock, query
 
-from ..claude import isolated_options
+from ..claude import SessionExtras, isolated_options
+from ..json_types import JsonObject
 from ..settings import Settings
 from .queue import ReadLimits
 from .reader import Reader
-from .tools import SERVER_NAME, allowed_tool_names, build_server
+from .tool_server import SERVER_NAME, allowed_tool_names, build_server
 from .workspace import Workspace
 
 PROMPT_FILE = Path(__file__).parent / "prompts" / "agent.md"
@@ -33,7 +34,7 @@ class AgentResult:
 
 
 async def run_agent(
-    ws: Workspace,
+    workspace: Workspace,
     settings: Settings,
     reader: Reader,
     limits: ReadLimits,
@@ -43,11 +44,13 @@ async def run_agent(
     options = isolated_options(
         system_prompt=PROMPT_FILE.read_text(),
         model=settings.agent_model,
-        cwd=ws.root,
-        mcp_servers={SERVER_NAME: build_server(ws, reader, limits)},
-        allowed_tools=allowed_tool_names(),
+        cwd=workspace.root,
+        extras=SessionExtras(
+            mcp_servers={SERVER_NAME: build_server(workspace, reader, limits)},
+            allowed_tools=allowed_tool_names(),
+        ),
     )
-    prompt = f"Extract the uploaded files: {', '.join(ws.uploaded_files())}"
+    prompt = f"Extract the uploaded files: {', '.join(workspace.uploaded_files())}"
     reply, result = "", None
     async for message in query(prompt=prompt, options=options):
         if isinstance(message, AssistantMessage):
@@ -79,6 +82,6 @@ def _short_name(tool_name: str) -> str:
     return tool_name.removeprefix(f"mcp__{SERVER_NAME}__")
 
 
-def _short_args(args: dict) -> str:
+def _short_args(args: JsonObject) -> str:
     text = json.dumps(args, ensure_ascii=False) if args else ""
     return text if len(text) <= MAX_ARGS_CHARS else text[:MAX_ARGS_CHARS] + "..."

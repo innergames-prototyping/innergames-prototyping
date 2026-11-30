@@ -6,55 +6,59 @@ Writes `results/rules.md`, `work/components.json` (every item with its paper tra
 
 import json
 from collections import Counter
-from html import escape
 from pathlib import Path
-from typing import Any
 
 from pydantic import ValidationError
 
-from . import components, regions, rules
+from ..json_types import JsonObject
+from . import regions
+from .component_votes import apply_override, build_resolved
+from .components import expand_rules_items
 from .cost import total_cost
-from .models import (
-    Component,
+from .export import export
+from .models import ExtractionConfig
+from .orient import TURN
+from .result_models import (
     ComponentRecord,
-    ComponentsFile,
-    ExportedKind,
-    ExtractionConfig,
+    Confidence,
     Item,
     ItemSource,
     KindSummary,
 )
-from .orient import TURN
-from .workspace import ExtractionError, Workspace, load_json, save_json
+from .review import write_review
+from .rules_files import region_keys
+from .work_files import load_region_keys, require_items
+from .work_types import Groups, ItemEntry, ResolvedDesign
+from .workspace import ExtractionError, Workspace, save_json
 
 # ---------------------------------------------------------------- rules text
 
 
-def _check_regions_unchanged(ws: Workspace, cfg: ExtractionConfig) -> None:
-    saved = load_json(ws.work / "rules" / "regions.json")
-    current = {str(i): key for i, key in rules.region_keys(cfg).items()}
+def _check_regions_unchanged(workspace: Workspace, config: ExtractionConfig) -> None:
+    saved = load_region_keys(workspace)
+    current = {str(i): key for i, key in region_keys(config).items()}
     if saved != current:
         raise ExtractionError(
             "rules_regions changed since the last `read_rules` run; call `read_rules` again"
         )
 
 
-def rules_text(ws: Workspace, cfg: ExtractionConfig, force: bool) -> str:
+def rules_text(workspace: Workspace, config: ExtractionConfig, force: bool) -> str:
     """The transcriptions of all regions in order, with `rules_fixes` applied."""
-    _check_regions_unchanged(ws, cfg)
-    if regions.coverage(ws, cfg) and not force:
+    _check_regions_unchanged(workspace, config)
+    if regions.coverage(workspace, config) and not force:
         raise ExtractionError(
             "text outside every rules region; call `preview_regions`, then cover it or list it "
             "in `rules_excluded`"
         )
-    parts = []
-    for i in range(len(cfg.rules_regions)):
-        path = ws.work / "rules" / f"region_{i:02d}.txt"
+    parts: list[str] = []
+    for i in range(len(config.rules_regions)):
+        path = workspace.work / "rules" / f"region_{i:02d}.txt"
         if not path.exists():
             raise ExtractionError(f"rules region {i} not transcribed; call `read_rules` first")
         parts.append(path.read_text().strip())
     text = "\n\n".join(parts) + "\n"
-    for fix in cfg.rules_fixes:
+    for fix in config.rules_fixes:
         if fix.find not in text:
             raise ExtractionError(f"rules_fixes: {fix.find!r} not found")
         text = text.replace(fix.find, fix.replace)
@@ -64,12 +68,16 @@ def rules_text(ws: Workspace, cfg: ExtractionConfig, force: bool) -> str:
 # ---------------------------------------------------------------- items
 
 
-def _check_designs(cfg: ExtractionConfig, designs: dict[str, dict], force: bool) -> None:
-    declared = {k.id: {f"fields.{f.name}" for f in k.fields} for k in cfg.kinds}
+def _check_designs(
+    config: ExtractionConfig, designs: dict[str, ResolvedDesign], force: bool
+) -> None:
+    declared = {kind.id: {f"fields.{field.name}" for field in kind.fields} for kind in config.kinds}
     blank = [
-        d
-        for d, v in designs.items()
-        if declared.get(v.get("kind")) and declared[v["kind"]] <= set(v["unsettled"])
+        design
+        for design, values in designs.items()
+        if (kind := values.get("kind")) is not None
+        and declared.get(kind)
+        and declared[kind] <= set(values["unsettled"])
     ]
     if blank:
         raise ExtractionError(
@@ -78,7 +86,11 @@ def _check_designs(cfg: ExtractionConfig, designs: dict[str, dict], force: bool)
             "call `read` again; `force` doesn't cover these. If the image really shows no legible "
             "value, set each field to null by override with the reason."
         )
-    open_designs = [d for d, v in designs.items() if v["unsettled"] or v.get("orientation") in TURN]
+    open_designs = [
+        design
+        for design, values in designs.items()
+        if values["unsettled"] or values.get("orientation") in TURN
+    ]
     if open_designs and not force:
         raise ExtractionError(
             f"unresolved or sideways designs {open_designs}; resolve them (see `check`), or "
@@ -86,93 +98,109 @@ def _check_designs(cfg: ExtractionConfig, designs: dict[str, dict], force: bool)
         )
 
 
-def _item_source(it: dict[str, Any]) -> tuple[ItemSource, str]:
+def _item_source(item: ItemEntry) -> tuple[ItemSource, str]:
     """Where an item came from in the files, and its id."""
-    if "row" not in it:
-        return ItemSource(file=it["file"], page=it["page"]), it["label"]
-    extra = {k: it[k] for k in ("back_page", "back_row", "back_col") if k in it}
-    source = ItemSource(file=it["file"], page=it["page"], row=it["row"], col=it["col"], **extra)
-    return source, f"{Path(it['file']).stem}#p{it['page']}_r{it['row']}_c{it['col']}"
+    if "row" not in item:
+        return ItemSource(file=item["file"], page=item["page"]), item["label"]
+    source = ItemSource(
+        file=item["file"],
+        page=item["page"],
+        row=item["row"],
+        col=item["col"],
+        back_page=item.get("back_page"),
+        back_row=item.get("back_row"),
+        back_col=item.get("back_col"),
+    )
+    return source, f"{Path(item['file']).stem}#p{item['page']}_r{item['row']}_c{item['col']}"
 
 
 def _item_values_and_notes(
-    cfg: ExtractionConfig, key: str, design: str, v: dict[str, Any]
+    config: ExtractionConfig, key: str, design: str, values: ResolvedDesign
 ) -> list[str]:
-    """Applies an override for this item key to `v` in place; returns the notes for the item."""
+    """Applies an override for this item key to `values` in place; returns the notes for the
+    item."""
     notes = [
-        f"design {design} ({len(v['members'])} identical copies); {v['reads']} independent reads"
+        f"design {design} ({len(values['members'])} identical copies); "
+        f"{values['reads']} independent reads"
     ]
-    if key in cfg.overrides:
-        components.apply_override(v, cfg.overrides[key].set)
-        notes.append(f"overridden: {cfg.overrides[key].reason}")
-    if v.get("overridden"):
-        notes.append(f"design overridden: {cfg.overrides[design].reason}")
+    if key in config.overrides:
+        apply_override(values, config.overrides[key].set)
+        notes.append(f"overridden: {config.overrides[key].reason}")
+    if values.get("overridden"):
+        notes.append(f"design overridden: {config.overrides[design].reason}")
     return notes
 
 
-def _confidence(v: dict[str, Any]) -> str:
-    if v["unsettled"]:
+def _confidence(values: ResolvedDesign) -> Confidence:
+    if values["unsettled"]:
         return "low"
-    if v.get("unanimous") and not v.get("overridden"):
+    if values.get("unanimous") and not values.get("overridden"):
         return "high"
     return "medium"
 
 
 def build_items(
-    cfg: ExtractionConfig, items: list[dict], groups: dict, designs: dict[str, dict]
+    config: ExtractionConfig,
+    items: list[ItemEntry],
+    groups: Groups,
+    designs: dict[str, ResolvedDesign],
 ) -> list[Item]:
-    item_design = {k: d for d, members in groups["designs"].items() for k in members}
-    kinds = {k.id: k for k in cfg.kinds}
-    out = []
-    for it in items:
-        design = item_design[it["key"]]
-        v = dict(designs[design])
-        v["fields"] = dict(v.get("fields") or {})
-        notes = _item_values_and_notes(cfg, it["key"], design, v)
-        if v.get("orientation") in TURN:
-            v["unsettled"] = v["unsettled"] + ["orientation"]
-        if v["unsettled"]:
-            votes = json.dumps(v.get("votes", {}), ensure_ascii=False)
-            notes.append(f"unresolved: {v['unsettled']} votes {votes}")
-        if not v.get("text_settled", True):
-            notes.append("text: reads differed; closest-to-consensus read kept")
+    """Every item from the files with the values of its design, then the components only the
+    rules name."""
+    item_design = {key: design for design, keys in groups["designs"].items() for key in keys}
+    built = [_build_item(config, item, item_design[item["key"]], designs) for item in items]
+    return built + expand_rules_items(config)
 
-        kind = v.get("kind") if v.get("kind") in kinds else "other"
-        declared = kinds[kind].fields if kind in kinds else []
-        source, item_id = _item_source(it)
-        out.append(
-            Item(
-                id=item_id,
-                kind=kind,
-                source=source,
-                title=v.get("title"),
-                fields={f.name: v["fields"].get(f.name) for f in declared},
-                text=v.get("text"),
-                back=v.get("back"),
-                from_rules=False,
-                confidence=_confidence(v),
-                notes="; ".join(notes),
-            )
-        )
-    return out + components.expand_rules_items(cfg)
+
+def _build_item(
+    config: ExtractionConfig, item: ItemEntry, design: str, designs: dict[str, ResolvedDesign]
+) -> Item:
+    values = designs[design].copy()
+    values["fields"] = dict(values.get("fields") or {})
+    notes = _item_values_and_notes(config, item["key"], design, values)
+    if values.get("orientation") in TURN:
+        values["unsettled"] = values["unsettled"] + ["orientation"]
+    if values["unsettled"]:
+        votes = json.dumps(values.get("votes", {}), ensure_ascii=False)
+        notes.append(f"unresolved: {values['unsettled']} votes {votes}")
+    if not values.get("text_settled", True):
+        notes.append("text: reads differed; closest-to-consensus read kept")
+    kinds = {kind.id: kind for kind in config.kinds}
+    voted_kind = values.get("kind")
+    kind = voted_kind if voted_kind is not None and voted_kind in kinds else "other"
+    declared = kinds[kind].fields if kind in kinds else []
+    source, item_id = _item_source(item)
+    return Item(
+        id=item_id,
+        kind=kind,
+        source=source,
+        title=values.get("title"),
+        fields={field.name: values["fields"].get(field.name) for field in declared},
+        text=values.get("text"),
+        back=values.get("back"),
+        from_rules=False,
+        confidence=_confidence(values),
+        notes="; ".join(notes),
+    )
 
 
 # ---------------------------------------------------------------- kinds and notes
 
 
-def kind_summaries(cfg: ExtractionConfig, items: list[Item]) -> list[KindSummary]:
-    count = Counter(i.kind for i in items)
+def kind_summaries(config: ExtractionConfig, items: list[Item]) -> list[KindSummary]:
+    """Each kind with how many items were found of it."""
+    count = Counter(item.kind for item in items)
     summaries = [
         KindSummary(
-            id=k.id,
-            name=k.name,
-            fields=k.fields,
-            count_found=count[k.id],
-            count_in_rules=k.count_in_rules,
-            back=k.back,
-            notes=k.notes,
+            id=kind.id,
+            name=kind.name,
+            fields=kind.fields,
+            count_found=count[kind.id],
+            count_in_rules=kind.count_in_rules,
+            back=kind.back,
+            notes=kind.notes,
         )
-        for k in cfg.kinds
+        for kind in config.kinds
     ]
     if count["other"]:
         summaries.append(
@@ -187,145 +215,68 @@ def kind_summaries(cfg: ExtractionConfig, items: list[Item]) -> list[KindSummary
     return summaries
 
 
-def extraction_notes(ws: Workspace, cfg: ExtractionConfig, designs: dict[str, dict]) -> list[str]:
-    unanimous = sum(1 for v in designs.values() if v.get("unanimous"))
-    by_hand = sum(1 for v in designs.values() if v.get("overridden"))
-    return cfg.extraction_notes + [
+def extraction_notes(
+    workspace: Workspace, config: ExtractionConfig, designs: dict[str, ResolvedDesign]
+) -> list[str]:
+    """The config's notes, then how the designs were read and what the reads cost."""
+    unanimous = sum(1 for values in designs.values() if values.get("unanimous"))
+    by_hand = sum(1 for values in designs.values() if values.get("overridden"))
+    return config.extraction_notes + [
         f"Each of {len(designs)} unique designs (pixel-identical fronts grouped) was read by "
         "independent single-component model calls until every value had a majority; "
         f"{unanimous} designs were unanimous, {by_hand} were resolved by hand.",
-        f"Model cost of all reads: ${total_cost(ws):.4f}.",
+        f"Model cost of all reads: ${total_cost(workspace):.4f}.",
     ]
-
-
-# ---------------------------------------------------------------- export
-
-
-def export(record: ComponentRecord) -> ComponentsFile:
-    """The extraction for the steps after it: no sources, ids, notes or confidence, and items
-    that are identical without them merged into one entry with a count. An item counted from the
-    rules joins the one variant shown in the files whose kind and fields it matches; the rules'
-    name for it doesn't keep it apart."""
-    merged: dict[str, dict[str, Any]] = {}
-
-    def add(item: Item, key: str | None = None) -> None:
-        piece = {
-            name: value
-            for name in ("title", "fields", "text", "back")
-            if (value := getattr(item, name)) not in (None, {})
-        }
-        key = key or json.dumps([item.kind, piece], sort_keys=True)
-        entry = merged.setdefault(key, {"kind": item.kind, "count": 0} | piece)
-        entry["count"] += 1
-        for name in ("title", "text"):
-            if getattr(item, name) and name not in entry:
-                entry[name] = getattr(item, name)
-
-    for item in record.items:
-        if not item.from_rules:
-            add(item)
-    shown = dict(merged)
-    for item in record.items:
-        if item.from_rules:
-            same = [
-                key
-                for key, entry in shown.items()
-                if entry["kind"] == item.kind and entry.get("fields", {}) == (item.fields or {})
-            ]
-            add(item, same[0] if len(same) == 1 else None)
-
-    kinds = [
-        ExportedKind(id=k.id, name=k.name, fields=k.fields or None, back=k.back)
-        for k in record.component_kinds
-    ]
-    return ComponentsFile(
-        game=record.game,
-        component_kinds=kinds,
-        components=[Component(**entry) for entry in merged.values()],
-    )
-
-
-# ---------------------------------------------------------------- review page
-
-
-def write_review(ws: Workspace, cfg: ExtractionConfig) -> Path:
-    """Each rules region beside its transcription, with fixes and flags, for a final read by a
-    person."""
-    flags = {c["region"]: c for c in load_json(ws.work / "rules_conflicts.json", [])}
-    parts = []
-    for i, region in enumerate(cfg.rules_regions):
-        text = escape((ws.work / "rules" / f"region_{i:02d}.txt").read_text())
-        for fix in cfg.rules_fixes:
-            text = text.replace(escape(fix.find), f"<mark>{escape(fix.replace)}</mark>")
-        flag = flags.get(i, {})
-        notes = [
-            f"no majority: {escape(u['kept'])} / {' / '.join(map(escape, u['alternatives']))}"
-            for u in flag.get("unresolved", [])
-        ]
-        notes += [
-            f"proofreaders saw {escape(f['printed'])}, transcribed {escape(f['transcribed'])}"
-            for f in flag.get("spelling", [])
-        ]
-        parts.append(
-            f"<h2>Region {i}: {escape(Path(region.file).name)} page {region.page}</h2>"
-            + "".join(f"<p class=flag>{n}</p>" for n in notes)
-            + f"<div class=row><img src='rules/region_{i:02d}.png'><pre>{text}</pre></div>"
-        )
-    path = ws.work / "review.html"
-    path.write_text(
-        "<!doctype html><meta charset=utf-8><title>Rules review</title><style>"
-        "body{font-family:sans-serif;margin:16px}"
-        ".row{display:grid;grid-template-columns:1fr 1fr;gap:16px}"
-        "img{width:100%;border:1px solid #ccc}"
-        "pre{white-space:pre-wrap;font-size:15px;margin:0}"
-        "mark{background:#ff0}.flag{color:#b00;margin:4px 0}</style>"
-        "<p>Each rules region beside its transcription. Fixes from the config are highlighted; "
-        "flags from the readers are in red. Read every region against its image.</p>"
-        + "".join(parts)
-    )
-    return path
 
 
 # ---------------------------------------------------------------- the step
 
 
-def assemble(ws: Workspace, force: bool = False) -> str:
-    cfg = ws.load_config()
-    if cfg.game is None:
+def assemble(workspace: Workspace, force: bool = False) -> str:
+    """Writes the results. Raises `ExtractionError` while something is open, unless `force`."""
+    config = workspace.load_config()
+    if config.game is None:
         raise ExtractionError("`game` is not set; set it with `update_config` (title, credits)")
-    ws.results.mkdir(parents=True, exist_ok=True)
+    workspace.results.mkdir(parents=True, exist_ok=True)
 
-    rules_path = ws.results / "rules.md"
-    rules_path.write_text(rules_text(ws, cfg, force))
-    write_review(ws, cfg)
+    rules_path = workspace.results / "rules.md"
+    rules_path.write_text(rules_text(workspace, config, force))
+    write_review(workspace, config)
 
-    groups, designs = components.build_resolved(ws, cfg)
-    _check_designs(cfg, designs, force)
-    items = build_items(cfg, load_json(ws.work / "items.json"), groups, designs)
+    groups, designs = build_resolved(workspace, config)
+    _check_designs(config, designs, force)
+    items = build_items(config, require_items(workspace), groups, designs)
 
-    record_path = ws.work / "components.json"
-    data = {
+    record_path = workspace.work / "components.json"
+    data: JsonObject = {
         "spec_version": "extraction-1.0",
-        "game": cfg.game.model_dump(mode="json"),
-        "sources": [s.model_dump(mode="json") for s in cfg.sources],
-        "component_kinds": [k.model_dump(mode="json") for k in kind_summaries(cfg, items)],
-        "items": [i.model_dump(mode="json") for i in items],
-        "extraction_notes": extraction_notes(ws, cfg, designs),
+        "game": config.game.model_dump(mode="json"),
+        "sources": [source.model_dump(mode="json") for source in config.sources],
+        "component_kinds": [kind.model_dump(mode="json") for kind in kind_summaries(config, items)],
+        "items": [item.model_dump(mode="json") for item in items],
+        "extraction_notes": extraction_notes(workspace, config, designs),
     }
     # Written before validation, as Luc did, so the agent can open what is wrong.
     save_json(record_path, data)
     try:
         record = ComponentRecord.model_validate(data)
-    except ValidationError as e:
-        return f"wrote {ws.rel(record_path)}: INVALID; results/components.json not written\n{e}"
+    except ValidationError as error:
+        written = workspace.rel(record_path)
+        return f"wrote {written}: INVALID; results/components.json not written\n{error}"
 
     exported = export(record)
-    save_json(ws.results / "components.json", exported.model_dump(mode="json", exclude_none=True))
+    save_json(
+        workspace.results / "components.json", exported.model_dump(mode="json", exclude_none=True)
+    )
+    return _written(workspace, rules_path, record)
 
-    count = Counter(i.kind for i in record.items)
+
+def _written(workspace: Workspace, rules_path: Path, record: ComponentRecord) -> str:
+    count = Counter(item.kind for item in record.items)
+    record_path = workspace.rel(workspace.work / "components.json")
     return (
-        f"wrote {ws.rel(ws.work / 'components.json')}, {ws.rel(rules_path)} and "
-        f"{ws.rel(ws.results / 'components.json')}: VALID\n"
-        f"review page: {ws.rel(ws.work / 'review.html')}\n"
+        f"wrote {record_path}, {workspace.rel(rules_path)} and "
+        f"{workspace.rel(workspace.results / 'components.json')}: VALID\n"
+        f"review page: {workspace.rel(workspace.work / 'review.html')}\n"
         f"items per kind: {dict(count)}"
     )

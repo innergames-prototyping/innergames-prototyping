@@ -40,37 +40,44 @@ class ReadTarget(ABC):
         """The reads still needed now; [] when the target is settled."""
 
 
+def _next_reads(target: ReadTarget) -> list[tuple[ReadTarget, Read]]:
+    """The reads a target needs now, marked as busy on it. None while it is busy or gave up."""
+    if target.busy or target.failures >= MAX_FAILURES:
+        return []
+    reads = target.next_reads()
+    target.busy += len(reads)
+    return [(target, read) for read in reads]
+
+
+def _record_result(task: asyncio.Task[None], target: ReadTarget) -> None:
+    """Marks a finished read as no longer busy, and counts it on its target when it failed."""
+    target.busy -= 1
+    try:
+        task.result()
+    except Exception:
+        # Boundary: one failed read must not stop a run of hundreds. The error goes to the log,
+        # the target counts it and gives up after MAX_FAILURES, and the others go on.
+        log.exception("read failed")
+        target.failures += 1
+
+
 async def run_reads(targets: list[ReadTarget], parallel: int) -> None:
+    """Runs the reads of every target, `parallel` at a time, until no target needs more."""
     pending: deque[tuple[ReadTarget, Read]] = deque()
-
-    def ask(target: ReadTarget) -> list[tuple[ReadTarget, Read]]:
-        if target.busy or target.failures >= MAX_FAILURES:
-            return []
-        reads = target.next_reads()
-        target.busy += len(reads)
-        return [(target, read) for read in reads]
-
     for target in targets:
-        pending.extend(ask(target))
+        pending.extend(_next_reads(target))
 
-    running: dict[asyncio.Task, ReadTarget] = {}
+    running: dict[asyncio.Task[None], ReadTarget] = {}
     try:
         while pending or running:
             while pending and len(running) < parallel:
                 target, read = pending.popleft()
-                running[asyncio.create_task(read())] = target
+                running[asyncio.ensure_future(read())] = target
             done, _ = await asyncio.wait(running, return_when=asyncio.FIRST_COMPLETED)
             for task in done:
                 target = running.pop(task)
-                target.busy -= 1
-                try:
-                    task.result()
-                except Exception:
-                    # One failed read must not stop a run of hundreds; the target counts it and
-                    # gives up after MAX_FAILURES, the others go on.
-                    log.exception("read failed")
-                    target.failures += 1
-                pending.extendleft(reversed(ask(target)))
+                _record_result(task, target)
+                pending.extendleft(reversed(_next_reads(target)))
     finally:
         for task in running:
             task.cancel()

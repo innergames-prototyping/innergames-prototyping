@@ -4,11 +4,13 @@ A session uses only what the app gives it. It loads nothing from the user's own 
 Code setup: no CLAUDE.md, settings, skills, hooks, memory or MCP servers, and no built-in tools.
 """
 
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 from claude_agent_sdk import ClaudeAgentOptions
 from claude_agent_sdk.types import McpServerConfig
+
+from .json_types import JsonObject
 
 ISOLATED_ENV = {
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
@@ -19,15 +21,21 @@ MAX_MESSAGE_BYTES = 2**26
 """Tool results with images are base64 and can be many megabytes; the SDK default is 1 MB."""
 
 
+@dataclass(frozen=True)
+class SessionExtras:
+    """What a session gets beyond its system prompt: the app's own tools, or an answer schema."""
+
+    mcp_servers: dict[str, McpServerConfig] = field(default_factory=dict)
+    allowed_tools: list[str] = field(default_factory=list)
+    output_schema: JsonObject | None = None
+    max_turns: int | None = None
+
+
+NO_EXTRAS = SessionExtras()
+
+
 def isolated_options(
-    *,
-    system_prompt: str,
-    model: str,
-    cwd: Path,
-    mcp_servers: dict[str, McpServerConfig] | None = None,
-    allowed_tools: list[str] | None = None,
-    output_schema: dict[str, Any] | None = None,
-    max_turns: int | None = None,
+    *, system_prompt: str, model: str, cwd: Path, extras: SessionExtras = NO_EXTRAS
 ) -> ClaudeAgentOptions:
     """Options for a session that sees only the app's system prompt and the app's own tools."""
     return ClaudeAgentOptions(
@@ -37,11 +45,15 @@ def isolated_options(
         setting_sources=[],
         strict_mcp_config=True,
         tools=[],
-        mcp_servers=mcp_servers or {},
-        allowed_tools=allowed_tools or [],
+        mcp_servers=dict(extras.mcp_servers),
+        allowed_tools=list(extras.allowed_tools),
         permission_mode="dontAsk",
         env=dict(ISOLATED_ENV),
-        output_format={"type": "json_schema", "schema": output_schema} if output_schema else None,
-        max_turns=max_turns,
+        output_format=(
+            {"type": "json_schema", "schema": extras.output_schema}
+            if extras.output_schema
+            else None
+        ),
+        max_turns=extras.max_turns,
         max_buffer_size=MAX_MESSAGE_BYTES,
     )

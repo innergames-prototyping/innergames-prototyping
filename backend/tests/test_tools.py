@@ -4,14 +4,8 @@ from fake_results import png
 
 from app.extraction.queue import ReadLimits
 from app.extraction.reader import RecordedReader
-from app.extraction.tools import (
-    TOOL_NAMES,
-    Context,
-    allowed_tool_names,
-    build_server,
-    call_tool,
-    run_tool,
-)
+from app.extraction.tool_server import allowed_tool_names, build_server, call_tool, run_tool
+from app.extraction.tools import TOOL_NAMES, Context
 from app.extraction.workspace import load_json
 
 READER = RecordedReader(lambda *_: {})

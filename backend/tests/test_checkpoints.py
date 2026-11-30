@@ -14,13 +14,13 @@ from app.analysis.session import (
 )
 from app.extraction.agent import AgentResult
 from app.extraction.reader import RecordedReader
-from app.extraction.runs import (
+from app.extraction.run_models import (
     AnalysisRequest,
     CheckpointASteering,
     RunBusyError,
-    RunManager,
     RunNotWaitingError,
 )
+from app.extraction.runs import RunManager
 from app.main import create_app
 from app.settings import Settings
 

@@ -8,16 +8,13 @@
 """
 
 import asyncio
-import hashlib
 import json
 import os
-import shutil
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
 
 from claude_agent_sdk import (
     AssistantMessage,
@@ -29,8 +26,9 @@ from claude_agent_sdk import (
 )
 
 from ..claude import ISOLATED_ENV, MAX_MESSAGE_BYTES
+from ..json_types import JsonObject
+from .kit import KIT, UPSTREAM, AnalysisError, check_designer_numbers, prepare
 
-KIT = Path(__file__).resolve().parents[3] / "analysis-pipeline"
 PROMPT = "Read 00a_START_HERE.md and follow it."
 ENVIRONMENT = (
     "You run in Claude Code, not in a chat. The files the brief calls attached are the files in "
@@ -50,14 +48,8 @@ CHECKPOINT_NOTE = (
     "a RUNLOG line then. A later message tells you to continue."
 )
 CHECKPOINT_FILES = ["D01_rules_dossier.md", "D03_duration_table.json"]
-UPSTREAM = {"rules.md": "01_rules.txt", "components.json": "01_components.json"}
-SCHEMAS = {"01_timings.json": "timings_v1", "01_focus.json": "focus_v1"}
 
 EventSink = Callable[[str, str], None]
-
-
-class AnalysisError(Exception):
-    """The analysis cannot start or its session failed."""
 
 
 @dataclass(frozen=True)
@@ -75,57 +67,18 @@ class AnalysisResult:
 class Steering:
     """What a person gives at checkpoint B."""
 
-    timings: dict[str, Any] | None = None
-    focus: dict[str, Any] | None = None
+    timings: JsonObject | None = None
+    focus: JsonObject | None = None
     answers: tuple[str, ...] = ()
     note: str = ""
-
-
-def verify_kit(kit: Path = KIT) -> list[Path]:
-    """The instruction files, after checking them against the kit's hash list."""
-    expected = json.loads((kit / "tools" / "kit_hashes.json").read_text())["system"]
-    files = sorted((kit / "system").glob("00*"))
-    if {f.name for f in files} != set(expected):
-        raise AnalysisError("the kit's system folder does not match kit_hashes.json")
-    for file in files:
-        if hashlib.sha256(file.read_bytes()).hexdigest() != expected[file.name]["sha256"]:
-            raise AnalysisError(f"{file.name} does not match its hash in kit_hashes.json")
-    return files
-
-
-def check_designer_numbers(timings: dict[str, Any] | None, focus: dict[str, Any] | None) -> None:
-    for name, data in {"01_timings.json": timings, "01_focus.json": focus}.items():
-        if data is not None and data.get("schema") != SCHEMAS[name]:
-            raise AnalysisError(f"{name} needs schema {SCHEMAS[name]}")
-
-
-def prepare(
-    folder: Path,
-    rules: Path,
-    components: Path,
-    timings: dict[str, Any] | None = None,
-    focus: dict[str, Any] | None = None,
-) -> None:
-    """Fills `folder` with the kit files, the two extraction results and the designer numbers."""
-    check_designer_numbers(timings, focus)
-    designer = {"01_timings.json": timings, "01_focus.json": focus}
-    kit_files = verify_kit()
-    folder.mkdir(parents=True, exist_ok=False)
-    for file in kit_files:
-        shutil.copy(file, folder)
-    shutil.copy(rules, folder / "01_rules.txt")
-    shutil.copy(components, folder / "01_components.json")
-    for name, data in designer.items():
-        if data is not None:
-            (folder / name).write_text(json.dumps(data, ensure_ascii=False, indent=1))
 
 
 async def analyse_results(
     results: Path,
     folder: Path,
     model: str,
-    timings: dict[str, Any] | None,
-    focus: dict[str, Any] | None,
+    timings: JsonObject | None,
+    focus: JsonObject | None,
     on_event: EventSink,
     stop_at_b: bool = False,
 ) -> AnalysisResult:
@@ -134,7 +87,7 @@ async def analyse_results(
     if missing:
         raise AnalysisError(f"the extraction has no {', '.join(missing)}")
     prepare(folder, results / "rules.md", results / "components.json", timings, focus)
-    return await run_session(folder, model, on_event, stop_at_b=stop_at_b)
+    return await run_session(folder, model, on_event, SessionStart(stop_at_b=stop_at_b))
 
 
 def session_options(
@@ -162,42 +115,58 @@ def session_options(
     )
 
 
+@dataclass(frozen=True)
+class SessionStart:
+    """How a session starts: a new session with `prompt`, or `resume` an earlier session id."""
+
+    prompt: str = PROMPT
+    resume: str | None = None
+    stop_at_b: bool = False
+    """Ask the session to stop at checkpoint B."""
+
+
+NEW_SESSION = SessionStart()
+
+
+class _SessionLog:
+    """`<folder>/events.jsonl`, and the event sink of the caller."""
+
+    def __init__(self, folder: Path, on_event: EventSink | None) -> None:
+        self.path = folder / "events.jsonl"
+        self.on_event = on_event
+
+    def add(self, kind: str, text: str) -> None:
+        line = {"at": datetime.now(UTC).isoformat(), "kind": kind, "text": text}
+        with self.path.open("a") as file:
+            file.write(json.dumps(line, ensure_ascii=False) + "\n")
+        if self.on_event:
+            self.on_event(kind, text)
+
+
 async def run_session(
     folder: Path,
     model: str,
     on_event: EventSink | None = None,
-    *,
-    prompt: str = PROMPT,
-    resume: str | None = None,
-    stop_at_b: bool = False,
+    start: SessionStart = NEW_SESSION,
 ) -> AnalysisResult:
-    """Runs the session until it ends its turn. Validates `out/` unless it stopped at B."""
-    log = folder / "events.jsonl"
+    """Runs the session until it ends its turn. Validates `out/` unless it stopped at B.
 
-    def emit(kind: str, text: str) -> None:
-        line = {"at": datetime.now(UTC).isoformat(), "kind": kind, "text": text}
-        with log.open("a") as file:
-            file.write(json.dumps(line, ensure_ascii=False) + "\n")
-        if on_event:
-            on_event(kind, text)
-
+    Raises `AnalysisError` when the session ends without a result."""
+    session_log = _SessionLog(folder, on_event)
     reply, result = "", None
-    options = session_options(folder, model, resume, stop_at_b)
-    async for message in query(prompt=prompt, options=options):
+    options = session_options(folder, model, start.resume, start.stop_at_b)
+    async for message in query(prompt=start.prompt, options=options):
         if isinstance(message, AssistantMessage):
-            for block in message.content:
-                if isinstance(block, ToolUseBlock):
-                    emit("tool", f"{block.name} {json.dumps(block.input)[:300]}")
-                elif isinstance(block, TextBlock) and block.text.strip():
-                    reply = block.text.strip()
-                    emit("text", reply)
+            reply = _log_blocks(message, session_log) or reply
         elif isinstance(message, ResultMessage):
             result = message
     if result is None:
         raise AnalysisError("the session ended without a result")
     final = result.result or reply
     runlog = find_runlog(final)
-    at_checkpoint = stop_at_b and not result.is_error and is_at_checkpoint(folder, final, runlog)
+    at_checkpoint = (
+        start.stop_at_b and not result.is_error and is_at_checkpoint(folder, final, runlog)
+    )
     exit_code = None
     if not at_checkpoint and (folder / "out").is_dir():
         exit_code = await validate(folder, runlog)
@@ -212,6 +181,18 @@ async def run_session(
     )
 
 
+def _log_blocks(message: AssistantMessage, session_log: _SessionLog) -> str:
+    """Logs each tool call and text block. Returns the last text, or "" when there is none."""
+    reply = ""
+    for block in message.content:
+        if isinstance(block, ToolUseBlock):
+            session_log.add("tool", f"{block.name} {json.dumps(block.input)[:300]}")
+        elif isinstance(block, TextBlock) and block.text.strip():
+            reply = block.text.strip()
+            session_log.add("text", reply)
+    return reply
+
+
 def is_at_checkpoint(folder: Path, reply: str, runlog: str | None) -> bool:
     """The session asked to stop at B and wrote the files B shows."""
     lines = reply.strip().splitlines()
@@ -223,17 +204,35 @@ def is_at_checkpoint(folder: Path, reply: str, runlog: str | None) -> bool:
     )
 
 
+def _merged_timings(path: Path, timings: JsonObject) -> JsonObject:
+    """The saved timings with the new categories and sessions added, or the new timings when none
+    are saved. Raises `AnalysisError` when `categories` is not an object or `sessions` not a
+    list."""
+    if not path.exists():
+        return timings
+    merged = json.loads(path.read_text())
+    if not isinstance(merged, dict):
+        raise AnalysisError("01_timings.json must be a JSON object")
+    categories = merged.setdefault("categories", {})
+    new_categories = timings.get("categories", {})
+    sessions = merged.get("sessions", [])
+    new_sessions = timings.get("sessions", [])
+    if not isinstance(categories, dict) or not isinstance(new_categories, dict):
+        raise AnalysisError("`categories` in the timings must be a JSON object")
+    if not isinstance(sessions, list) or not isinstance(new_sessions, list):
+        raise AnalysisError("`sessions` in the timings must be a list")
+    categories.update(new_categories)
+    merged["sessions"] = sessions + new_sessions
+    return merged
+
+
 def apply_steering(folder: Path, steering: Steering) -> str:
     """Writes the extra designer numbers and returns the message that continues the session."""
     check_designer_numbers(steering.timings, steering.focus)
     parts = ["Checkpoint B is passed. Continue the brief from D4 to the end, with the RUNLOG line."]
     if steering.timings is not None:
         path = folder / "01_timings.json"
-        merged = steering.timings
-        if path.exists():
-            merged = json.loads(path.read_text())
-            merged.setdefault("categories", {}).update(steering.timings.get("categories", {}))
-            merged["sessions"] = merged.get("sessions", []) + steering.timings.get("sessions", [])
+        merged = _merged_timings(path, steering.timings)
         path.write_text(json.dumps(merged, ensure_ascii=False, indent=1))
         parts.append("01_timings.json changed. Read it again and update D3 before you simulate.")
     if steering.focus is not None:
@@ -254,7 +253,7 @@ async def resume_analysis(
 ) -> AnalysisResult:
     """Continues a session that stopped at B."""
     prompt = apply_steering(folder, steering)
-    return await run_session(folder, model, on_event, prompt=prompt, resume=session_id)
+    return await run_session(folder, model, on_event, SessionStart(prompt, resume=session_id))
 
 
 def find_runlog(reply: str) -> str | None:

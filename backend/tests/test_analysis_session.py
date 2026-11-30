@@ -7,7 +7,8 @@ import pytest
 from claude_agent_sdk import ResultMessage
 
 from app.analysis import session
-from app.analysis.session import AnalysisError, find_runlog, prepare, session_options, verify_kit
+from app.analysis.kit import verify_kit
+from app.analysis.session import AnalysisError, find_runlog, prepare, session_options
 
 
 @pytest.fixture

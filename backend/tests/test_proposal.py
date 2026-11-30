@@ -4,9 +4,9 @@ import json
 import pytest
 from fake_results import PROPOSAL, write_results
 
-from app.extraction.models import GameModel
 from app.extraction.proposal import propose_model
 from app.extraction.reader import RecordedReader
+from app.extraction.result_models import GameModel
 from app.extraction.workspace import ExtractionError, load_json
 
 

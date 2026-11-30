@@ -4,14 +4,18 @@ bulk reading, and the report that tells the agent which items to turn."""
 import hashlib
 import json
 from collections import Counter, defaultdict
-from typing import Any
+from collections.abc import Mapping, Sequence
+from typing import cast
 
 from PIL import Image
 
+from ..json_types import JsonObject
 from .queue import Read, ReadLimits, ReadTarget, run_reads
-from .reader import Reader
+from .reader import Reader, object_output
 from .voting import vote
-from .workspace import ExtractionError, Workspace, load_json, save_json
+from .work_files import load_items, load_orient_read, require_groups
+from .work_types import ComponentRead, DesignOrientation, OrientAnswer, OrientRead
+from .workspace import Workspace, save_json
 
 DIRECTIONS = ["upright", "bottom to top", "top to bottom", "upside down", "no text"]
 TURN = {"bottom to top": 90, "top to bottom": 270, "upside down": 180}
@@ -33,7 +37,7 @@ ORIENT_PROMPT = (
     "run in the image as you see it: 'upright', 'bottom to top' (lines run upwards), "
     "'top to bottom' (lines run downwards), 'upside down', or 'no text'?"
 )
-ORIENT_SCHEMA = {
+ORIENT_SCHEMA: JsonObject = {
     "type": "object",
     "additionalProperties": False,
     "required": ["text_direction"],
@@ -44,33 +48,34 @@ AGREEING_READS = 2
 MAX_ORIENT_READS = 3
 
 
-def image_id(ws: Workspace, key: str) -> str:
+def image_id(workspace: Workspace, key: str) -> str:
     """A short hash of the crop of an item. A read is only valid for the crop it was made from."""
     digest = hashlib.sha1()
     for name in ("front.png", "back.png"):
-        path = ws.item_dir(key) / name
+        path = workspace.item_dir(key) / name
         if path.exists():
             digest.update(path.read_bytes())
     return digest.hexdigest()[:12]
 
 
-def orientation(reads: list[dict[str, Any]]) -> str | None:
+def orientation(reads: Sequence[ComponentRead | OrientRead]) -> str | None:
     """The direction most reads see the text running in, if that is sideways or upside down."""
-    counts = Counter(r["output"].get("text_direction") for r in reads)
-    sideways = [(n, direction) for direction, n in counts.items() if direction in TURN]
-    n, direction = max(sideways, default=(0, None))
-    return direction if n * 2 > len(reads) else None
+    counts = Counter(read["output"].get("text_direction") for read in reads)
+    sideways = [(count, direction) for direction, count in counts.items() if direction in TURN]
+    count, direction = max(sideways, default=(0, None))
+    return direction if count * 2 > len(reads) else None
 
 
 def read_as_text(kinds: set[str]) -> str:
+    """The kinds the readers took the items for, as the end of a report line."""
     return f" Read as: {', '.join(sorted(kinds))}." if kinds else ""
 
 
 # ---------------------------------------------------------------- the reads
 
 
-def _directions(reads: list[dict[str, Any]]) -> list[str]:
-    return [r["output"]["text_direction"] for r in reads]
+def _directions(reads: list[OrientRead]) -> list[str]:
+    return [read["output"]["text_direction"] for read in reads]
 
 
 class OrientTarget(ReadTarget):
@@ -78,14 +83,14 @@ class OrientTarget(ReadTarget):
     image, so after turning items only the changed crops are read again."""
 
     def __init__(
-        self, ws: Workspace, reader: Reader, design: str, members: list[str], reads: list[dict]
-    ):
+        self, workspace: Workspace, reader: Reader, design: str, members: list[str]
+    ) -> None:
         super().__init__()
-        self.ws, self.reader = ws, reader
+        self.workspace, self.reader = workspace, reader
         self.design, self.members = design, members
-        self.reads = reads
+        self.reads: list[OrientRead] = []
         self.cost_usd = 0.0
-        self._folder = ws.work / "orient" / design
+        self._folder = workspace.work / "orient" / design
         self._next_index = len(list(self._folder.glob("*.json")))
 
     def next_reads(self) -> list[Read]:
@@ -99,51 +104,52 @@ class OrientTarget(ReadTarget):
         return [self._read_task() for _ in range(wanted)]
 
     def _read_task(self) -> Read:
-        n = self._next_index
+        index = self._next_index
         self._next_index += 1
-        return lambda: self._read(n)
+        return lambda: self._read(index)
 
-    async def _read(self, n: int) -> None:
-        key = self.members[n % len(self.members)]
-        front = Image.open(self.ws.item_dir(key) / "front.png")
+    async def _read(self, index: int) -> None:
+        key = self.members[index % len(self.members)]
+        front = Image.open(self.workspace.item_dir(key) / "front.png")
         answer = await self.reader.ask([front], ORIENT_PROMPT, ORIENT_SCHEMA)
-        record = {
+        record: OrientRead = {
             "item": key,
-            "image": image_id(self.ws, key),
+            "image": image_id(self.workspace, key),
             "model": self.reader.model,
-            "output": answer.output,
+            # The call's schema, ORIENT_SCHEMA, sets this shape.
+            "output": cast(OrientAnswer, object_output(answer)),
             "cost_usd": answer.cost_usd,
         }
-        save_json(self._folder / f"{n:02d}.json", record)
+        save_json(self._folder / f"{index:02d}.json", record)
         self.reads.append(record)
         self.cost_usd += answer.cost_usd
 
 
-def _current_orient_reads(ws: Workspace) -> dict[str, list[dict[str, Any]]]:
+def _current_orient_reads(workspace: Workspace) -> dict[str, list[OrientRead]]:
     """The orientation reads per item whose crop has not changed since."""
-    reads: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for path in sorted((ws.work / "orient").glob("*/*.json")):
-        record = load_json(path)
+    reads: dict[str, list[OrientRead]] = defaultdict(list)
+    for path in sorted((workspace.work / "orient").glob("*/*.json")):
+        record = load_orient_read(path)
         key = record["item"]
-        if ws.item_dir(key).exists() and record["image"] == image_id(ws, key):
+        if workspace.item_dir(key).exists() and record["image"] == image_id(workspace, key):
             reads[key].append(record)
     return reads
 
 
-async def orient_designs(ws: Workspace, reader: Reader, limits: ReadLimits) -> str:
+async def orient_designs(workspace: Workspace, reader: Reader, limits: ReadLimits) -> str:
     """Two cheap reads per design, front only, asking only which way the text runs; a third where
-    they differ."""
-    groups = load_json(ws.work / "groups.json")
-    if groups is None:
-        raise ExtractionError("there are no designs yet; call `crop`, then `group`")
-    by_item = _current_orient_reads(ws)
-    targets = [
-        OrientTarget(ws, reader, design, members, [r for k in members for r in by_item[k]])
-        for design, members in groups["designs"].items()
-    ]
+    they differ. Raises `ExtractionError` when there are no designs yet."""
+    groups = require_groups(workspace)
+    by_item = _current_orient_reads(workspace)
+    targets = []
+    for design, members in groups["designs"].items():
+        target = OrientTarget(workspace, reader, design, members)
+        target.reads = [read for key in members for read in by_item[key]]
+        targets.append(target)
     await run_reads(list(targets), limits.parallel)
 
-    designs, unsure = {}, []
+    designs: dict[str, DesignOrientation] = {}
+    unsure: list[str] = []
     for target in targets:
         ok, winner, _ = vote(_directions(target.reads))
         if not ok:
@@ -152,8 +158,8 @@ async def orient_designs(ws: Workspace, reader: Reader, limits: ReadLimits) -> s
             "members": target.members,
             "orientation": json.loads(winner) if ok else None,
         }
-    spent = sum(t.cost_usd for t in targets)
-    return "\n".join(_orient_summary(spent, orientation_report(ws, designs), unsure))
+    spent = sum(target.cost_usd for target in targets)
+    return "\n".join(_orient_summary(spent, orientation_report(workspace, designs), unsure))
 
 
 def _orient_summary(spent: float, sideways: list[str], unsure: list[str]) -> list[str]:
@@ -181,43 +187,48 @@ def _orient_summary(spent: float, sideways: list[str], unsure: list[str]) -> lis
 # ---------------------------------------------------------------- the report
 
 
-def orientation_report(ws: Workspace, designs: dict[str, dict[str, Any]]) -> list[str]:
+PagePlace = tuple[str, int, str]
+"""(file, page, direction): the sideways items of one direction on one page."""
+
+
+def orientation_report(workspace: Workspace, designs: Mapping[str, DesignOrientation]) -> list[str]:
     """Sideways items per page and direction, as r<row>c<col>, or r<row> when the whole row is.
     Items from image files are listed by name."""
-    items = {i["key"]: i for i in load_json(ws.work / "items.json", [])}
-    cells: dict[tuple, set[tuple[int, int]]] = defaultdict(set)
+    items = {item["key"]: item for item in load_items(workspace) or []}
+    cells: dict[PagePlace, set[tuple[int, int]]] = defaultdict(set)
     names: dict[str, list[str]] = defaultdict(list)
-    kinds: dict[Any, set[str]] = defaultdict(set)
+    kinds: dict[PagePlace | str, set[str]] = defaultdict(set)
     for design in designs.values():
         direction = design.get("orientation")
-        if direction not in TURN:
+        if direction is None or direction not in TURN:
             continue
-        read_as = (
-            [design["kind"]] if design.get("kind") else design.get("votes", {}).get("kind", [])
-        )
+        kind = design.get("kind")
+        read_as = [kind] if kind else design.get("votes", {}).get("kind", [])
         for key in design["members"]:
             item = items[key]
+            where: PagePlace | str
             if "row" in item:
                 where = (item["file"], item["page"], direction)
                 cells[where].add((item["row"], item["col"]))
             else:
                 where = direction
                 names[where].append(item["label"])
-            kinds[where].update(k for k in read_as if k)
+            kinds[where].update(
+                read_kind for read_kind in read_as if isinstance(read_kind, str) and read_kind
+            )
 
     lines = [
         _file_line(direction, labels, kinds[direction])
         for direction, labels in sorted(names.items())
     ]
-    for (file, page, direction), found in sorted(cells.items()):
+    for place, found in sorted(cells.items()):
+        file, page, _ = place
         row_lengths = Counter(
-            i["row"]
-            for i in items.values()
-            if "row" in i and i["file"] == file and i["page"] == page
+            item["row"]
+            for item in items.values()
+            if "row" in item and item["file"] == file and item["page"] == page
         )
-        lines.append(
-            _page_line(file, page, direction, found, row_lengths, kinds[(file, page, direction)])
-        )
+        lines.append(_page_line(place, found, row_lengths, kinds[place]))
     return lines
 
 
@@ -230,18 +241,14 @@ def _file_line(direction: str, labels: list[str], kinds: set[str]) -> str:
 
 
 def _page_line(
-    file: str,
-    page: int,
-    direction: str,
-    found: set[tuple[int, int]],
-    row_lengths: Counter,
-    kinds: set[str],
+    place: PagePlace, found: set[tuple[int, int]], row_lengths: Counter[int], kinds: set[str]
 ) -> str:
+    file, page, direction = place
     labels: list[str] = []
-    for row in sorted({r for r, _ in found}):
-        cols = sorted(c for r, c in found if r == row)
+    for row in sorted({row for row, _ in found}):
+        cols = sorted(col for found_row, col in found if found_row == row)
         whole_row = len(cols) == row_lengths[row]
-        labels += [f"r{row}"] if whole_row else [f"r{row}c{c}" for c in cols]
+        labels += [f"r{row}"] if whole_row else [f"r{row}c{col}" for col in cols]
     return (
         f"ORIENTATION {file} page {page}: readers see the text running {direction} on "
         f"{len(found)} items: {' '.join(labels)}. Turn them a further {TURN[direction]} degrees "

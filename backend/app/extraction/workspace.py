@@ -9,10 +9,10 @@ Paths in tool output are relative to the run folder, so the agent can pass them 
 
 import json
 from pathlib import Path
-from typing import Any
 
 from pydantic import ValidationError
 
+from ..json_types import JsonObject
 from .models import ExtractionConfig
 
 
@@ -20,17 +20,19 @@ class ExtractionError(Exception):
     """A step cannot go on. The message tells the agent what to do; the run itself goes on."""
 
 
-def load_json(path: Path, default: Any = None) -> Any:
+def load_json(path: Path, default: object = None) -> object:
+    """The JSON in `path`, or `default` when the file does not exist."""
     return json.loads(path.read_text()) if path.exists() else default
 
 
-def save_json(path: Path, data: Any) -> None:
+def save_json(path: Path, data: object) -> None:
+    """Writes `data` as JSON, indented by one space, and makes the folder when needed."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=1, ensure_ascii=False))
 
 
 class Workspace:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path) -> None:
         self.root = root.resolve()
         self.input = self.root / "input"
         self.work = self.root / "work"
@@ -55,10 +57,10 @@ class Workspace:
         return path
 
     def uploaded_files(self) -> list[str]:
-        return sorted(p.name for p in self.input.iterdir() if p.is_file())
+        return sorted(path.name for path in self.input.iterdir() if path.is_file())
 
     def pdfs(self) -> list[Path]:
-        return sorted(p for p in self.input.iterdir() if p.suffix.lower() == ".pdf")
+        return sorted(path for path in self.input.iterdir() if path.suffix.lower() == ".pdf")
 
     def page_image(self, stem: str, page: int) -> Path:
         """The full-resolution render of one PDF page."""
@@ -86,12 +88,16 @@ class Workspace:
             raise ExtractionError("there is no config yet; write it with `update_config`")
         return ExtractionConfig.model_validate(data)
 
-    def update_config(self, changes: dict[str, Any]) -> ExtractionConfig:
-        """Replaces the top-level keys in `changes` and saves the config only when it is valid."""
+    def update_config(self, changes: JsonObject) -> ExtractionConfig:
+        """Replaces the top-level keys in `changes` and saves the config only when it is valid.
+
+        Raises `ExtractionError` with the validation error when it is not."""
         current = load_json(self.config_path, {})
+        if not isinstance(current, dict):
+            raise ExtractionError(f"{self.rel(self.config_path)} is not a JSON object")
         try:
             config = ExtractionConfig.model_validate(current | changes)
-        except ValidationError as e:
-            raise ExtractionError(f"config not saved:\n{e}") from e
+        except ValidationError as error:
+            raise ExtractionError(f"config not saved:\n{error}") from error
         save_json(self.config_path, config.model_dump(mode="json", exclude_defaults=True))
         return config

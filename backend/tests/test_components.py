@@ -4,22 +4,12 @@ from typing import Any
 import pytest
 from PIL import Image
 
-from app.extraction.components import (
-    DesignTarget,
-    apply_override,
-    build_resolved,
-    design_targets,
-    expand_rules_items,
-    image_id,
-    kind_hashes,
-    mismatched_kinds,
-    noted,
-    read_index,
-    reader_prompt,
-    reader_schema,
-    resolve,
-)
+from app.extraction.component_prompt import reader_prompt, reader_schema
+from app.extraction.component_reads import kind_hashes, mismatched_kinds, noted, read_index
+from app.extraction.component_votes import apply_override, build_resolved, resolve
+from app.extraction.components import DesignTarget, design_targets, expand_rules_items
 from app.extraction.models import ExtractionConfig
+from app.extraction.orient import image_id
 from app.extraction.queue import ReadLimits, run_reads
 from app.extraction.reader import RecordedReader
 from app.extraction.workspace import Workspace, save_json
