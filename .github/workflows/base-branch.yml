@@ -1,0 +1,21 @@
+name: Base branch
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, reopened, synchronize]
+
+jobs:
+  base-branch:
+    name: Base branch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only staging may merge into main
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ "$HEAD_REF" != "staging" ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::Pull requests into main must come from staging. Retarget this pull request to staging."
+            exit 1
+          fi

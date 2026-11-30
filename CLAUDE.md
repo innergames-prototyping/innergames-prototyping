@@ -6,6 +6,12 @@
 - Documentation lives in `docs/` as Markdown files.
 - `docs-site/` is a Fumadocs static site that renders every Markdown file in `docs/`. See `docs-site/README.md` for development and deployment.
 
+## Branches
+
+- `staging` is the working branch. Create every branch from `staging` and open every pull request into `staging`.
+- Only `staging` merges into `main`. A pull request into `main` from any other branch is not allowed; the `Base branch` check fails on it.
+- If an existing pull request targets `main` and its head is not `staging`, retarget it to `staging` with `gh pr edit <number> --base staging`.
+
 ## Documentation
 
 Fumadocs builds the site from the files in `docs/`, so the folder layout and the `meta.json` files decide what the site looks like.
