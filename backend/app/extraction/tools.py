@@ -1,31 +1,24 @@
-"""The agent's tools: one thin wrapper per step, served as an in-process MCP server.
+"""The agent's tools: one thin wrapper per step.
 
-`TOOLS` is the one table of name -> (description, input schema, function). `build_server` turns it
-into the MCP server `extract`; `call_tool` runs one tool by name without MCP (the CLI and the tests
-use it). A tool that cannot go on raises `ExtractionError`; the agent sees the message as an error
-result and the run goes on.
+`TOOLS` is the one table of name -> (description, input schema, function). `tool_server.py` serves
+it as an in-process MCP server and runs one tool by name. A tool that cannot go on raises
+`ExtractionError`; the agent sees the message as an error result and the run goes on.
 """
 
 import asyncio
 import json
-import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
-from claude_agent_sdk import SdkMcpTool, create_sdk_mcp_server
-from claude_agent_sdk.types import McpSdkServerConfig
 from PIL import Image, UnidentifiedImageError
 
 from . import assemble, check, cost, grouping, layout, orient, reading, regions, render, rules
 from .images import png_base64
 from .queue import ReadLimits
-from .reader import Reader, ReaderError
+from .reader import Reader
 from .workspace import ExtractionError, Workspace
 
-log = logging.getLogger(__name__)
-
-SERVER_NAME = "extract"
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg"}
 MAX_IMAGES_PER_CALL = 20
 
@@ -276,57 +269,3 @@ TOOLS: dict[str, tuple[str, dict[str, Any], ToolFunction]] = {
 }
 
 TOOL_NAMES = list(TOOLS)
-
-
-def allowed_tool_names() -> list[str]:
-    """The names the agent session may call: `mcp__extract__<name>`."""
-    return [f"mcp__{SERVER_NAME}__{name}" for name in TOOLS]
-
-
-# ---------------------------------------------------------------- running a tool
-
-
-async def run_tool(ctx: Context, name: str, args: dict[str, Any]) -> dict[str, Any]:
-    """Runs one tool and returns an MCP result: `content`, and `is_error` when the step failed."""
-    if name not in TOOLS:
-        return _error_result(f"unknown tool {name!r}; tools: {', '.join(TOOLS)}")
-    function = TOOLS[name][2]
-    try:
-        output = await function(ctx, args or {})
-    except (ExtractionError, ReaderError) as e:
-        return _error_result(str(e))
-    except Exception as e:
-        # A bug in a step must not end the agent session; the agent reports it in its reply.
-        log.exception("tool %s failed", name)
-        return _error_result(f"{name} failed unexpectedly: {e!r}")
-    content = [{"type": "text", "text": output}] if isinstance(output, str) else output
-    return {"content": content}
-
-
-def _error_result(message: str) -> dict[str, Any]:
-    return {"content": [{"type": "text", "text": message}], "is_error": True}
-
-
-def build_server(ws: Workspace, reader: Reader, limits: ReadLimits) -> McpSdkServerConfig:
-    ctx = Context(ws, reader, limits)
-
-    def make_tool(name: str, description: str, schema: dict[str, Any]) -> SdkMcpTool[Any]:
-        async def handler(args: dict[str, Any]) -> dict[str, Any]:
-            return await run_tool(ctx, name, args)
-
-        return SdkMcpTool(name=name, description=description, input_schema=schema, handler=handler)
-
-    tools = [
-        make_tool(name, description, schema) for name, (description, schema, _) in TOOLS.items()
-    ]
-    return create_sdk_mcp_server(SERVER_NAME, tools=tools)
-
-
-async def call_tool(
-    ws: Workspace, reader: Reader, limits: ReadLimits, name: str, args: dict[str, Any]
-) -> str:
-    """Runs one step by name, without MCP. Images show as `[image]`; an error as `ERROR: ...`."""
-    result = await run_tool(Context(ws, reader, limits), name, args)
-    parts = [block["text"] if block["type"] == "text" else "[image]" for block in result["content"]]
-    text = "\n".join(parts)
-    return f"ERROR: {text}" if result.get("is_error") else text

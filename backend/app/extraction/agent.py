@@ -15,7 +15,7 @@ from ..claude import isolated_options
 from ..settings import Settings
 from .queue import ReadLimits
 from .reader import Reader
-from .tools import SERVER_NAME, allowed_tool_names, build_server
+from .tool_server import SERVER_NAME, allowed_tool_names, build_server
 from .workspace import Workspace
 
 PROMPT_FILE = Path(__file__).parent / "prompts" / "agent.md"

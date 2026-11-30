@@ -17,7 +17,8 @@ from .agent import run_agent
 from .proposal import propose_model
 from .queue import ReadLimits
 from .reader import ClaudeReader
-from .tools import TOOL_NAMES, call_tool
+from .tool_server import call_tool
+from .tools import TOOL_NAMES
 from .workspace import ExtractionError, Workspace
 
 

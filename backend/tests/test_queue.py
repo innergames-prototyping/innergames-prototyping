@@ -1,6 +1,6 @@
 import asyncio
 
-from app.extraction import tools
+from app.extraction import tool_server, tools
 from app.extraction.queue import MAX_FAILURES, ReadTarget, run_reads
 from app.extraction.reader import RecordedReader
 
@@ -41,6 +41,6 @@ def test_an_unexpected_error_in_a_tool_becomes_a_tool_error(ws, monkeypatch):
     monkeypatch.setattr(tools.cost, "cost_report", crash)
     reader = RecordedReader(lambda *_: None)
 
-    output = asyncio.run(tools.call_tool(ws, reader, None, "cost", {}))
+    output = asyncio.run(tool_server.call_tool(ws, reader, None, "cost", {}))
 
     assert output.startswith("ERROR: cost failed unexpectedly")
