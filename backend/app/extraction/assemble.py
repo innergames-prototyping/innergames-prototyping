@@ -6,7 +6,6 @@ Writes `results/rules.md`, `work/components.json` (every item with its paper tra
 
 import json
 from collections import Counter
-from html import escape
 from pathlib import Path
 from typing import Any
 
@@ -16,17 +15,16 @@ from . import regions
 from .component_votes import apply_override, build_resolved
 from .components import expand_rules_items
 from .cost import total_cost
+from .export import export
 from .models import ExtractionConfig
 from .orient import TURN
 from .result_models import (
-    Component,
     ComponentRecord,
-    ComponentsFile,
-    ExportedKind,
     Item,
     ItemSource,
     KindSummary,
 )
+from .review import write_review
 from .rules_files import region_keys
 from .workspace import ExtractionError, Workspace, load_json, save_json
 
@@ -199,94 +197,6 @@ def extraction_notes(ws: Workspace, cfg: ExtractionConfig, designs: dict[str, di
         f"{unanimous} designs were unanimous, {by_hand} were resolved by hand.",
         f"Model cost of all reads: ${total_cost(ws):.4f}.",
     ]
-
-
-# ---------------------------------------------------------------- export
-
-
-def export(record: ComponentRecord) -> ComponentsFile:
-    """The extraction for the steps after it: no sources, ids, notes or confidence, and items
-    that are identical without them merged into one entry with a count. An item counted from the
-    rules joins the one variant shown in the files whose kind and fields it matches; the rules'
-    name for it doesn't keep it apart."""
-    merged: dict[str, dict[str, Any]] = {}
-
-    def add(item: Item, key: str | None = None) -> None:
-        piece = {
-            name: value
-            for name in ("title", "fields", "text", "back")
-            if (value := getattr(item, name)) not in (None, {})
-        }
-        key = key or json.dumps([item.kind, piece], sort_keys=True)
-        entry = merged.setdefault(key, {"kind": item.kind, "count": 0} | piece)
-        entry["count"] += 1
-        for name in ("title", "text"):
-            if getattr(item, name) and name not in entry:
-                entry[name] = getattr(item, name)
-
-    for item in record.items:
-        if not item.from_rules:
-            add(item)
-    shown = dict(merged)
-    for item in record.items:
-        if item.from_rules:
-            same = [
-                key
-                for key, entry in shown.items()
-                if entry["kind"] == item.kind and entry.get("fields", {}) == (item.fields or {})
-            ]
-            add(item, same[0] if len(same) == 1 else None)
-
-    kinds = [
-        ExportedKind(id=k.id, name=k.name, fields=k.fields or None, back=k.back)
-        for k in record.component_kinds
-    ]
-    return ComponentsFile(
-        game=record.game,
-        component_kinds=kinds,
-        components=[Component(**entry) for entry in merged.values()],
-    )
-
-
-# ---------------------------------------------------------------- review page
-
-
-def write_review(ws: Workspace, cfg: ExtractionConfig) -> Path:
-    """Each rules region beside its transcription, with fixes and flags, for a final read by a
-    person."""
-    flags = {c["region"]: c for c in load_json(ws.work / "rules_conflicts.json", [])}
-    parts = []
-    for i, region in enumerate(cfg.rules_regions):
-        text = escape((ws.work / "rules" / f"region_{i:02d}.txt").read_text())
-        for fix in cfg.rules_fixes:
-            text = text.replace(escape(fix.find), f"<mark>{escape(fix.replace)}</mark>")
-        flag = flags.get(i, {})
-        notes = [
-            f"no majority: {escape(u['kept'])} / {' / '.join(map(escape, u['alternatives']))}"
-            for u in flag.get("unresolved", [])
-        ]
-        notes += [
-            f"proofreaders saw {escape(f['printed'])}, transcribed {escape(f['transcribed'])}"
-            for f in flag.get("spelling", [])
-        ]
-        parts.append(
-            f"<h2>Region {i}: {escape(Path(region.file).name)} page {region.page}</h2>"
-            + "".join(f"<p class=flag>{n}</p>" for n in notes)
-            + f"<div class=row><img src='rules/region_{i:02d}.png'><pre>{text}</pre></div>"
-        )
-    path = ws.work / "review.html"
-    path.write_text(
-        "<!doctype html><meta charset=utf-8><title>Rules review</title><style>"
-        "body{font-family:sans-serif;margin:16px}"
-        ".row{display:grid;grid-template-columns:1fr 1fr;gap:16px}"
-        "img{width:100%;border:1px solid #ccc}"
-        "pre{white-space:pre-wrap;font-size:15px;margin:0}"
-        "mark{background:#ff0}.flag{color:#b00;margin:4px 0}</style>"
-        "<p>Each rules region beside its transcription. Fixes from the config are highlighted; "
-        "flags from the readers are in red. Read every region against its image.</p>"
-        + "".join(parts)
-    )
-    return path
 
 
 # ---------------------------------------------------------------- the step
