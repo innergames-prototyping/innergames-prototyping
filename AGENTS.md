@@ -42,6 +42,22 @@ Fumadocs builds the site from the files in `docs/`, so the folder layout and the
 - `docs/` is written for people. You may read it for background. When it differs from `context/`, `context/` wins.
 - `docs/project/CodeGuidelines.md`: the rules for code. Follow them when you write or review code.
 
+## Workflow
+
+- Work from the spec of the task. The full route is in `docs/project/DevelopmentWorkflow.md`.
+- Do one task at a time. Run its check and tick it in the spec before you start the next task.
+- If the code must differ from the spec, update the spec in the same branch.
+
+## Leave to a person
+
+Stop and ask before you:
+
+- add a new dependency;
+- change a module boundary;
+- change a schema or data format;
+- make a new architecture decision or work around an `accepted` ADR;
+- guess at an unclear requirement.
+
 ## Commits
 
 - Use [Conventional Commits](https://www.conventionalcommits.org): `<type>(<optional scope>): <description>`.

@@ -10,6 +10,7 @@ Documentation for the InnerGames Prototyping project.
 - [Design Responsibilities](./project/Design-Responsibilities.md)
 - [Tech Stack](./project/TechStack.md)
 - [Code Guidelines](./project/CodeGuidelines.md)
+- [Development Workflow](./project/DevelopmentWorkflow.md)
 
 ## Decisions
 
