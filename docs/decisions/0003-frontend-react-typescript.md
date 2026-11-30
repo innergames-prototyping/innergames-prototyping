@@ -10,7 +10,7 @@ The application has an upload page, review screens and a dashboard. The dashboar
 
 The team chose React with TypeScript.
 
-Known reasons:
+Known reasons (the full list is in #117):
 
 - React makes each dashboard widget one component.
 - React has much documentation and many examples, so a future student learns it quickly.
@@ -26,11 +26,11 @@ Known reasons:
 
 ## Consequences
 
-- The team must choose a build tool and a component library (#117).
+- The team must choose a build tool and a component library.
 
 ## Sources
 
 - Tech Stack draft (#106), 15 October 2026.
 - Issue #117.
 
-The short version for agents is [`context/decisions/0003-frontend-react-typescript.md`](../../context/decisions/0003-frontend-react-typescript.md).
+The short version for agents is [`context/decisions/0003-frontend-react-typescript.md`](https://github.com/innergames-prototyping/innergames-prototyping/blob/staging/context/decisions/0003-frontend-react-typescript.md).

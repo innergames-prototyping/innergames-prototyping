@@ -18,4 +18,4 @@ The frontend uses React with TypeScript.
 
 ## Consequences
 
-- The build tool and the component library are not chosen yet (#117).
+- The build tool and the component library are not chosen yet.
