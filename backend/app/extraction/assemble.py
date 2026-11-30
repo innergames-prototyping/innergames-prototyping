@@ -12,7 +12,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from . import regions, rules
+from . import regions
 from .component_votes import apply_override, build_resolved
 from .components import expand_rules_items
 from .cost import total_cost
@@ -27,6 +27,7 @@ from .result_models import (
     ItemSource,
     KindSummary,
 )
+from .rules_files import region_keys
 from .workspace import ExtractionError, Workspace, load_json, save_json
 
 # ---------------------------------------------------------------- rules text
@@ -34,7 +35,7 @@ from .workspace import ExtractionError, Workspace, load_json, save_json
 
 def _check_regions_unchanged(ws: Workspace, cfg: ExtractionConfig) -> None:
     saved = load_json(ws.work / "rules" / "regions.json")
-    current = {str(i): key for i, key in rules.region_keys(cfg).items()}
+    current = {str(i): key for i, key in region_keys(cfg).items()}
     if saved != current:
         raise ExtractionError(
             "rules_regions changed since the last `read_rules` run; call `read_rules` again"

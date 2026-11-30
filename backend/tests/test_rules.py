@@ -8,14 +8,13 @@ from app.extraction.models import ExtractionConfig
 from app.extraction.queue import ReadLimits, run_reads
 from app.extraction.reader import RecordedReader
 from app.extraction.rules import (
-    PROOF_SCHEMA,
     RegionTarget,
     read_rules,
-    region_keys,
-    region_reads,
     region_targets,
     rules_report,
 )
+from app.extraction.rules_files import region_keys, region_reads
+from app.extraction.rules_prompts import PROOF_SCHEMA
 from app.extraction.workspace import Workspace, save_json
 
 CONFIG = {

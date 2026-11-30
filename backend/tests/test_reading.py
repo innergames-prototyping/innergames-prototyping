@@ -8,7 +8,7 @@ from app.extraction.orient import ORIENTATION_NEXT
 from app.extraction.queue import ReadLimits
 from app.extraction.reader import RecordedReader
 from app.extraction.reading import read_all
-from app.extraction.rules import PROOF_SCHEMA
+from app.extraction.rules_prompts import PROOF_SCHEMA
 from app.extraction.workspace import Workspace, save_json
 
 CONFIG = {
