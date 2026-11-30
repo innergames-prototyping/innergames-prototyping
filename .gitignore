@@ -2,3 +2,8 @@
 /node-modules
 .envrc.local
 .vscode/settings.json
+*.pdf
+*.PDF
+.env
+.env.*
+!.env.example
