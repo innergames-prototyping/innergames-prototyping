@@ -8,7 +8,7 @@ from datetime import timedelta
 
 from pydantic import BaseModel
 
-from .runs import Checkpoint, RunEvent, RunState, RunStatus
+from .run_models import Checkpoint, RunEvent, RunState, RunStatus
 
 ENDED: tuple[RunState, ...] = ("done", "failed", "cancelled", "interrupted")
 

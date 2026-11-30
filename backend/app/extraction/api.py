@@ -14,17 +14,17 @@ from starlette.datastructures import UploadFile as FormFile
 
 from ..analysis.session import AnalysisError, Steering
 from .replay import ReplayFrame, frame
-from .runs import (
+from .run_models import (
     AnalysisRequest,
     Checkpoint,
     CheckpointASteering,
     RunBusyError,
     RunEvent,
-    RunManager,
     RunNotFoundError,
     RunNotWaitingError,
     RunStatus,
 )
+from .runs import RunManager
 from .workspace import ExtractionError
 
 router = APIRouter(prefix="/api/extractions", tags=["extractions"])

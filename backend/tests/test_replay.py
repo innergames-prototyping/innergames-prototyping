@@ -6,7 +6,8 @@ from fastapi.testclient import TestClient
 
 from app.extraction.reader import RecordedReader
 from app.extraction.replay import frame
-from app.extraction.runs import RunEvent, RunManager, RunStatus
+from app.extraction.run_models import RunEvent, RunStatus
+from app.extraction.runs import RunManager
 from app.main import create_app
 from app.settings import Settings
 

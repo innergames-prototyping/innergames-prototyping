@@ -1,0 +1,82 @@
+"""The runs on disk: one folder per run under `settings.runs_dir/<id>`, with its `run.json` and
+`events.jsonl`."""
+
+from datetime import UTC, datetime
+from pathlib import Path
+
+from ..settings import Settings
+from .run_models import RUN_ID, RunEvent, RunNotFoundError, RunStatus
+from .workspace import Workspace
+
+
+def now() -> datetime:
+    """The current time in UTC, as runs record it."""
+    return datetime.now(UTC)
+
+
+class RunStore:
+    """Reads and saves the runs in `settings.runs_dir`."""
+
+    def __init__(self, settings: Settings):
+        self.settings = settings
+        self._active_id: str | None = None
+
+    def get(self, run_id: str) -> RunStatus:
+        path = self._folder(run_id) / "run.json"
+        if not path.exists():
+            raise RunNotFoundError(run_id)
+        status = RunStatus.model_validate_json(path.read_text())
+        if status.state == "running" and run_id != self._active_id:
+            # The backend stopped during this run. Nothing runs it now.
+            status.state = "interrupted"
+            status.finished = status.finished or now()
+            (self._folder(run_id) / "run.json").write_text(status.model_dump_json(indent=1))
+        return status
+
+    def list_runs(self) -> list[RunStatus]:
+        """All runs, newest first."""
+        if not self.settings.runs_dir.exists():
+            return []
+        ids = sorted(
+            (p.name for p in self.settings.runs_dir.iterdir() if RUN_ID.match(p.name)),
+            reverse=True,
+        )
+        return [self.get(run_id) for run_id in ids if (self._folder(run_id) / "run.json").exists()]
+
+    def events(self, run_id: str, after: int = 0) -> list[RunEvent]:
+        self.get(run_id)
+        path = self._folder(run_id) / "events.jsonl"
+        if not path.exists():
+            return []
+        events = [RunEvent.model_validate_json(line) for line in path.read_text().splitlines()]
+        return [event for event in events if event.index > after]
+
+    def workspace(self, run_id: str) -> Workspace:
+        self.get(run_id)
+        return Workspace(self._folder(run_id))
+
+    def _folder(self, run_id: str) -> Path:
+        if not RUN_ID.match(run_id):
+            raise RunNotFoundError(run_id)
+        return self.settings.runs_dir / run_id
+
+    def _save(self, ws: Workspace, status: RunStatus) -> None:
+        from . import cost
+
+        status.results = sorted(ws.rel(p) for p in ws.results.iterdir() if p.is_file())
+        status.reads_cost_usd = cost.total_cost(ws)
+        (ws.root / "run.json").write_text(status.model_dump_json(indent=1))
+
+
+class EventLog:
+    """Appends events to `events.jsonl` with a running index."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.count = len(path.read_text().splitlines()) if path.exists() else 0
+
+    def add(self, kind: str, text: str) -> None:
+        self.count += 1
+        event = RunEvent(index=self.count, at=now(), kind=kind, text=text)
+        with self.path.open("a") as file:
+            file.write(event.model_dump_json() + "\n")

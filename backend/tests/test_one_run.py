@@ -8,7 +8,8 @@ from fastapi.testclient import TestClient
 from app.analysis.session import AnalysisError, AnalysisResult
 from app.extraction.agent import AgentResult
 from app.extraction.reader import RecordedReader
-from app.extraction.runs import AnalysisRequest, RunManager
+from app.extraction.run_models import AnalysisRequest
+from app.extraction.runs import RunManager
 from app.main import create_app
 from app.settings import Settings
 

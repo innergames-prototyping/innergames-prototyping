@@ -6,7 +6,8 @@ from fake_results import PROPOSAL, write_results
 
 from app.extraction.agent import AgentResult
 from app.extraction.reader import RecordedReader
-from app.extraction.runs import RunBusyError, RunManager, RunNotFoundError, RunStatus
+from app.extraction.run_models import RunBusyError, RunNotFoundError, RunStatus
+from app.extraction.runs import RunManager
 from app.settings import Settings
 
 
