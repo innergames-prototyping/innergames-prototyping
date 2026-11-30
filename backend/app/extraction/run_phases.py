@@ -15,12 +15,13 @@ from ..analysis.session import (
 )
 from ..json_types import JsonObject
 from ..settings import Settings
-from .agent import AgentResult, EventSink, run_agent
+from .agent import AgentResult, EventSink
 from .proposal import propose_model
 from .queue import ReadLimits
 from .reader import Reader, ReaderError
 from .run_models import AnalysisRequest, Checkpoint, RunStatus
 from .run_store import EventLog, RunStore, now
+from .skill import run_skill
 from .workspace import ExtractionError, Workspace
 
 log = logging.getLogger(__name__)
@@ -43,7 +44,7 @@ class RunPhases(RunStore):
         self,
         settings: Settings,
         reader: Reader,
-        agent: AgentFunction = run_agent,
+        agent: AgentFunction = run_skill,
         propose: Callable[[Workspace, Reader], Awaitable[object]] = propose_model,
         analyse: AnalysisFunction = analyse_results,
         resume: ResumeFunction = resume_analysis,

@@ -111,8 +111,8 @@ def test_second_run_while_running_is_409(tmp_path):
 
     runs = RunManager(settings, RecordedReader(lambda *_: PROPOSAL), slow_agent)
     with TestClient(create_app(settings, runs)) as client:
-        first = client.post("/api/extractions", files=[("files", ("a.png", b"x"))])
-        second = client.post("/api/extractions", files=[("files", ("b.png", b"x"))])
+        first = client.post("/api/extractions", files=[("files", ("a.pdf", b"%PDF-x"))])
+        second = client.post("/api/extractions", files=[("files", ("b.pdf", b"%PDF-x"))])
         client.post(f"/api/extractions/{first.json()['id']}/cancel")
         status = wait_until_ended(client, first.json()["id"])
 

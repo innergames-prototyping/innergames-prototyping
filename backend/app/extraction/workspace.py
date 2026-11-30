@@ -46,6 +46,11 @@ class Workspace:
     # ------------------------------------------------------------ paths
 
     @property
+    def skill(self) -> Path:
+        """The folder of the skill session (`skill.py`)."""
+        return self.work / "skill"
+
+    @property
     def config_path(self) -> Path:
         return self.work / "config.json"
 

@@ -208,7 +208,7 @@ def test_api_continue_at_each_checkpoint(tmp_path):
     with TestClient(create_app(runs.settings, runs)) as client:
         response = client.post(
             "/api/runs",
-            files=[("files", ("a.png", b"x"))],
+            files=[("files", ("a.pdf", b"%PDF-x"))],
             data={"verify": ["A", "B"]},
         )
         run_id = response.json()["id"]

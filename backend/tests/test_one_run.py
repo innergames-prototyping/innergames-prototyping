@@ -98,7 +98,7 @@ def test_api_refuses_wrong_designer_numbers_with_422(tmp_path):
         for timings in ('{"schema": "other"}', "not json", "[]"):
             response = client.post(
                 "/api/runs",
-                files=[("files", ("a.png", b"x"))],
+                files=[("files", ("a.pdf", b"%PDF-x"))],
                 data={"timings": timings},
             )
             assert response.status_code == 422
@@ -112,7 +112,7 @@ def test_api_starts_one_run_and_reports_it(tmp_path):
     with TestClient(create_app(runs.settings, runs)) as client:
         response = client.post(
             "/api/runs",
-            files=[("files", ("a.png", b"x"))],
+            files=[("files", ("a.pdf", b"%PDF-x"))],
             data={"focus": json.dumps(focus)},
         )
         assert response.status_code == 201

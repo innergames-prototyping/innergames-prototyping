@@ -16,6 +16,16 @@ def test_total_cost_sums_every_kind_of_file(ws: Workspace):
     assert abs(total_cost(ws) - 0.63) < 1e-9
 
 
+def test_total_cost_counts_every_call_of_the_skill_session(ws: Workspace):
+    work = ws.skill / "work"
+    save_json(work / "reads" / "d001" / "00.json", {"cost_usd": 0.01})
+    save_json(work / "orient" / "d001" / "00.json", {"cost_usd": 0.02})
+    save_json(work / "rules" / "reads" / "aa.read0.json", {"cost_usd": 0.04})
+    save_json(work / "calls" / "audit" / "p1.json", {"cost_usd": 0.08})
+    save_json(work / "calls" / "second" / "d001.json", {"cost_usd": 0.16})
+    assert abs(total_cost(ws) - 0.31) < 1e-9
+
+
 def test_total_cost_of_an_empty_run_is_zero(ws: Workspace):
     assert total_cost(ws) == 0
 

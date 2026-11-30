@@ -32,8 +32,6 @@ from .workspace import ExtractionError
 router = APIRouter(prefix="/api/extractions", tags=["extractions"])
 runs_router = APIRouter(prefix="/api/runs", tags=["runs"])
 
-IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg"}
-
 
 def _runs(request: Request) -> RunManager:
     return request.app.state.runs
@@ -44,23 +42,19 @@ def _not_found(run_id: str) -> HTTPException:
 
 
 def refused_files(uploads: list[tuple[str, bytes]]) -> list[str]:
-    """The names of the uploads that are not a PDF (starting with `%PDF-`), png or jpg."""
-    refused = []
-    for name, data in uploads:
-        suffix = Path(name).suffix.lower()
-        is_pdf = suffix == ".pdf" and data.startswith(b"%PDF-")
-        if not is_pdf and suffix not in IMAGE_SUFFIXES:
-            refused.append(name)
-    return refused
+    """The names of the uploads that are not a PDF (starting with `%PDF-`): the skill reads PDFs."""
+    return [
+        name
+        for name, data in uploads
+        if Path(name).suffix.lower() != ".pdf" or not data.startswith(b"%PDF-")
+    ]
 
 
 @router.post("", status_code=201)
 async def start_extraction(request: Request, files: list[UploadFile]) -> RunStatus:
     uploads = [(Path(upload.filename or "").name, await upload.read()) for upload in files]
     if refused := refused_files(uploads):
-        raise HTTPException(
-            400, f"Only PDF (a real PDF), PNG and JPG files are accepted. Refused: {refused}"
-        )
+        raise HTTPException(400, f"Only PDF files (real PDFs) are accepted. Refused: {refused}")
     try:
         return _runs(request).start(dict(uploads))
     except RunBusyError as error:
@@ -151,9 +145,7 @@ async def start_run(
     analysis = AnalysisRequest(_designer_json("timings", timings), _designer_json("focus", focus))
     uploads = [(Path(upload.filename or "").name, await upload.read()) for upload in files]
     if refused := refused_files(uploads):
-        raise HTTPException(
-            400, f"Only PDF (a real PDF), PNG and JPG files are accepted. Refused: {refused}"
-        )
+        raise HTTPException(400, f"Only PDF files (real PDFs) are accepted. Refused: {refused}")
     try:
         return _runs(request).start(dict(uploads), analysis, verify)
     except RunBusyError as error:

@@ -1,0 +1,162 @@
+"""The extraction: the extract-game-components skill in an Agent SDK session.
+
+The session runs in `work/skill/` of the run, laid out as the skill's own test runs have it: a copy
+of the uploaded PDFs and a read-only copy of the skill at `.claude/skills/extract-game-components`.
+Its options and system prompt are those of the skill's `run.sh`: Opus at medium effort as the
+orchestrator, SKILL.md as the whole system prompt, only the tools the extraction needs. The bulk
+reading is done by `extract.py` with its own `claude -p` calls (ADR 0014).
+
+The skill writes `results/rules.txt` and `results/components.json` in its folder; they are copied
+to the run's `results/` as `rules.md` and `components.json`.
+"""
+
+import filecmp
+import shutil
+from pathlib import Path
+
+from claude_agent_sdk import (
+    AssistantMessage,
+    ClaudeAgentOptions,
+    ResultMessage,
+    TextBlock,
+    ToolUseBlock,
+    query,
+)
+
+from ..claude import ISOLATED_ENV, MAX_MESSAGE_BYTES
+from ..settings import Settings
+from .agent import AgentResult, EventSink
+from .queue import ReadLimits
+from .reader import Reader
+from .workspace import Workspace
+
+SKILL = Path(__file__).resolve().parents[3] / ".claude" / "skills" / "extract-game-components"
+# The session runs the script through this relative path, as the test runs did: with an absolute
+# path the model starts aliasing it, and the aliased command no longer matches the allowed tool.
+SKILL_LINK = ".claude/skills/extract-game-components"
+PROMPT = "Extract the PDFs in this folder."
+RESULTS = {"rules.txt": "rules.md", "components.json": "components.json"}
+MAX_BUDGET_USD = 12.0
+"""Only stops a run that loops; a normal run's orchestrator costs a few dollars."""
+
+
+def system_prompt(workdir: Path) -> str:
+    lines = (SKILL / "SKILL.md").read_text().splitlines()
+    body_start = [i for i, line in enumerate(lines) if line == "---"][1] + 1
+    return (
+        "You extract a tabletop game's rules and components from the PDF files in the working "
+        f"directory ({workdir}), following the instructions below. Run the script as "
+        f"{SKILL_LINK}/extract.py <command> from the working directory; components.schema.json is "
+        f"in {SKILL_LINK}. The machine is NixOS: run other tools through nix-shell -p <package> "
+        "--run \"<command>\". Don't delete files. Don't change the files in "
+        f"{SKILL_LINK}: if the script fails, say where in your final reply instead of patching it. "
+        "The instructions below are all of SKILL.md, so don't read that file yourself (the "
+        "subagent of the handover does).\n\n" + "\n".join(lines[body_start:]).rstrip("\n")
+    )
+
+
+def session_options(workdir: Path, model: str) -> ClaudeAgentOptions:
+    return ClaudeAgentOptions(
+        system_prompt=system_prompt(workdir),
+        model=model,
+        effort="medium",
+        cwd=workdir,
+        setting_sources=[],
+        strict_mcp_config=True,
+        tools=["Bash", "Read", "Write", "Edit", "Agent"],
+        allowed_tools=[f"Bash({SKILL_LINK}/extract.py *)"],
+        # Edit rules cover every file tool.
+        disallowed_tools=["Edit(.claude/**)"],
+        permission_mode="acceptEdits",
+        max_budget_usd=MAX_BUDGET_USD,
+        # The subagent of the handover runs in the background and is cut off unless background
+        # tasks are disabled.
+        env={**ISOLATED_ENV, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"},
+        extra_args={"safe-mode": None, "no-chrome": None},
+        max_buffer_size=MAX_MESSAGE_BYTES,
+        cli_path=shutil.which("claude"),
+    )
+
+
+def prepare(workspace: Workspace) -> Path:
+    """Makes `work/skill/`: the uploaded PDFs and a read-only copy of the skill."""
+    workdir = workspace.skill
+    workdir.mkdir(parents=True)
+    for pdf in workspace.pdfs():
+        shutil.copy(pdf, workdir / pdf.name)
+    skill = workdir / SKILL_LINK
+    shutil.copytree(SKILL, skill, ignore=shutil.ignore_patterns("__pycache__"))
+    for path in skill.rglob("*"):
+        if path.is_file():
+            path.chmod(path.stat().st_mode & ~0o222)
+    return workdir
+
+
+def skill_changes(workdir: Path) -> list[str]:
+    """Files of the run's copy of the skill that differ from the repo's: a session that made its
+    copy writable again and patched it."""
+
+    def walk(comparison: filecmp.dircmp, prefix: str = "") -> list[str]:
+        names = (
+            comparison.left_only
+            + comparison.right_only
+            + comparison.diff_files
+            + comparison.funny_files
+        )
+        changed = [prefix + name for name in names]
+        for name, subfolder in comparison.subdirs.items():
+            changed += walk(subfolder, f"{prefix}{name}/")
+        return changed
+
+    return sorted(walk(filecmp.dircmp(SKILL, workdir / SKILL_LINK, ignore=["__pycache__"])))
+
+
+def describe(block: ToolUseBlock) -> str:
+    args = block.input
+    if block.name == "Bash":
+        return f"Bash {args.get('description') or args.get('command', '')}".strip()
+    if "file_path" in args:
+        return f"{block.name} {Path(args['file_path']).name}"
+    if "description" in args:
+        return f"{block.name} {args['description']}"
+    return block.name
+
+
+async def run_skill(
+    workspace: Workspace,
+    settings: Settings,
+    reader: Reader,
+    limits: ReadLimits,
+    on_event: EventSink,
+) -> AgentResult:
+    """Runs the skill session until its final reply. `reader` and `limits` are unused: the skill
+    makes its own reader calls."""
+    workdir = prepare(workspace)
+    reply, result = "", None
+    async for message in query(
+        prompt=PROMPT, options=session_options(workdir, settings.agent_model)
+    ):
+        if isinstance(message, AssistantMessage):
+            for block in message.content:
+                if isinstance(block, ToolUseBlock):
+                    on_event("tool", describe(block))
+                elif isinstance(block, TextBlock) and block.text.strip():
+                    reply = block.text.strip()
+                    on_event("text", reply)
+        elif isinstance(message, ResultMessage):
+            result = message
+    if changed := skill_changes(workdir):
+        on_event("warning", f"the extraction changed its copy of the skill: {', '.join(changed)}")
+    if result is None:
+        return AgentResult(reply or "the session ended without a result", 0.0, is_error=True)
+    reply = result.result or reply
+    cost = result.total_cost_usd or 0.0
+    missing = [name for name in RESULTS if not (workdir / "results" / name).is_file()]
+    if result.is_error or missing:
+        why = (
+            "the session failed" if result.is_error else f"no results/{', results/'.join(missing)}"
+        )
+        return AgentResult(f"{why}\n\n{reply}".strip(), cost, is_error=True)
+    for name, target in RESULTS.items():
+        shutil.copy(workdir / "results" / name, workspace.results / target)
+    return AgentResult(reply, cost, is_error=False)

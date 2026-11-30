@@ -13,10 +13,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ..settings import Settings, load_settings
-from .agent import run_agent
 from .proposal import propose_model
 from .queue import ReadLimits
 from .reader import ClaudeReader
+from .skill import run_skill
 from .tool_server import call_tool
 from .tools import TOOL_NAMES
 from .workspace import ExtractionError, Workspace
@@ -35,7 +35,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.extraction", description=__doc__)
     commands = parser.add_subparsers(required=True)
 
-    run = commands.add_parser("run", help="the whole flow: agent session, then propose_model")
+    run = commands.add_parser("run", help="the whole flow: skill session, then propose_model")
     run.add_argument("files", nargs="+", type=Path)
     run.add_argument("--run-dir", type=Path, help="default: a new folder under the runs folder")
     run.set_defaults(handler=run_all)
@@ -69,10 +69,10 @@ async def run_all(args: argparse.Namespace, settings: Settings) -> None:
 
     reader = _reader(settings, workspace)
     limits = ReadLimits(parallel=settings.parallel_reads)
-    result = await run_agent(workspace, settings, reader, limits, _print_event)
-    print(f"\n{result.reply}\n\nagent cost: ${result.cost_usd:.4f}")
+    result = await run_skill(workspace, settings, reader, limits, _print_event)
+    print(f"\n{result.reply}\n\nsession cost: ${result.cost_usd:.4f}")
     if result.is_error:
-        raise SystemExit("the agent session failed")
+        raise SystemExit("the skill session failed")
     if (workspace.results / "components.json").exists():
         await propose_and_print(workspace, reader)
 
