@@ -4,7 +4,7 @@ Status: proposed (2026-11-30)
 
 ## Decision
 
-Each kind of Claude call has its own model setting: the extraction agent, the reader calls and the analysis session. Only Anthropic models.
+Each kind of Claude call the backend starts has its own model setting: the extraction skill's orchestrator, the game model proposal and the analysis session. Only Anthropic models.
 
 ## Why
 
@@ -12,9 +12,10 @@ Each kind of Claude call has its own model setting: the extraction agent, the re
 
 ## Rules
 
-- Read the model from `backend/app/settings.py`. Do not write a model name in other code.
+- Read the model from `backend/app/settings.py`. Do not write a model name in other backend code.
 - A model change is a configuration change, not a code change.
 
 ## Consequences
 
-- Defaults: `haiku` for the agent and the reader calls, `claude-opus-5-5` for the analysis.
+- Defaults: `opus` for the extraction orchestrator, `haiku` for the proposal, `claude-opus-5-5` for the analysis.
+- The extraction skill picks the models of its own calls (Haiku readers, Sonnet checks); they are not in `settings.py` (ADR 0014).
