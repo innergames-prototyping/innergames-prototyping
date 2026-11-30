@@ -29,7 +29,7 @@
               pkg-config
             ];
             shellHook = ''
-              git config core.hooksPath .githooks
+              git config core.hooksPath >/dev/null || git config core.hooksPath .githooks
             '';
           };
       }
