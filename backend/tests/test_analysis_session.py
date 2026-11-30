@@ -69,8 +69,8 @@ def test_validator_does_not_block_the_event_loop(tmp_path, monkeypatch):
             result="RUNLOG: phases=1",
         )
 
-    def slow_validate(folder, runlog):
-        finished.wait(2)
+    async def slow_validate(folder, runlog):
+        await asyncio.to_thread(finished.wait, 2)
         return 0
 
     monkeypatch.setattr(session, "query", fake_query)
@@ -84,3 +84,27 @@ def test_validator_does_not_block_the_event_loop(tmp_path, monkeypatch):
         return await task
 
     assert asyncio.run(scenario()).validator_exit == 0
+
+
+def test_cancelling_the_validator_stops_it_before_it_writes(tmp_path, monkeypatch):
+    kit = tmp_path / "kit"
+    (kit / "tools").mkdir(parents=True)
+    (kit / "tools" / "check_outputs.py").write_text(
+        "import sys, time\n"
+        "time.sleep(1)\n"
+        "open(sys.argv[sys.argv.index('--json') + 1], 'w').write('{}')\n"
+    )
+    folder = tmp_path / "analysis"
+    (folder / "out").mkdir(parents=True)
+    monkeypatch.setattr(session, "KIT", kit)
+
+    async def scenario():
+        task = asyncio.create_task(session.validate(folder, None))
+        await asyncio.sleep(0.2)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await asyncio.sleep(1.5)
+
+    asyncio.run(scenario())
+    assert not (folder / "check.json").exists()

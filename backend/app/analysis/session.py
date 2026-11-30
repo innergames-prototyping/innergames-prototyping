@@ -12,7 +12,6 @@ import hashlib
 import json
 import os
 import shutil
-import subprocess
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -201,7 +200,7 @@ async def run_session(
     at_checkpoint = stop_at_b and not result.is_error and is_at_checkpoint(folder, final, runlog)
     exit_code = None
     if not at_checkpoint and (folder / "out").is_dir():
-        exit_code = await asyncio.to_thread(validate, folder, runlog)
+        exit_code = await validate(folder, runlog)
     return AnalysisResult(
         session_id=result.session_id,
         reply=final,
@@ -263,10 +262,12 @@ def find_runlog(reply: str) -> str | None:
     return lines[-1] if lines else None
 
 
-def validate(folder: Path, runlog: str | None) -> int:
-    """Exit code of the kit's validator: 0 passed, 1 failed, 2 could not finish."""
+async def validate(folder: Path, runlog: str | None) -> int:
+    """Exit code of the kit's validator: 0 passed, 1 failed, 2 could not finish.
+
+    A cancelled run kills the validator, so it cannot write `check.json` after the run ended.
+    """
     command = [
-        sys.executable,
         str(KIT / "tools" / "check_outputs.py"),
         str(folder / "out"),
         "--json",
@@ -275,4 +276,16 @@ def validate(folder: Path, runlog: str | None) -> int:
     if runlog:
         command += ["--runlog", runlog]
     env = os.environ | {"PYTHONDONTWRITEBYTECODE": "1"}
-    return subprocess.run(command, env=env, capture_output=True, check=False).returncode
+    process = await asyncio.create_subprocess_exec(
+        sys.executable,
+        *command,
+        env=env,
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+    try:
+        return await process.wait()
+    except asyncio.CancelledError:
+        process.kill()
+        await process.wait()
+        raise
