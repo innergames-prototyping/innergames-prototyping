@@ -23,7 +23,6 @@ from pathlib import Path
 
 from ..analysis.kit import UPSTREAM, AnalysisError, check_designer_numbers
 from ..analysis.session import Steering
-from .agent import EventSink
 from .run_models import (
     AnalysisRequest,
     Checkpoint,
@@ -34,6 +33,7 @@ from .run_models import (
 )
 from .run_phases import RunPhases
 from .run_store import EventLog, now
+from .skill import EventSink
 from .work_files import load_analysis_request
 from .workspace import ExtractionError, Workspace, save_json
 

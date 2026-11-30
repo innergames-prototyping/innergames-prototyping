@@ -7,15 +7,11 @@ import pytest
 from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock, ToolUseBlock
 
 from app.extraction import skill
-from app.extraction.queue import ReadLimits
-from app.extraction.reader import RecordedReader
 from app.extraction.skill import SKILL, SKILL_LINK, prepare, run_skill, session_options
 from app.extraction.workspace import Workspace
 from app.settings import Settings
 
-SETTINGS = Settings(
-    data_dir=Path("/unused"), agent_model="opus", reader_model="r", parallel_reads=1
-)
+SETTINGS = Settings(data_dir=Path("/unused"), agent_model="opus", reader_model="r")
 
 
 @pytest.fixture
@@ -91,8 +87,7 @@ def run(ws: Workspace, events: list | None = None):
         if events is not None:
             events.append((kind, text))
 
-    reader = RecordedReader(lambda *_: None)
-    return asyncio.run(run_skill(ws, SETTINGS, reader, ReadLimits(parallel=1), on_event))
+    return asyncio.run(run_skill(ws, SETTINGS, on_event))
 
 
 def test_the_system_prompt_is_the_one_run_sh_gives(tmp_path):

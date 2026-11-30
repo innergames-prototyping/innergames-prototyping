@@ -12,6 +12,8 @@ to the run's `results/` as `rules.md` and `components.json`.
 
 import filecmp
 import shutil
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from claude_agent_sdk import (
@@ -25,9 +27,6 @@ from claude_agent_sdk import (
 
 from ..claude import ISOLATED_ENV, MAX_MESSAGE_BYTES
 from ..settings import Settings
-from .agent import AgentResult, EventSink
-from .queue import ReadLimits
-from .reader import Reader
 from .workspace import Workspace
 
 SKILL = Path(__file__).resolve().parents[3] / ".claude" / "skills" / "extract-game-components"
@@ -38,6 +37,18 @@ PROMPT = "Extract the PDFs in this folder."
 RESULTS = {"rules.txt": "rules.md", "components.json": "components.json"}
 MAX_BUDGET_USD = 12.0
 """Only stops a run that loops; a normal run's orchestrator costs a few dollars."""
+
+EventSink = Callable[[str, str], None]
+"""`on_event(kind, text)`: kind is `tool` (a tool call), `text` (a text block) or `warning`."""
+
+
+@dataclass(frozen=True)
+class AgentResult:
+    """How the skill session ended: its final reply, its cost, and whether it failed."""
+
+    reply: str
+    cost_usd: float
+    is_error: bool
 
 
 def system_prompt(workdir: Path) -> str:
@@ -122,15 +133,8 @@ def describe(block: ToolUseBlock) -> str:
     return block.name
 
 
-async def run_skill(
-    workspace: Workspace,
-    settings: Settings,
-    reader: Reader,
-    limits: ReadLimits,
-    on_event: EventSink,
-) -> AgentResult:
-    """Runs the skill session until its final reply. `reader` and `limits` are unused: the skill
-    makes its own reader calls."""
+async def run_skill(workspace: Workspace, settings: Settings, on_event: EventSink) -> AgentResult:
+    """Runs the skill session until its final reply."""
     workdir = prepare(workspace)
     reply, result = "", None
     async for message in query(

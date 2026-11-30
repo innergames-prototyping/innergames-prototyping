@@ -65,7 +65,7 @@ def test_only_a_finished_run_can_be_replayed(state):
 
 
 def test_api_serves_a_frame_of_a_saved_run(tmp_path):
-    settings = Settings(tmp_path / "data", "a", "r", 2)
+    settings = Settings(tmp_path / "data", "a", "r")
     runs = RunManager(settings, RecordedReader(lambda *_: PROPOSAL))
     folder = settings.runs_dir / status().id
     folder.mkdir(parents=True)

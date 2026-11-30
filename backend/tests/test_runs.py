@@ -4,23 +4,23 @@ import json
 import pytest
 from fake_results import PROPOSAL, write_results
 
-from app.extraction.agent import AgentResult
 from app.extraction.reader import RecordedReader
 from app.extraction.run_models import RunBusyError, RunNotFoundError, RunStatus
 from app.extraction.runs import RunManager
+from app.extraction.skill import AgentResult
 from app.settings import Settings
 
 
 @pytest.fixture
 def settings(tmp_path):
-    return Settings(data_dir=tmp_path / "data", agent_model="a", reader_model="r", parallel_reads=2)
+    return Settings(data_dir=tmp_path / "data", agent_model="a", reader_model="r")
 
 
 def reader():
     return RecordedReader(lambda *_: PROPOSAL)
 
 
-async def good_agent(ws, settings, reader, limits, on_event):
+async def good_agent(ws, settings, on_event):
     on_event("tool", "render_pdfs")
     on_event("text", "Done.")
     write_results(ws)
@@ -52,7 +52,7 @@ def test_run_goes_through_agent_and_proposal(settings):
 
 
 def test_no_proposal_without_components(settings):
-    async def agent(ws, settings, reader, limits, on_event):
+    async def agent(ws, settings, on_event):
         return AgentResult("Nothing to extract.", 0.1, is_error=False)
 
     async def scenario():
@@ -71,7 +71,7 @@ def test_second_start_while_running_is_refused(settings):
     async def scenario():
         gate = asyncio.Event()
 
-        async def slow_agent(ws, settings, reader, limits, on_event):
+        async def slow_agent(ws, settings, on_event):
             await gate.wait()
             return AgentResult("ok", 0, is_error=False)
 
@@ -89,7 +89,7 @@ def test_second_start_while_running_is_refused(settings):
 
 
 def test_failed_agent_gives_failed_run(settings):
-    async def agent(ws, settings, reader, limits, on_event):
+    async def agent(ws, settings, on_event):
         return AgentResult("credit balance too low", 0, is_error=True)
 
     async def scenario():
@@ -105,7 +105,7 @@ def test_failed_agent_gives_failed_run(settings):
 
 
 def test_exception_in_agent_gives_failed_run(settings):
-    async def agent(ws, settings, reader, limits, on_event):
+    async def agent(ws, settings, on_event):
         raise RuntimeError("boom")
 
     async def scenario():
@@ -124,7 +124,7 @@ def test_cancel(settings):
     async def scenario():
         started = asyncio.Event()
 
-        async def hanging_agent(ws, settings, reader, limits, on_event):
+        async def hanging_agent(ws, settings, on_event):
             started.set()
             await asyncio.sleep(60)
 
@@ -142,7 +142,7 @@ def test_run_left_running_by_an_earlier_process_is_interrupted(settings):
     async def scenario():
         gate = asyncio.Event()
 
-        async def agent(ws, settings, reader, limits, on_event):
+        async def agent(ws, settings, on_event):
             await gate.wait()
             return AgentResult("ok", 0, is_error=False)
 

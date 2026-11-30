@@ -15,20 +15,16 @@ from ..analysis.session import (
 )
 from ..json_types import JsonObject
 from ..settings import Settings
-from .agent import AgentResult, EventSink
 from .proposal import propose_model
-from .queue import ReadLimits
 from .reader import Reader, ReaderError
 from .run_models import AnalysisRequest, Checkpoint, RunStatus
 from .run_store import EventLog, RunStore, now
-from .skill import run_skill
+from .skill import AgentResult, EventSink, run_skill
 from .workspace import ExtractionError, Workspace
 
 log = logging.getLogger(__name__)
 
-AgentFunction = Callable[
-    [Workspace, Settings, Reader, ReadLimits, EventSink], Awaitable[AgentResult]
-]
+AgentFunction = Callable[[Workspace, Settings, EventSink], Awaitable[AgentResult]]
 
 AnalysisFunction = Callable[
     [Path, Path, str, JsonObject | None, JsonObject | None, EventSink, bool],
@@ -55,7 +51,6 @@ class RunPhases(RunStore):
         self.propose = propose
         self.analyse = analyse
         self.resume = resume
-        self.limits = ReadLimits(parallel=settings.parallel_reads)
         self._task: asyncio.Task | None = None
 
     def _wait(
@@ -102,7 +97,7 @@ class RunPhases(RunStore):
     async def _run_extraction(
         self, workspace: Workspace, status: RunStatus, on_event: EventSink
     ) -> None:
-        result = await self.agent(workspace, self.settings, self.reader, self.limits, on_event)
+        result = await self.agent(workspace, self.settings, on_event)
         status.reply, status.agent_cost_usd = result.reply, result.cost_usd
         if result.is_error:
             status.state, status.error = "failed", result.reply or "the agent session failed"

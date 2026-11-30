@@ -6,15 +6,15 @@ from fake_results import PROPOSAL, write_results
 from fastapi.testclient import TestClient
 
 from app.analysis.session import AnalysisError, AnalysisResult
-from app.extraction.agent import AgentResult
 from app.extraction.reader import RecordedReader
 from app.extraction.run_models import AnalysisRequest
 from app.extraction.runs import RunManager
+from app.extraction.skill import AgentResult
 from app.main import create_app
 from app.settings import Settings
 
 
-async def agent(ws, settings, reader, limits, on_event):
+async def agent(ws, settings, on_event):
     write_results(ws)
     return AgentResult("Extracted.", 0.5, is_error=False)
 
@@ -29,7 +29,7 @@ def analyser(calls, validator=0, is_error=False):
 
 
 def manager(tmp_path, analyse):
-    settings = Settings(tmp_path / "data", "a", "r", 2)
+    settings = Settings(tmp_path / "data", "a", "r")
     return RunManager(settings, RecordedReader(lambda *_: PROPOSAL), agent, analyse=analyse)
 
 
@@ -82,7 +82,7 @@ def test_analysis_alone_uses_a_copy_of_the_earlier_results(tmp_path):
 
 
 def test_analysis_alone_needs_extraction_results(tmp_path):
-    async def empty(ws, settings, reader, limits, on_event):
+    async def empty(ws, settings, on_event):
         return AgentResult("Nothing.", 0, is_error=False)
 
     runs = manager(tmp_path, analyser([]))

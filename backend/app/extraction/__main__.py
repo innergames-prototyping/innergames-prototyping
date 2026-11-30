@@ -1,24 +1,19 @@
 """Command line to test the extraction without the server.
 
 uv run python -m app.extraction run <files...> [--run-dir DIR]
-uv run python -m app.extraction tool <name> --run-dir DIR ['<json args>']
 uv run python -m app.extraction propose --run-dir DIR
 """
 
 import argparse
 import asyncio
-import json
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 
 from ..settings import Settings, load_settings
 from .proposal import propose_model
-from .queue import ReadLimits
 from .reader import ClaudeReader
 from .skill import run_skill
-from .tool_server import call_tool
-from .tools import TOOL_NAMES
 from .workspace import ExtractionError, Workspace
 
 
@@ -39,12 +34,6 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("files", nargs="+", type=Path)
     run.add_argument("--run-dir", type=Path, help="default: a new folder under the runs folder")
     run.set_defaults(handler=run_all)
-
-    tool = commands.add_parser("tool", help="run one tool by hand and print its output")
-    tool.add_argument("name", choices=TOOL_NAMES)
-    tool.add_argument("--run-dir", type=Path, required=True)
-    tool.add_argument("args", nargs="?", default="{}", help="JSON object with the arguments")
-    tool.set_defaults(handler=run_tool)
 
     propose = commands.add_parser("propose", help="propose the game model from the results")
     propose.add_argument("--run-dir", type=Path, required=True)
@@ -67,25 +56,15 @@ async def run_all(args: argparse.Namespace, settings: Settings) -> None:
         shutil.copy(file, workspace.input / file.name)
     print(f"run folder: {workspace.root}")
 
-    reader = _reader(settings, workspace)
-    limits = ReadLimits(parallel=settings.parallel_reads)
-    result = await run_skill(workspace, settings, reader, limits, _print_event)
+    result = await run_skill(workspace, settings, _print_event)
     print(f"\n{result.reply}\n\nsession cost: ${result.cost_usd:.4f}")
     if result.is_error:
         raise SystemExit("the skill session failed")
-    if (workspace.results / "components.json").exists():
-        await propose_and_print(workspace, reader)
+    await propose_and_print(workspace, _reader(settings, workspace))
 
 
 def _print_event(kind: str, text: str) -> None:
     print(f"[{kind}] {text}", flush=True)
-
-
-async def run_tool(args: argparse.Namespace, settings: Settings) -> None:
-    workspace = _workspace(args.run_dir)
-    tool_args = json.loads(args.args)
-    limits = ReadLimits(parallel=settings.parallel_reads)
-    print(await call_tool(workspace, _reader(settings, workspace), limits, args.name, tool_args))
 
 
 async def run_propose(args: argparse.Namespace, settings: Settings) -> None:

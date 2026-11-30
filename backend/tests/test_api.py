@@ -1,19 +1,17 @@
-import io
 import time
 
 import pytest
 from fake_results import PROPOSAL, write_results
 from fastapi.testclient import TestClient
-from PIL import Image
 
-from app.extraction.agent import AgentResult
 from app.extraction.reader import RecordedReader
 from app.extraction.runs import RunManager
+from app.extraction.skill import AgentResult
 from app.main import create_app
 from app.settings import Settings
 
 
-async def fake_agent(ws, settings, reader, limits, on_event):
+async def fake_agent(ws, settings, on_event):
     on_event("tool", "render_pdfs")
     write_results(ws)
     return AgentResult("All done.", 0.5, is_error=False)
@@ -21,16 +19,14 @@ async def fake_agent(ws, settings, reader, limits, on_event):
 
 @pytest.fixture
 def client(tmp_path):
-    settings = Settings(tmp_path / "data", "a", "r", 2)
+    settings = Settings(tmp_path / "data", "a", "r")
     runs = RunManager(settings, RecordedReader(lambda *_: PROPOSAL), fake_agent)
     with TestClient(create_app(settings, runs)) as client:
         yield client
 
 
 def pdf_bytes() -> bytes:
-    out = io.BytesIO()
-    Image.new("RGB", (100, 140), "white").save(out, "PDF", resolution=72)
-    return out.getvalue()
+    return b"%PDF-1.4\n%%EOF\n"
 
 
 def wait_until_ended(client, run_id) -> dict:
@@ -100,10 +96,10 @@ def test_unknown_run_is_404(client):
 def test_second_run_while_running_is_409(tmp_path):
     import asyncio
 
-    settings = Settings(tmp_path / "data", "a", "r", 2)
+    settings = Settings(tmp_path / "data", "a", "r")
     gates = []
 
-    async def slow_agent(ws, settings, reader, limits, on_event):
+    async def slow_agent(ws, settings, on_event):
         gate = asyncio.Event()
         gates.append(gate)
         await gate.wait()

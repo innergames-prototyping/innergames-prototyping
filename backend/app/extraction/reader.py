@@ -1,23 +1,21 @@
-"""Reader calls: one tool-less model call that sees a few images and one prompt.
+"""Reader calls: one tool-less model call with one prompt.
 
-The steps read every component and rules region with many independent reader calls and vote over
-the answers. `ClaudeReader` makes the calls through the Claude Agent SDK, isolated as
-`app/claude.py` describes. Tests use `RecordedReader` instead, so they never call a model.
+`propose_model` uses one to propose the game model from the extracted rules. `ClaudeReader` makes
+the call through the Claude Agent SDK, isolated as `app/claude.py` describes. Tests use
+`RecordedReader` instead, so they never call a model.
 """
 
 import asyncio
 import json
-from collections.abc import AsyncIterator, Callable
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
 from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKError, ResultMessage, query
-from PIL import Image
 
 from ..claude import SessionExtras, isolated_options
 from ..json_types import JsonObject
-from .images import png_base64
 
 SYSTEM_PROMPT = (
     "You transcribe printed tabletop-game material exactly as printed. You report only what you "
@@ -57,14 +55,12 @@ def text_output(answer: Answer) -> str:
 
 
 class Reader(Protocol):
-    """Something that answers one prompt about a few images."""
+    """Something that answers one prompt."""
 
     model: str
 
-    async def ask(
-        self, images: list[Image.Image], prompt: str, schema: JsonObject | None = None
-    ) -> Answer:
-        """The answer to `prompt` about `images`: a JSON object that fits `schema`, else text."""
+    async def ask(self, prompt: str, schema: JsonObject | None = None) -> Answer:
+        """The answer to `prompt`: a JSON object that fits `schema`, else text."""
         ...
 
 
@@ -79,9 +75,7 @@ class ClaudeReader:
         self.cwd = cwd
         self.tries = tries
 
-    async def ask(
-        self, images: list[Image.Image], prompt: str, schema: JsonObject | None = None
-    ) -> Answer:
+    async def ask(self, prompt: str, schema: JsonObject | None = None) -> Answer:
         """The answer of the model. Raises `ReaderError` when every try failed."""
         options = isolated_options(
             system_prompt=SYSTEM_PROMPT,
@@ -93,9 +87,7 @@ class ClaudeReader:
         rate_limit_pause = 30
         while failures < self.tries:
             try:
-                result = await asyncio.wait_for(
-                    _single_call(images, prompt, options), CALL_TIMEOUT_SECONDS
-                )
+                result = await asyncio.wait_for(_single_call(prompt, options), CALL_TIMEOUT_SECONDS)
             except TimeoutError:
                 failures, error = failures + 1, f"no answer after {CALL_TIMEOUT_SECONDS} s"
                 continue
@@ -116,22 +108,9 @@ class ClaudeReader:
         raise ReaderError(f"reader call failed: {error}")
 
 
-async def _single_call(
-    images: list[Image.Image], prompt: str, options: ClaudeAgentOptions
-) -> ResultMessage:
-    async def user_message() -> AsyncIterator[JsonObject]:
-        content: list[JsonObject] = [
-            {
-                "type": "image",
-                "source": {"type": "base64", "media_type": "image/png", "data": png_base64(image)},
-            }
-            for image in images
-        ]
-        content.append({"type": "text", "text": prompt})
-        yield {"type": "user", "message": {"role": "user", "content": content}}
-
+async def _single_call(prompt: str, options: ClaudeAgentOptions) -> ResultMessage:
     result = None
-    async for message in query(prompt=user_message(), options=options):
+    async for message in query(prompt=prompt, options=options):
         if isinstance(message, ResultMessage):
             result = message
     if result is None:
@@ -142,13 +121,13 @@ async def _single_call(
 class RecordedReader:
     """Answers from a function instead of a model, for tests.
 
-    `respond(images, prompt, schema)` returns the output; raise ReaderError to fail a call.
+    `respond(prompt, schema)` returns the output; raise ReaderError to fail a call.
     `calls` keeps every prompt, so a test can check what was asked.
     """
 
     def __init__(
         self,
-        respond: Callable[[list[Image.Image], str, JsonObject | None], object],
+        respond: Callable[[str, JsonObject | None], object],
         cost_usd: float = 0.001,
         model: str = "recorded",
     ) -> None:
@@ -157,10 +136,8 @@ class RecordedReader:
         self.model = model
         self.calls: list[str] = []
 
-    async def ask(
-        self, images: list[Image.Image], prompt: str, schema: JsonObject | None = None
-    ) -> Answer:
+    async def ask(self, prompt: str, schema: JsonObject | None = None) -> Answer:
         """The output of `respond`, as a model call would give it (a copy through JSON)."""
         self.calls.append(prompt)
-        output = self.respond(images, prompt, schema)
+        output = self.respond(prompt, schema)
         return Answer(json.loads(json.dumps(output)), self.cost_usd)
