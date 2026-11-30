@@ -17,7 +17,7 @@ def now() -> datetime:
 class RunStore:
     """Reads and saves the runs in `settings.runs_dir`."""
 
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self._active_id: str | None = None
 
@@ -71,7 +71,7 @@ class RunStore:
 class EventLog:
     """Appends events to `events.jsonl` with a running index."""
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path) -> None:
         self.path = path
         self.count = len(path.read_text().splitlines()) if path.exists() else 0
 

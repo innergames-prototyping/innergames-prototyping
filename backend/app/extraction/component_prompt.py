@@ -87,11 +87,53 @@ def _tiles_line(has_back: bool, rows: int, cols: int) -> str:
     )
 
 
+ANSWER_INSTRUCTIONS = [
+    "Fill in the JSON:",
+    "- observations: first, briefly, for the fields of this kind only: where each value is "
+    "printed, and for every counted symbol, each one with its position, counted one by one; "
+    "tell symbol types apart (filled or hollow, colour, shape). Don't describe pictures or "
+    "decoration.",
+    "- text_direction: which way the main printed text (title, labels) runs in image 1 as you "
+    "see it: 'upright', 'bottom to top' (lines run upwards), 'top to bottom' (lines run "
+    "downwards), 'upside down', or 'no text'.",
+    "- kind: which kind this is, judged only from what is printed.",
+    "- fields: fill only the object for that kind, using your observations; set every other "
+    "kind's object to null. Use null for a value that is not printed or cannot be read.",
+    "- mismatch: anything in the description of the kind you chose, or of its fields, that "
+    "does not match image 1 as you see it, for example a strip described on the left that is "
+    "printed along the top, or symbols that are not where a field says they are; empty string "
+    "if it all matches.",
+    "- title: the printed name on the front (image 1), exactly as printed, letter by letter, "
+    "including spelling mistakes and typos (a later step looks for these, so a corrected word "
+    "is an error); capitals and punctuation as printed; null if none.",
+    "- text: all other printed text on the front, verbatim and letter by letter in the same "
+    "way, with dashes (- – —) and quotes (' ’ \" “ ”) as printed, lines joined with ' / '. "
+    "Leave out the title, values already recorded in fields, and illegible decorative fine "
+    "print. null if none.",
+    "- misspelled: every word in the title or text that is printed with a spelling mistake or "
+    "typo, copied exactly as printed; [] if none.",
+    "- unreadable: anything you could not read, and why; empty string if none.",
+]
+"""What the reader is asked to fill in, after the list of kinds."""
+
+OWN_BACK_LINE = (
+    "This back is printed for this component alone, not shared with other components, "
+    "so its text is part of the component."
+)
+BACK_TEXT_INSTRUCTION = (
+    "- back_text: all printed text on the back (image 2), verbatim and letter by letter "
+    "in the same way as text, lines joined with ' / ', including a name printed on the "
+    "back; null if the back has no text. Words misspelled on the back go in misspelled "
+    "too."
+)
+
+
 def _kind_lines(kind: Kind) -> list[str]:
     lines = [f"- kind `{kind.id}` ({kind.name}): {kind.description}"]
-    for f in kind.fields:
-        allowed = f" Allowed values: {', '.join(f.enum_values)}." if f.type == "enum" else ""
-        lines.append(f"    - field `{f.name}` ({f.type}): {f.description}{allowed}")
+    for field in kind.fields:
+        enum_values = field.enum_values or []
+        allowed = f" Allowed values: {', '.join(enum_values)}." if field.type == "enum" else ""
+        lines.append(f"    - field `{field.name}` ({field.type}): {field.description}{allowed}")
     return lines
 
 
@@ -111,49 +153,13 @@ def reader_prompt(
     if rows:
         lines.append(_tiles_line(has_back, rows, cols))
     if own_back:
-        lines.append(
-            "This back is printed for this component alone, not shared with other components, "
-            "so its text is part of the component."
-        )
+        lines.append(OWN_BACK_LINE)
     lines += ["", "Possible kinds of component:"]
     for kind in cfg.kinds:
         lines += _kind_lines(kind)
-    lines += [
-        "- kind `other`: it matches none of the above.",
-        "",
-        "Fill in the JSON:",
-        "- observations: first, briefly, for the fields of this kind only: where each value is "
-        "printed, and for every counted symbol, each one with its position, counted one by one; "
-        "tell symbol types apart (filled or hollow, colour, shape). Don't describe pictures or "
-        "decoration.",
-        "- text_direction: which way the main printed text (title, labels) runs in image 1 as you "
-        "see it: 'upright', 'bottom to top' (lines run upwards), 'top to bottom' (lines run "
-        "downwards), 'upside down', or 'no text'.",
-        "- kind: which kind this is, judged only from what is printed.",
-        "- fields: fill only the object for that kind, using your observations; set every other "
-        "kind's object to null. Use null for a value that is not printed or cannot be read.",
-        "- mismatch: anything in the description of the kind you chose, or of its fields, that "
-        "does not match image 1 as you see it, for example a strip described on the left that is "
-        "printed along the top, or symbols that are not where a field says they are; empty string "
-        "if it all matches.",
-        "- title: the printed name on the front (image 1), exactly as printed, letter by letter, "
-        "including spelling mistakes and typos (a later step looks for these, so a corrected word "
-        "is an error); capitals and punctuation as printed; null if none.",
-        "- text: all other printed text on the front, verbatim and letter by letter in the same "
-        "way, with dashes (- – —) and quotes (' ’ \" “ ”) as printed, lines joined with ' / '. "
-        "Leave out the title, values already recorded in fields, and illegible decorative fine "
-        "print. null if none.",
-        "- misspelled: every word in the title or text that is printed with a spelling mistake or "
-        "typo, copied exactly as printed; [] if none.",
-        "- unreadable: anything you could not read, and why; empty string if none.",
-    ]
+    lines += ["- kind `other`: it matches none of the above.", "", *ANSWER_INSTRUCTIONS]
     if own_back:
-        lines.append(
-            "- back_text: all printed text on the back (image 2), verbatim and letter by letter "
-            "in the same way as text, lines joined with ' / ', including a name printed on the "
-            "back; null if the back has no text. Words misspelled on the back go in misspelled "
-            "too."
-        )
+        lines.append(BACK_TEXT_INSTRUCTION)
     elif has_back:
         lines.append("Image 2 only helps recognise the kind: take no title or text from the back.")
     return "\n".join(lines)

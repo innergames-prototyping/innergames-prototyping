@@ -36,7 +36,9 @@ def ink_mask(arr: np.ndarray, background: np.ndarray) -> np.ndarray:
     return np.abs(arr.astype(np.int16) - background).max(-1) > 40
 
 
-def trim(img: Image.Image, background=(255, 255, 255), min_frac=0.01) -> Image.Image | None:
+def trim(
+    img: Image.Image, background: tuple[int, int, int] = (255, 255, 255), min_frac: float = 0.01
+) -> Image.Image | None:
     """Crop to the connected ink regions that are not small, which drops cut marks, dashes and
     thin lines in the margins. Regions close to each other count together, so the letters of a
     card printed in plain text are kept; long thin or sparse marks (lines, brackets, crop marks)
@@ -142,7 +144,7 @@ def halves(img: Image.Image) -> list[Image.Image]:
     return [img.crop((a, 0, b, h) if w >= h else (0, a, w, b)) for a, b in spans]
 
 
-def tiles(img: Image.Image, overlap=0.08) -> tuple[int, int, list[Image.Image]]:
+def tiles(img: Image.Image, overlap: float = 0.08) -> tuple[int, int, list[Image.Image]]:
     """A large component cut into a grid of overlapping tiles, so small print survives the API's
     downsizing. Returns (rows, cols, tiles row by row), or (0, 0, []) when the image is not large
     enough to need it."""
@@ -172,7 +174,9 @@ def png_base64(img: Image.Image) -> str:
     return base64.b64encode(buf.getvalue()).decode()
 
 
-def contact_sheet(entries: list[tuple[str, Image.Image]], out: Path, width=1600, thumb=150) -> Path:
+def contact_sheet(
+    entries: list[tuple[str, Image.Image]], out: Path, width: int = 1600, thumb: int = 150
+) -> Path:
     """Thumbnails in a grid, each with its label above it."""
     per_row = max(1, width // (thumb + 10))
     rows = (len(entries) + per_row - 1) // per_row

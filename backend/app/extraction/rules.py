@@ -18,9 +18,10 @@ from .cost import total_cost
 from .images import enlarged, halves, rotate
 from .models import ExtractionConfig, RulesRegion
 from .queue import Read, ReadLimits, ReadTarget, run_reads
+from .read_setup import ReadSetup
 from .reader import Reader, object_output, text_output
 from .render import render_page
-from .rules_files import region_keys, region_reads, rules_setup
+from .rules_files import region_key, region_keys, region_reads, rules_setup
 from .rules_prompts import PROOF_PROMPT, PROOF_SCHEMA, RULES_PROMPT
 from .rules_report import conflict_lines, region_conflicts
 from .voting import merge_reads, ocr_confirms, space_dots, tokens
@@ -79,21 +80,15 @@ class RegionTarget(ReadTarget):
     independent methods agree."""
 
     def __init__(
-        self,
-        ws: Workspace,
-        reader: Reader,
-        limits: ReadLimits,
-        index: int,
-        region: RulesRegion,
-        key: str,
-        crop: Image.Image,
+        self, setup: ReadSetup, index: int, region: RulesRegion, crop: Image.Image
     ) -> None:
         super().__init__()
-        self.ws, self.reader, self.limits = ws, reader, limits
-        self.index, self.region, self.key, self.crop = index, region, key, crop
+        self.workspace, self.reader, self.limits = setup.workspace, setup.reader, setup.limits
+        self.index, self.region, self.crop = index, region, crop
+        self.key = key = region_key(region)
         self.cost_usd = 0.0
-        self._folder = ws.work / "rules" / "reads"
-        self.reads = region_reads(ws.work / "rules", key)
+        self._folder = setup.workspace.work / "rules" / "reads"
+        self.reads = region_reads(setup.workspace.work / "rules", key)
         self._next_index = len(list(self._folder.glob(f"{key}.read*.json")))
         self._ocr_path = self._folder / f"{key}.ocr.txt"
         self.ocr: str | None = self._first_ocr()
@@ -155,7 +150,7 @@ class RegionTarget(ReadTarget):
 
     async def _ocr(self) -> None:
         try:
-            text = await asyncio.to_thread(ocr_region, self.ws, self.region)
+            text = await asyncio.to_thread(ocr_region, self.workspace, self.region)
         except OCR_ERRORS:
             # OCR only saves reads; without it the region is read until the readers agree.
             log.exception("OCR of region %d failed", self.index)
@@ -185,12 +180,10 @@ class RegionTarget(ReadTarget):
 def region_targets(
     ws: Workspace, cfg: ExtractionConfig, reader: Reader, limits: ReadLimits
 ) -> list[RegionTarget]:
+    """One target per rules region. Saves the crop of each region first."""
     crops = rules_setup(ws, cfg)
-    keys = region_keys(cfg)
-    return [
-        RegionTarget(ws, reader, limits, i, cfg.rules_regions[i], keys[i], crop)
-        for i, crop in crops.items()
-    ]
+    setup = ReadSetup(ws, cfg, reader, limits)
+    return [RegionTarget(setup, i, cfg.rules_regions[i], crop) for i, crop in crops.items()]
 
 
 # ---------------------------------------------------------------- the report

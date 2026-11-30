@@ -15,7 +15,7 @@ from typing import Protocol
 from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKError, ResultMessage, query
 from PIL import Image
 
-from ..claude import isolated_options
+from ..claude import SessionExtras, isolated_options
 from ..json_types import JsonObject
 from .images import png_base64
 
@@ -87,8 +87,7 @@ class ClaudeReader:
             system_prompt=SYSTEM_PROMPT,
             model=self.model,
             cwd=self.cwd,
-            output_schema=schema,
-            max_turns=3,
+            extras=SessionExtras(output_schema=schema, max_turns=3),
         )
         cost, failures, error = 0.0, 0, ""
         rate_limit_pause = 30

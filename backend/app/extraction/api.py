@@ -12,7 +12,8 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from starlette.datastructures import UploadFile as FormFile
 
-from ..analysis.session import AnalysisError, Steering
+from ..analysis.kit import AnalysisError
+from ..analysis.session import Steering
 from ..json_types import JsonObject
 from .replay import ReplayFrame, frame
 from .run_models import (

@@ -21,12 +21,8 @@ import shutil
 from functools import partial
 from pathlib import Path
 
-from ..analysis.session import (
-    UPSTREAM,
-    AnalysisError,
-    Steering,
-    check_designer_numbers,
-)
+from ..analysis.kit import UPSTREAM, AnalysisError, check_designer_numbers
+from ..analysis.session import Steering
 from .agent import EventSink
 from .run_models import (
     AnalysisRequest,

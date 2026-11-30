@@ -4,7 +4,7 @@ import json
 import re
 
 from .component_reads import design_reads, read_index
-from .models import ExtractionConfig
+from .models import ExtractionConfig, KindField
 from .orient import orientation
 from .voting import clean, merge_reads, placed_elsewhere, spelling_flags, vote
 from .work_files import require_groups
@@ -25,9 +25,9 @@ def _normalised_title(title: str | None) -> str:
     return re.sub(r"\s+", " ", title or "").strip()
 
 
-def _vote_kind(outs: list[ComponentAnswer]) -> str | None:
+def _vote_kind(answers: list[ComponentAnswer]) -> str | None:
     """The kind most reads chose, or None when there is no majority."""
-    ok, winner, _ = vote([o["kind"] for o in outs])
+    ok, winner, _ = vote([answer["kind"] for answer in answers])
     return json.loads(winner) if ok else None
 
 
@@ -35,7 +35,7 @@ def _vote_text(texts: list[str | None]) -> tuple[str | None, list[UnresolvedSpan
     """The merged text of the reads, and the passages they could not settle."""
     if not any(texts):
         return None, []
-    merged, unresolved = merge_reads([t or "" for t in texts])
+    merged, unresolved = merge_reads([text or "" for text in texts])
     return merged.strip() or None, placed_elsewhere(unresolved, merged)
 
 
@@ -46,49 +46,58 @@ def resolve(
 
     `kind` comes from an override; its fields are then voted among the reads that filled them
     in, so fields the override doesn't set still need a majority."""
-    outs = [clean(r["output"]) for r in reads]
+    answers = [clean(read["output"]) for read in reads]
     if kind is None:
-        kind = _vote_kind(outs)
+        kind = _vote_kind(answers)
         if kind is None:
-            return {"votes": {"kind": [o["kind"] for o in outs]}}, ["kind"], False
-    same = [o for o in outs if o["kind"] == kind]
+            return {"votes": {"kind": [answer["kind"] for answer in answers]}}, ["kind"], False
+    same = [answer for answer in answers if answer["kind"] == kind]
     if len(same) < 2:
-        same = outs
+        same = answers
     values: VotedValues = {"kind": kind}
-    unsettled: list[str] = []
+    unsettled = ["kind"] if kind == "other" else []
     votes: Votes = {}
-    if kind == "other":
-        unsettled.append("kind")
 
-    ok, title, _ = vote([o["title"] for o in same], key=_normalised_title)
+    ok, title, _ = vote([answer["title"] for answer in same], key=_normalised_title)
     values["title"] = json.loads(title) if ok else None
     if not ok:
         unsettled.append("title")
-        votes["title"] = [o["title"] for o in same]
+        votes["title"] = [answer["title"] for answer in same]
 
-    kind_def = next((k for k in cfg.kinds if k.id == kind), None)
-    fields: dict[str, object] = {}
-    for f in kind_def.fields if kind_def else []:
-        got = [
-            kind_fields.get(f.name)
-            for o in same
-            if (kind_fields := o["fields"].get(kind)) is not None
-        ]
-        ok, value, _ = vote(got)
-        fields[f.name] = json.loads(value) if ok else None
-        if not ok:
-            unsettled.append(f"fields.{f.name}")
-            votes[f"fields.{f.name}"] = got
-    values["fields"] = fields
+    kind_def = next((known for known in cfg.kinds if known.id == kind), None)
+    values["fields"], field_votes = _vote_fields(kind_def.fields if kind_def else [], kind, same)
+    unsettled += field_votes
+    votes |= field_votes
 
-    values["text"], unresolved = _vote_text([o["text"] for o in same])
+    values["text"], unresolved = _vote_text([answer["text"] for answer in same])
     if unresolved:
         votes["text"] = list(unresolved)
-    values["back"], back_unresolved = _vote_text([o["back_text"] for o in same if "back_text" in o])
+    back_texts = [answer["back_text"] for answer in same if "back_text" in answer]
+    values["back"], back_unresolved = _vote_text(back_texts)
     if back_unresolved:
         votes["back"] = list(back_unresolved)
     values["votes"] = votes
     return values, unsettled, not unresolved and not back_unresolved
+
+
+def _vote_fields(
+    fields: list[KindField], kind: str, answers: list[ComponentAnswer]
+) -> tuple[dict[str, object], Votes]:
+    """The voted value of each field of `kind`, None without a majority, and the votes of the
+    fields without one (`fields.<name>`). Only reads that filled in the kind's fields count."""
+    values: dict[str, object] = {}
+    votes: Votes = {}
+    for field in fields:
+        got = [
+            kind_fields.get(field.name)
+            for answer in answers
+            if (kind_fields := answer["fields"].get(kind)) is not None
+        ]
+        ok, value, _ = vote(got)
+        values[field.name] = json.loads(value) if ok else None
+        if not ok:
+            votes[f"fields.{field.name}"] = got
+    return values, votes
 
 
 def override_values(cfg: ExtractionConfig, design: str) -> dict[str, object]:

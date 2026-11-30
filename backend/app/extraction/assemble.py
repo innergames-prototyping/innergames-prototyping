@@ -263,7 +263,10 @@ def assemble(ws: Workspace, force: bool = False) -> str:
 
     exported = export(record)
     save_json(ws.results / "components.json", exported.model_dump(mode="json", exclude_none=True))
+    return _written(ws, rules_path, record)
 
+
+def _written(ws: Workspace, rules_path: Path, record: ComponentRecord) -> str:
     count = Counter(item.kind for item in record.items)
     return (
         f"wrote {ws.rel(ws.work / 'components.json')}, {ws.rel(rules_path)} and "

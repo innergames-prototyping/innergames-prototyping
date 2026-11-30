@@ -5,9 +5,9 @@ import logging
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
+from ..analysis.kit import AnalysisError
 from ..analysis.session import (
     CHECKPOINT_FILES,
-    AnalysisError,
     AnalysisResult,
     Steering,
     analyse_results,

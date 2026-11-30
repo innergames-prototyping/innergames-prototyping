@@ -76,7 +76,7 @@ def test_similar_tolerates_a_shift_but_not_a_changed_block():
     shifted = np.roll(base, 2, axis=1)
     changed = np.asarray(card(symbol=True)).astype(np.int16)
 
-    assert similar(base, shifted, tol=0.05)[0]
+    assert similar(base, shifted, tolerance=0.05)[0]
     same, fraction = similar(base, changed)
     assert not same and fraction > 0
 

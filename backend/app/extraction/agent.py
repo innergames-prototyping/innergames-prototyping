@@ -11,7 +11,7 @@ from pathlib import Path
 
 from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock, ToolUseBlock, query
 
-from ..claude import isolated_options
+from ..claude import SessionExtras, isolated_options
 from ..json_types import JsonObject
 from ..settings import Settings
 from .queue import ReadLimits
@@ -45,8 +45,10 @@ async def run_agent(
         system_prompt=PROMPT_FILE.read_text(),
         model=settings.agent_model,
         cwd=ws.root,
-        mcp_servers={SERVER_NAME: build_server(ws, reader, limits)},
-        allowed_tools=allowed_tool_names(),
+        extras=SessionExtras(
+            mcp_servers={SERVER_NAME: build_server(ws, reader, limits)},
+            allowed_tools=allowed_tool_names(),
+        ),
     )
     prompt = f"Extract the uploaded files: {', '.join(ws.uploaded_files())}"
     reply, result = "", None

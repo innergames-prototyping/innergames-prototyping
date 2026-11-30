@@ -19,10 +19,11 @@ log = logging.getLogger(__name__)
 def region_keys(cfg: ExtractionConfig) -> dict[int, str]:
     """A hash of each region's definition. Reads are stored under it, so editing or reordering
     regions never reuses a read of a different crop."""
-    return {i: _definition_hash(region) for i, region in enumerate(cfg.rules_regions)}
+    return {i: region_key(region) for i, region in enumerate(cfg.rules_regions)}
 
 
-def _definition_hash(region: RulesRegion) -> str:
+def region_key(region: RulesRegion) -> str:
+    """The key of one region: a hash of its definition."""
     definition = json.dumps(region.model_dump(mode="json"), sort_keys=True)
     return hashlib.sha1(definition.encode()).hexdigest()[:12]
 

@@ -6,6 +6,7 @@ What readers are asked is in `component_prompt.py`, which stored reads count is 
 """
 
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
@@ -25,6 +26,7 @@ from .images import tiles
 from .models import ExtractionConfig
 from .orient import image_id, orientation
 from .queue import Read, ReadLimits, ReadTarget
+from .read_setup import ReadSetup
 from .reader import Reader, object_output
 from .result_models import Item, ItemSource
 from .work_files import require_groups
@@ -34,30 +36,30 @@ from .workspace import Workspace, save_json
 # ---------------------------------------------------------------- reading a design
 
 
+@dataclass(frozen=True)
+class DesignItems:
+    """A design, the keys of its items, and whether their back is printed for them alone."""
+
+    design: str
+    members: list[str]
+    has_own_back: bool = False
+
+
 class DesignTarget(ReadTarget):
     """Reads a design until every value has a majority. A design gets one read first; if it is
     read sideways it is not read further, so the bulk of its reading waits until it is turned."""
 
-    def __init__(
-        self,
-        ws: Workspace,
-        cfg: ExtractionConfig,
-        reader: Reader,
-        limits: ReadLimits,
-        design: str,
-        members: list[str],
-        all_reads: ReadIndex,
-        has_own_back: bool = False,
-    ) -> None:
+    def __init__(self, setup: ReadSetup, items: DesignItems, all_reads: ReadIndex) -> None:
         super().__init__()
-        self.ws, self.cfg, self.reader, self.limits = ws, cfg, reader, limits
-        self.design, self.members = design, members
+        self.workspace, self.config = setup.workspace, setup.config
+        self.reader, self.limits = setup.reader, setup.limits
+        self.design, self.members = items.design, items.members
         # The reads of every design being read: a kind is judged wrong across all of them.
         self.all_reads = all_reads
-        self.has_own_back = has_own_back
+        self.has_own_back = items.has_own_back
         self.cost_usd = 0.0
-        self._kind_hashes = kind_hashes(cfg)
-        self._folder = ws.work / "reads" / design
+        self._kind_hashes = kind_hashes(setup.config)
+        self._folder = setup.workspace.work / "reads" / items.design
         self._next_index = len(list(self._folder.glob("*.json")))
 
     @property
@@ -69,7 +71,7 @@ class DesignTarget(ReadTarget):
 
     def _reads_needed(self) -> int:
         reads = self.reads
-        override = override_values(self.cfg, self.design)
+        override = override_values(self.config, self.design)
         read_upright = override.get("orientation") == "upright"
         if len(reads) >= self.limits.max_reads or (orientation(reads) and not read_upright):
             return 0
@@ -80,7 +82,7 @@ class DesignTarget(ReadTarget):
             return 1
         if len(reads) < self.limits.min_reads:
             return self.limits.min_reads - len(reads)
-        _, unsettled, text_settled = resolve(self.cfg, reads, kind)
+        _, unsettled, text_settled = resolve(self.config, reads, kind)
         return 1 if unsettled or not text_settled else 0
 
     def _kind_is_mismatched(self) -> bool:
@@ -94,7 +96,7 @@ class DesignTarget(ReadTarget):
 
     async def _read(self, n: int) -> None:
         key = self.members[n % len(self.members)]
-        folder = self.ws.item_dir(key)
+        folder = self.workspace.item_dir(key)
         front = Image.open(folder / "front.png")
         images = [front]
         if (folder / "back.png").exists():
@@ -102,14 +104,14 @@ class DesignTarget(ReadTarget):
         has_back = len(images) == 2
         own_back = has_back and self.has_own_back
         rows, cols, front_tiles = tiles(front)
-        prompt = reader_prompt(self.cfg, has_back, own_back, (rows, cols))
-        schema = reader_schema(self.cfg, own_back)
+        prompt = reader_prompt(self.config, has_back, own_back, (rows, cols))
+        schema = reader_schema(self.config, own_back)
         answer = await self.reader.ask(images + front_tiles, prompt, schema)
         # The call's schema, `reader_schema`, sets this shape.
         output = cast(ComponentAnswer, object_output(answer))
         record: ComponentRead = {
             "item": key,
-            "image": image_id(self.ws, key),
+            "image": image_id(self.workspace, key),
             "kind_def": self._kind_hashes.get(output["kind"]),
             "model": self.reader.model,
             "output": output,
@@ -132,11 +134,16 @@ def design_targets(
     Raises `ExtractionError` when there are no designs yet."""
     groups = require_groups(ws)
     index = read_index(ws, cfg)
-    wanted = {d: ms for d, ms in groups["designs"].items() if not designs or d in designs}
-    all_reads = {d: design_reads(index, ms) for d, ms in wanted.items()}
+    wanted = {
+        design: members
+        for design, members in groups["designs"].items()
+        if not designs or design in designs
+    }
+    all_reads = {design: design_reads(index, members) for design, members in wanted.items()}
     own = own_backs(groups)
+    setup = ReadSetup(ws, cfg, reader, limits)
     return [
-        DesignTarget(ws, cfg, reader, limits, design, members, all_reads, design in own)
+        DesignTarget(setup, DesignItems(design, members, design in own), all_reads)
         for design, members in wanted.items()
     ]
 

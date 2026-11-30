@@ -32,7 +32,7 @@ def save_json(path: Path, data: object) -> None:
 
 
 class Workspace:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path) -> None:
         self.root = root.resolve()
         self.input = self.root / "input"
         self.work = self.root / "work"
