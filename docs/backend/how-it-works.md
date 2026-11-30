@@ -4,12 +4,12 @@ What happens to a board game from the moment you upload it until you get the res
 
 ```mermaid
 flowchart TD
-    upload["You upload the game<br/>rulebook, cards and board as PDFs or photos<br/>optional: numbers you already know, such as the play time"]
+    upload["You upload the game<br/>rulebook, cards and board as PDFs<br/>optional: numbers you already know, such as the play time"]
 
     subgraph extraction["Part 1: Extraction - reading the game"]
         look["The AI looks through every page"]
         cut["It cuts out each card, tile and board"]
-        read["It reads the rules and every component<br/>several times, and keeps the answer most reads agree on"]
+        read["It reads the rules and every component<br/>several times, and keeps the answer most reads agree on<br/>a stronger AI checks what the reads disagree on"]
         list["Result: the rules text<br/>and a list of all components"]
         look --> cut --> read --> list
     end

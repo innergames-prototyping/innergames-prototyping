@@ -7,7 +7,7 @@ How one run goes through the backend, from upload to results. Code: `backend/app
 ```mermaid
 flowchart TD
     start["POST /api/runs<br/>files, optional timings, focus, verify"] --> extraction
-    extraction["Extraction<br/>agent session + reader calls"] --> proposal["propose_model<br/>results/game_model_v1.json"]
+    extraction["Extraction<br/>skill session + extract.py"] --> proposal["propose_model<br/>results/game_model_v1.json"]
     proposal --> a{"A in verify?"}
     a -- yes --> waitA["waiting at checkpoint A<br/>rules.md, components.json"]
     waitA -- "continue: approve or replace files" --> copy
@@ -43,52 +43,64 @@ A waiting run frees the one-run slot and survives a restart. `continue` returns 
 
 ## Extraction
 
-The agent makes the judgments and works only through the `extract` tools. Reader calls do the bulk reading: each is a tool-less model call that sees one item or one region.
+The extraction is the `extract-game-components` skill in `.claude/skills/`, run as it is in one Agent SDK session (`backend/app/extraction/skill.py`). The session's orchestrator makes the judgments in the five rounds of the skill's `SKILL.md`. The skill's `extract.py` does the mechanical steps and the bulk reading: tool-less `claude -p` calls that each see one item or one region ([ADR 0014](../decisions/0014-extraction-runs-the-skill-as-it-is.md)).
 
-- System prompt: `backend/app/extraction/prompts/agent.md`
-- User prompt: `Extract the uploaded files: <names>`
-- Models: `INNERGAMES_AGENT_MODEL` and `INNERGAMES_READER_MODEL`, both `haiku` by default
+- System prompt: the body of `SKILL.md` with a short preface, as the skill's `run.sh` gives it
+- User prompt: `Extract the PDFs in this folder.`
+- Model: `INNERGAMES_AGENT_MODEL`, `opus` by default, effort medium. `extract.py` reads with Haiku and uses Sonnet for the arbiter, second opinions and the rules audit; the handover subagent is Sonnet too.
+- Tools: `Bash` only for `extract.py`, `Read`, `Write`, `Edit` and `Agent`. File tools are denied in `.claude/`. No user settings, skills or MCP servers.
+- Budget: 12 dollars, which only stops a run that loops.
+- Folder: `work/skill/` of the run, with a copy of the PDFs and a read-only copy of the skill. Its `results/rules.txt` and `results/components.json` are copied to the run's `results/` as `rules.md` and `components.json`.
 
 ```mermaid
 sequenceDiagram
     participant R as RunManager
-    participant A as Agent session
-    participant T as extract tools
-    participant M as Reader calls
-    R->>A: prompts/agent.md + file names
-    A->>T: render_pdfs, view_images
-    Note over A,T: Round 1, survey
-    A->>T: lines, update_config, crop, group, orient, preview
-    Note over A,T: Round 2, layout and regions
-    A->>T: read
-    T->>M: every design and rules region, until a majority
-    M-->>T: votes
-    T-->>A: check flags
-    Note over A,T: Round 3, kinds and reading
-    A->>T: view_images, update_config, read_rules, check
-    Note over A,T: Round 4, resolve flags
-    A->>T: assemble, cost
-    T-->>A: results/rules.md, results/components.json
-    A-->>R: reply and cost
+    participant O as Orchestrator (Opus)
+    participant X as extract.py
+    participant M as claude -p calls
+    participant S as Subagent (Sonnet)
+    R->>O: SKILL.md + "Extract the PDFs in this folder."
+    O->>X: render
+    Note over O,X: Round 1, survey
+    O->>X: crop, group, orient, preview
+    X->>M: orientation reads
+    Note over O,X: Round 2, layout and rules regions
+    O->>X: read
+    X->>M: every design and rules region until a majority, then arbiter and second opinions
+    M-->>X: votes
+    X-->>O: flags
+    Note over O,X: Round 3, kinds and reading
+    O->>S: work/notes.md, Rounds 4 and 5
+    S->>X: check, rules, assemble, cost
+    X->>M: rules audit
+    Note over S,X: Round 4, resolve flags
+    S-->>O: Round 5 reply
+    O->>X: check, assemble
+    O-->>R: reply and cost
     R->>M: propose_model on the rules text
     M-->>R: results/game_model_v1.json
 ```
 
-| Tool | What it does |
+The last call is not `extract.py`'s: `propose_model` is one reader call through the Agent SDK, with `INNERGAMES_READER_MODEL` (`haiku` by default).
+
+| `extract.py` command | What it does |
 | --- | --- |
-| `render_pdfs` | Renders page images, previews and the text layer |
+| `render` | Renders page images, previews, survey sheets and the text layer |
+| `stitch` | Joins pages into one picture, such as a board printed in parts |
 | `lines` | Prints the cut lines of a grid page |
-| `update_config` | Changes the extraction config |
-| `view_images` | Opens images for the agent |
 | `crop` | Cuts out every item |
 | `group` | Groups identical fronts into designs and matches backs |
 | `orient` | Finds which way each design's text runs |
-| `preview` | Draws the rules regions |
+| `preview` | Draws the rules regions, flags uncovered text and cut region edges |
 | `read` | Reads all designs and rules regions, then runs `check` |
-| `read_rules` | Reads changed rules regions again |
-| `check` | Prints every consistency flag |
-| `assemble` | Writes and validates the results |
-| `cost` | Prints the reader cost so far |
+| `rules` | Reads changed rules regions again |
+| `check` | Prints every flag |
+| `assemble` | Writes and validates the results, then runs the rules audit |
+| `audit` | Runs the rules audit alone |
+| `export` | Writes `results/components.json` from `work/components.json` |
+| `cost` | Prints the cost of the calls so far, per step |
+
+A warning event is added when the session changed its copy of the skill. Cancelling a run stops `extract.py` and its calls too.
 
 ## Analysis
 
@@ -164,8 +176,9 @@ A finished run is its own recording: `run.json`, `events.jsonl` and the output f
   run.json               status
   events.jsonl           events of the whole run
   analysis_request.json  timings and focus from the start
-  input/                 uploaded files
-  work/                  extraction working files
+  input/                 uploaded PDFs
+  work/skill/            the skill session: PDFs, skill copy, its work/ and results/
+  work/proposal.json     cost of the game model proposal
   results/               rules.md, components.json, game_model_v1.json
   analysis/
     00*, 01_*            session input

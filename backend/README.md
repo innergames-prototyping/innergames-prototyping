@@ -3,13 +3,15 @@
 Python backend (FastAPI, Pydantic). A run has two phases: **extraction** and **analysis**. The
 flow, API and checkpoints are in [Pipeline Flow](../docs/backend/pipeline-flow.md).
 
-From the PDFs and images of a board game, extraction makes the rules text (`rules.md`), the list of
-components (`components.json`) and a first game model (`game_model_v1.json`: rules, components,
-action kinds and game variables).
+From the PDFs of a board game, extraction makes the rules text (`rules.md`), the list of components
+(`components.json`) and a first game model (`game_model_v1.json`: rules, components, action kinds
+and game variables).
 
-An agent session (Claude Agent SDK) makes the judgments and works only through app tools. The bulk
-reading is done by many tool-less reader calls. Code: `app/extraction/`, the agent's instructions:
-`app/extraction/prompts/agent.md`.
+The extraction is the `extract-game-components` skill in `.claude/skills/` at the repo root, run as it
+is in a Claude Agent SDK session (`app/extraction/skill.py`). Its orchestrator makes the judgments;
+the skill's `extract.py` does the mechanical steps and the bulk reading, with its own `claude -p`
+calls ([ADR 0014](../docs/decisions/0014-extraction-runs-the-skill-as-it-is.md)). One more model
+call then proposes the game model.
 
 ## Install
 
@@ -17,24 +19,30 @@ reading is done by many tool-less reader calls. Code: `app/extraction/`, the age
 uv sync
 ```
 
-Python 3.13 or newer. Tesseract is optional: when `tesseract` is on the PATH, rules regions are
-also read with OCR; without it that check is skipped.
+Python 3.13 or newer. The extraction also needs on the PATH:
+
+- `claude`, the Claude Code CLI. The skill session and `extract.py` both run it.
+- `nix-shell`. `extract.py` starts its own nix-shell with its Python packages, poppler and
+  Tesseract, so the first run takes a while.
 
 ## Claude access
 
 With `ANTHROPIC_API_KEY` set, Claude Code uses that key. Without it, Claude Code uses the login of
-the local Claude Code installation.
+the local Claude Code installation. This holds for the `claude -p` calls of `extract.py` too.
 
 ## Settings
 
 Environment variables:
 
-| Variable                    | Default         | What it sets                                 |
-| --------------------------- | --------------- | -------------------------------------------- |
-| `INNERGAMES_DATA_DIR`       | `~/.innergames` | Folder with one subfolder per extraction run |
-| `INNERGAMES_AGENT_MODEL`    | `haiku`         | Model of the extraction agent                |
-| `INNERGAMES_READER_MODEL`   | `haiku`         | Model of the tool-less reader calls          |
-| `INNERGAMES_PARALLEL_READS` | `12`            | Reader calls that run at the same time       |
+| Variable                    | Default           | What it sets                                 |
+| --------------------------- | ----------------- | -------------------------------------------- |
+| `INNERGAMES_DATA_DIR`       | `~/.innergames`   | Folder with one subfolder per extraction run |
+| `INNERGAMES_AGENT_MODEL`    | `opus`            | Model of the extraction skill's orchestrator |
+| `INNERGAMES_READER_MODEL`   | `haiku`           | Model of the game model proposal             |
+| `INNERGAMES_ANALYSIS_MODEL` | `claude-opus-5-5` | Model of the analysis session                |
+
+The skill picks the models of its own calls: Haiku for the bulk reading, Sonnet for the arbiter,
+second opinions, rules audit and the handover after Round 3.
 
 ## Run the server
 
@@ -56,14 +64,12 @@ uv run pytest
 
 ```
 uv run python -m app.extraction run rules.pdf cards.pdf [--run-dir DIR]
-uv run python -m app.extraction tool render_pdfs --run-dir DIR
-uv run python -m app.extraction tool update_config --run-dir DIR '{"changes": {"game": {"title": "X"}}}'
 uv run python -m app.extraction propose --run-dir DIR
 ```
 
-`run` does the whole flow, prints every tool call live, then the agent's reply and the cost.
-`tool` runs one step by hand and prints what the agent would see. `propose` makes the game model
-from `results/` of a finished run.
+`run` does the whole flow, prints every tool call of the skill session live, then its reply and the
+cost. A run costs a few dollars and takes a while: try it on a small game first. `propose` makes the
+game model from `results/` of a finished run.
 
 **3. API**, with the server running:
 
@@ -76,8 +82,8 @@ curl http://127.0.0.1:8000/api/extractions/<id>/files/results/rules.md
 curl -X POST http://127.0.0.1:8000/api/extractions/<id>/cancel
 ```
 
-Only `.pdf` (a real PDF), `.png`, `.jpg` and `.jpeg` are accepted; otherwise the answer is 400 and
-names the refused files. A second upload while a run is running gives 409. The state of a run is
+Only PDF files (a `.pdf` that is a real PDF) are accepted, since the skill reads PDFs only; otherwise
+the answer is 400 and names the refused files. A second upload while a run is running gives 409. The state of a run is
 `running`, `done`, `failed`, `cancelled` or `interrupted` (the backend stopped during the run).
 
 ## Run folder
@@ -86,9 +92,11 @@ names the refused files. A second upload while a run is running gives 409. The s
 
 ```
 run.json        status of the run
-events.jsonl    every tool call and text block of the agent
-input/          the uploaded files
-work/           everything the steps make: config.json, page renders, previews, crops, reads,
-                review.html (each rules region beside its text, for a person to check)
+events.jsonl    every tool call and text block of the skill session
+input/          the uploaded PDFs
+work/skill/     the skill session's folder: a copy of the PDFs, a read-only copy of the skill,
+                and what the skill makes in work/ (config.json, renders, crops, reads,
+                review.html with each rules region beside its text) and results/
+work/proposal.json   the cost of the game model proposal
 results/        rules.md, components.json, game_model_v1.json
 ```
