@@ -10,12 +10,14 @@ from .work_types import RegionConflict, SpellingFlag, UnresolvedSpan
 from .workspace import Workspace
 
 
-def region_conflicts(ws: Workspace, cfg: ExtractionConfig) -> tuple[list[RegionConflict], int, int]:
+def region_conflicts(
+    workspace: Workspace, config: ExtractionConfig
+) -> tuple[list[RegionConflict], int, int]:
     """Writes work/rules/region_NN.txt, the merged text of each region. Returns the regions that
     need a look, how many were confirmed by Tesseract after one read, and how many were not but
     had identical reads."""
-    folder = ws.work / "rules"
-    keys = region_keys(cfg)
+    folder = workspace.work / "rules"
+    keys = region_keys(config)
     conflicts: list[RegionConflict] = []
     confirmed, identical = 0, 0
     for i, key in keys.items():
@@ -35,7 +37,7 @@ def region_conflicts(ws: Workspace, cfg: ExtractionConfig) -> tuple[list[RegionC
                 {"kept": "", "alternatives": ["(no read succeeded; call `read_rules` again)"]}
             ]
         if unresolved or spelling:
-            image = ws.rel(folder / f"region_{i:02d}.png")
+            image = workspace.rel(folder / f"region_{i:02d}.png")
             conflicts.append(
                 {
                     "region": i,

@@ -73,11 +73,11 @@ def size_outliers(found: list[Found]) -> dict[str, float]:
     }
 
 
-def page_image(ws: Workspace, stem: str, page: int) -> Image.Image:
+def page_image(workspace: Workspace, stem: str, page: int) -> Image.Image:
     """The rendered page. Raises `ExtractionError` before `render_pdfs`."""
-    path = ws.page_image(stem, page)
+    path = workspace.page_image(stem, page)
     if not path.exists():
-        raise ExtractionError(f"{ws.rel(path)} does not exist; call `render_pdfs` first")
+        raise ExtractionError(f"{workspace.rel(path)} does not exist; call `render_pdfs` first")
     return Image.open(path).convert("RGB")
 
 
@@ -91,12 +91,12 @@ class _Pages:
     """The number of items in each row of the front page, to find the backs on the back page."""
 
 
-def crop_page(ws: Workspace, layout: Layout) -> tuple[list[ItemEntry], list[str]]:
+def crop_page(workspace: Workspace, layout: Layout) -> tuple[list[ItemEntry], list[str]]:
     """Cuts every item out of one layout's page (and its back page). Returns manifest entries and
     the lines for the tool output."""
     stem = Path(layout.file).stem
-    front = page_image(ws, stem, layout.page)
-    back = page_image(ws, stem, layout.back_page) if layout.back_page else None
+    front = page_image(workspace, stem, layout.page)
+    back = page_image(workspace, stem, layout.back_page) if layout.back_page else None
     found = [item for item in detect(front, layout) if f"r{item[2]}c{item[3]}" not in layout.skip]
     pages = _Pages(front, back, Counter(row for _, _, row, _ in found))
     overlay, scale = outline_overlay(front)
@@ -104,7 +104,7 @@ def crop_page(ws: Workspace, layout: Layout) -> tuple[list[ItemEntry], list[str]
     entries: list[ItemEntry] = []
     thumbs: list[tuple[str, Image.Image]] = []
     for item in found:
-        cut_out = _cut_item(ws, layout, pages, item)
+        cut_out = _cut_item(workspace, layout, pages, item)
         if cut_out is None:
             continue
         entry, upright = cut_out
@@ -114,25 +114,25 @@ def crop_page(ws: Workspace, layout: Layout) -> tuple[list[ItemEntry], list[str]
         scaled = [side * scale for side in item[0]]
         draw.rectangle(scaled, outline="red", width=2)
         draw.text((scaled[0] + 4, scaled[1] + 3), label, fill="red")
-    overlay_path = ws.work / "preview" / f"items_{stem}_p{layout.page}.png"
+    overlay_path = workspace.work / "preview" / f"items_{stem}_p{layout.page}.png"
     overlay_path.parent.mkdir(parents=True, exist_ok=True)
     overlay.save(overlay_path)
-    return entries, _page_lines(ws, layout, thumbs, found)
+    return entries, _page_lines(workspace, layout, thumbs, found)
 
 
 def _page_lines(
-    ws: Workspace, layout: Layout, thumbs: list[tuple[str, Image.Image]], found: list[Found]
+    workspace: Workspace, layout: Layout, thumbs: list[tuple[str, Image.Image]], found: list[Found]
 ) -> list[str]:
     """Saves the contact sheet of a page and returns the lines for the tool output."""
     stem = Path(layout.file).stem
     row_lengths = Counter(row for _, _, row, _ in found)
-    overlay_path = ws.work / "preview" / f"items_{stem}_p{layout.page}.png"
-    sheet = contact_sheet(thumbs, ws.work / "contact" / f"{stem}_p{layout.page}.png")
+    overlay_path = workspace.work / "preview" / f"items_{stem}_p{layout.page}.png"
+    sheet = contact_sheet(thumbs, workspace.work / "contact" / f"{stem}_p{layout.page}.png")
     lines = [
         f"{stem} p{layout.page}: {len(thumbs)} items in {len(row_lengths)} rows "
         f"{dict(sorted(row_lengths.items()))}",
-        f"    outlines on the page: {ws.rel(overlay_path)}",
-        f"    contact sheet: {ws.rel(sheet)}",
+        f"    outlines on the page: {workspace.rel(overlay_path)}",
+        f"    contact sheet: {workspace.rel(sheet)}",
     ]
     if outliers := size_outliers(found):
         lines.append(
@@ -143,7 +143,7 @@ def _page_lines(
 
 
 def _cut_item(
-    ws: Workspace, layout: Layout, pages: _Pages, item: Found
+    workspace: Workspace, layout: Layout, pages: _Pages, item: Found
 ) -> tuple[ItemEntry, Image.Image] | None:
     """Cuts one item and its back out of the pages and saves them. Returns its manifest entry
     and its upright front, or None when the cut is empty."""
@@ -154,7 +154,7 @@ def _cut_item(
     rotations = layout.rotate_items
     degrees = rotations.get(f"r{row}c{col}", rotations.get(f"r{row}", layout.rotate))
     key = item_key(Path(layout.file).stem, layout.page, row, col)
-    folder = ws.item_dir(key)
+    folder = workspace.item_dir(key)
     folder.mkdir(parents=True, exist_ok=True)
     upright, tilt = level(rotate(cell, degrees))
     upright.save(folder / "front.png")
@@ -197,21 +197,21 @@ def _cut_back(
 # ---------------------------------------------------------------- the tool
 
 
-def crop_items(ws: Workspace) -> str:
+def crop_items(workspace: Workspace) -> str:
     """Finds every item on the configured pages, cuts it out and writes work/items.json."""
-    config = ws.load_config()
-    items_folder = ws.work / "items"
+    config = workspace.load_config()
+    items_folder = workspace.work / "items"
     if items_folder.exists():
         shutil.rmtree(items_folder)
     manifest: list[ItemEntry] = []
     lines: list[str] = []
     for number, layout in enumerate(config.layouts, 1):
         if layout.method == "files":
-            entries, layout_lines = crop_files(ws, layout, number)
+            entries, layout_lines = crop_files(workspace, layout, number)
         else:
-            entries, layout_lines = crop_page(ws, layout)
+            entries, layout_lines = crop_page(workspace, layout)
         manifest += entries
         lines += layout_lines
-    save_json(ws.work / "items.json", manifest)
+    save_json(workspace.work / "items.json", manifest)
     lines.append(f"{len(manifest)} items")
     return "\n".join(lines)

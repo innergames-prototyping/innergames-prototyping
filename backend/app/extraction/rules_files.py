@@ -16,10 +16,10 @@ from .workspace import Workspace
 log = logging.getLogger(__name__)
 
 
-def region_keys(cfg: ExtractionConfig) -> dict[int, str]:
+def region_keys(config: ExtractionConfig) -> dict[int, str]:
     """A hash of each region's definition. Reads are stored under it, so editing or reordering
     regions never reuses a read of a different crop."""
-    return {i: region_key(region) for i, region in enumerate(cfg.rules_regions)}
+    return {i: region_key(region) for i, region in enumerate(config.rules_regions)}
 
 
 def region_key(region: RulesRegion) -> str:
@@ -28,13 +28,13 @@ def region_key(region: RulesRegion) -> str:
     return hashlib.sha1(definition.encode()).hexdigest()[:12]
 
 
-def rules_setup(ws: Workspace, cfg: ExtractionConfig) -> dict[int, Image.Image]:
+def rules_setup(workspace: Workspace, config: ExtractionConfig) -> dict[int, Image.Image]:
     """Cuts every region out of its page render and saves it as work/rules/region_NN.png."""
-    folder = ws.work / "rules"
+    folder = workspace.work / "rules"
     (folder / "reads").mkdir(parents=True, exist_ok=True)
     crops: dict[int, Image.Image] = {}
-    for i, region in enumerate(cfg.rules_regions):
-        page = Image.open(ws.page_image(Path(region.file).stem, region.page))
+    for i, region in enumerate(config.rules_regions):
+        page = Image.open(workspace.page_image(Path(region.file).stem, region.page))
         crop = rotate(page.crop(regions.region_box(region.box, page.size)), region.rotate)
         crop.save(folder / f"region_{i:02d}.png")
         crops[i] = crop

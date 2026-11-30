@@ -34,7 +34,7 @@ class AgentResult:
 
 
 async def run_agent(
-    ws: Workspace,
+    workspace: Workspace,
     settings: Settings,
     reader: Reader,
     limits: ReadLimits,
@@ -44,13 +44,13 @@ async def run_agent(
     options = isolated_options(
         system_prompt=PROMPT_FILE.read_text(),
         model=settings.agent_model,
-        cwd=ws.root,
+        cwd=workspace.root,
         extras=SessionExtras(
-            mcp_servers={SERVER_NAME: build_server(ws, reader, limits)},
+            mcp_servers={SERVER_NAME: build_server(workspace, reader, limits)},
             allowed_tools=allowed_tool_names(),
         ),
     )
-    prompt = f"Extract the uploaded files: {', '.join(ws.uploaded_files())}"
+    prompt = f"Extract the uploaded files: {', '.join(workspace.uploaded_files())}"
     reply, result = "", None
     async for message in query(prompt=prompt, options=options):
         if isinstance(message, AssistantMessage):

@@ -38,7 +38,7 @@ class RunStore:
         if not self.settings.runs_dir.exists():
             return []
         ids = sorted(
-            (p.name for p in self.settings.runs_dir.iterdir() if RUN_ID.match(p.name)),
+            (path.name for path in self.settings.runs_dir.iterdir() if RUN_ID.match(path.name)),
             reverse=True,
         )
         return [self.get(run_id) for run_id in ids if (self._folder(run_id) / "run.json").exists()]
@@ -60,12 +60,14 @@ class RunStore:
             raise RunNotFoundError(run_id)
         return self.settings.runs_dir / run_id
 
-    def _save(self, ws: Workspace, status: RunStatus) -> None:
+    def _save(self, workspace: Workspace, status: RunStatus) -> None:
         from . import cost
 
-        status.results = sorted(ws.rel(p) for p in ws.results.iterdir() if p.is_file())
-        status.reads_cost_usd = cost.total_cost(ws)
-        (ws.root / "run.json").write_text(status.model_dump_json(indent=1))
+        status.results = sorted(
+            workspace.rel(path) for path in workspace.results.iterdir() if path.is_file()
+        )
+        status.reads_cost_usd = cost.total_cost(workspace)
+        (workspace.root / "run.json").write_text(status.model_dump_json(indent=1))
 
 
 class EventLog:

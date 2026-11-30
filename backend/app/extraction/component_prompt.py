@@ -22,8 +22,8 @@ def _kind_schema(kind: Kind) -> JsonObject:
     return {
         "type": ["object", "null"],
         "additionalProperties": False,
-        "required": [f.name for f in kind.fields],
-        "properties": {f.name: field_schema(f) for f in kind.fields},
+        "required": [field.name for field in kind.fields],
+        "properties": {field.name: field_schema(field) for field in kind.fields},
     }
 
 
@@ -40,11 +40,11 @@ ANSWER_KEYS = [
 ]
 
 
-def reader_schema(cfg: ExtractionConfig, own_back: bool = False) -> JsonObject:
+def reader_schema(config: ExtractionConfig, own_back: bool = False) -> JsonObject:
     """The JSON schema of a reader's answer about one component (`work_types.ComponentAnswer`).
 
     `own_back` adds `back_text`, the text of a back that belongs to this component alone."""
-    kind_ids = [k.id for k in cfg.kinds]
+    kind_ids = [kind.id for kind in config.kinds]
     required = list(ANSWER_KEYS)
     properties: JsonObject = {
         "observations": {"type": "string"},
@@ -55,7 +55,7 @@ def reader_schema(cfg: ExtractionConfig, own_back: bool = False) -> JsonObject:
             "type": "object",
             "additionalProperties": False,
             "required": kind_ids,
-            "properties": {k.id: _kind_schema(k) for k in cfg.kinds},
+            "properties": {kind.id: _kind_schema(kind) for kind in config.kinds},
         },
         "text": {"type": ["string", "null"]},
         "misspelled": {"type": "array", "items": {"type": "string"}},
@@ -138,7 +138,7 @@ def _kind_lines(kind: Kind) -> list[str]:
 
 
 def reader_prompt(
-    cfg: ExtractionConfig,
+    config: ExtractionConfig,
     has_back: bool,
     own_back: bool = False,
     grid: tuple[int, int] = (0, 0),
@@ -155,7 +155,7 @@ def reader_prompt(
     if own_back:
         lines.append(OWN_BACK_LINE)
     lines += ["", "Possible kinds of component:"]
-    for kind in cfg.kinds:
+    for kind in config.kinds:
         lines += _kind_lines(kind)
     lines += ["- kind `other`: it matches none of the above.", "", *ANSWER_INSTRUCTIONS]
     if own_back:

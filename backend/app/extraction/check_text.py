@@ -9,7 +9,7 @@ from .orient import ORIENTATION_NEXT
 from .workspace import Workspace
 
 
-def format_report(ws: Workspace, report: CheckReport) -> str:
+def format_report(workspace: Workspace, report: CheckReport) -> str:
     """The text the agent sees: a summary, then every open problem with how to solve it."""
     lines = [
         f"designs: {report.design_count}, settled: {report.settled}, "
@@ -30,9 +30,8 @@ def format_report(ws: Workspace, report: CheckReport) -> str:
     lines += [f"CHECK {check}" for check in report.checks]
     lines += _with_help([f"CHECK {check}" for check in report.back_checks], "back")
     lines += _with_help([f"CHECK {check}" for check in report.count_checks], "count")
-    lines.append(
-        f"total cost so far: ${total_cost(ws):.4f}; details in {ws.rel(ws.work / 'check.json')}"
-    )
+    details = workspace.rel(workspace.work / "check.json")
+    lines.append(f"total cost so far: ${total_cost(workspace):.4f}; details in {details}")
     return "\n".join(lines)
 
 

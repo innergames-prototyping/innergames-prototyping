@@ -40,7 +40,7 @@ def _vote_text(texts: list[str | None]) -> tuple[str | None, list[UnresolvedSpan
 
 
 def resolve(
-    cfg: ExtractionConfig, reads: list[ComponentRead], kind: str | None = None
+    config: ExtractionConfig, reads: list[ComponentRead], kind: str | None = None
 ) -> tuple[VotedValues, list[str], bool]:
     """Per-attribute majority over a design's reads. Returns (values, unsettled, text_settled).
 
@@ -64,7 +64,7 @@ def resolve(
         unsettled.append("title")
         votes["title"] = [answer["title"] for answer in same]
 
-    kind_def = next((known for known in cfg.kinds if known.id == kind), None)
+    kind_def = next((known for known in config.kinds if known.id == kind), None)
     values["fields"], field_votes = _vote_fields(kind_def.fields if kind_def else [], kind, same)
     unsettled += field_votes
     votes |= field_votes
@@ -100,9 +100,9 @@ def _vote_fields(
     return values, votes
 
 
-def override_values(cfg: ExtractionConfig, design: str) -> dict[str, object]:
+def override_values(config: ExtractionConfig, design: str) -> dict[str, object]:
     """The values the agent set for a design or an item key; {} when it set none."""
-    override = cfg.overrides.get(design)
+    override = config.overrides.get(design)
     return override.set if override else {}
 
 
@@ -127,38 +127,38 @@ def apply_override(values: VotedValues, set_values: dict[str, object]) -> None:
 
 def _unanimous(reads: list[ComponentRead], unsettled: list[str]) -> bool:
     """All reads gave the same answer, or at least the same kind and fields with all settled."""
-    if all(r["output"] == reads[0]["output"] for r in reads):
+    if all(read["output"] == reads[0]["output"] for read in reads):
         return True
-    same_fields = len({json.dumps(r["output"]["fields"], sort_keys=True) for r in reads}) == 1
-    same_kind = len({r["output"]["kind"] for r in reads}) == 1
+    same_fields = len({json.dumps(read["output"]["fields"], sort_keys=True) for read in reads}) == 1
+    same_kind = len({read["output"]["kind"] for read in reads}) == 1
     return not unsettled and same_fields and same_kind
 
 
 def build_resolved(
-    ws: Workspace, cfg: ExtractionConfig
+    workspace: Workspace, config: ExtractionConfig
 ) -> tuple[Groups, dict[str, ResolvedDesign]]:
     """The groups, and for each design its voted values with how sure they are.
 
     Raises `ExtractionError` when there are no designs yet."""
-    groups = require_groups(ws)
-    index = read_index(ws, cfg)
+    groups = require_groups(workspace)
+    index = read_index(workspace, config)
     designs: dict[str, ResolvedDesign] = {}
     for design, members in groups["designs"].items():
         reads = design_reads(index, members)
         if not reads:
             designs[design] = {"members": members, "reads": 0, "unsettled": ["unread"]}
             continue
-        designs[design] = _resolve_design(cfg, design, members, reads)
+        designs[design] = _resolve_design(config, design, members, reads)
     return groups, designs
 
 
 def _resolve_design(
-    cfg: ExtractionConfig, design: str, members: list[str], reads: list[ComponentRead]
+    config: ExtractionConfig, design: str, members: list[str], reads: list[ComponentRead]
 ) -> ResolvedDesign:
-    override = override_values(cfg, design)
-    voted, unsettled, text_settled = resolve(cfg, reads, override_kind(override))
+    override = override_values(config, design)
+    voted, unsettled, text_settled = resolve(config, reads, override_kind(override))
     unanimous = _unanimous(reads, unsettled)
-    ok, majority, _ = vote([r["output"]["kind"] for r in reads])
+    ok, majority, _ = vote([read["output"]["kind"] for read in reads])
     values: ResolvedDesign = {
         **voted,
         "members": members,
@@ -166,14 +166,18 @@ def _resolve_design(
         "unsettled": unsettled,
         "orientation": orientation(reads),
         "read_kind": json.loads(majority) if ok else None,
-        "mismatch": [(r["output"]["kind"], r["output"].get("mismatch", "")) for r in reads],
+        "mismatch": [
+            (read["output"]["kind"], read["output"].get("mismatch", "")) for read in reads
+        ],
     }
-    overridden = design in cfg.overrides
+    overridden = design in config.overrides
     if overridden:
         apply_override(values, override)
-        unsettled = [u for u in unsettled if u not in override]
+        unsettled = [field for field in unsettled if field not in override]
     proofs: list[Proof] = [
-        {"printed": w, "context": ""} for r in reads for w in r["output"].get("misspelled") or []
+        {"printed": word, "context": ""}
+        for read in reads
+        for word in read["output"].get("misspelled") or []
     ]
     printed = [values.get("title"), values.get("text"), values.get("back")]
     values["spelling"] = spelling_flags("\n".join(part or "" for part in printed), proofs)

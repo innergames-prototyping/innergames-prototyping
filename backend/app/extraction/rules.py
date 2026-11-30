@@ -47,7 +47,7 @@ def tesseract_installed() -> bool:
     return shutil.which("tesseract") is not None
 
 
-def ocr_region(ws: Workspace, region: RulesRegion) -> str:
+def ocr_region(workspace: Workspace, region: RulesRegion) -> str:
     """Tesseract's transcription of a rules region, from the page rendered at 400 dpi and
     thresholded (its best setting in tests). Free, and wrong in different places than the model
     readers: it keeps typos but garbles pictured forms and text between pictures.
@@ -56,9 +56,9 @@ def ocr_region(ws: Workspace, region: RulesRegion) -> str:
     tesseract = shutil.which("tesseract")
     if tesseract is None:
         return ""
-    page = render_page(ws.input_file(region.file), region.page, 400).convert("L")
+    page = render_page(workspace.input_file(region.file), region.page, 400).convert("L")
     crop = rotate(page.crop(regions.region_box(region.box, page.size)), region.rotate)
-    crop = crop.point(lambda v: 255 if v > 160 else 0)
+    crop = crop.point(lambda value: 255 if value > 160 else 0)
     png = io.BytesIO()
     crop.save(png, "PNG")
     done = subprocess.run(
@@ -123,7 +123,7 @@ class RegionTarget(ReadTarget):
     def _reads_disagree(self) -> bool:
         """The reads differ in words and, from the third read on, the merge has no clear winner."""
         reads = self.reads
-        if len({tuple(tokens(t)) for t in reads}) == 1:
+        if len({tuple(tokens(text)) for text in reads}) == 1:
             return False
         return len(reads) < 3 or bool(merge_reads(reads)[1])
 
@@ -132,21 +132,21 @@ class RegionTarget(ReadTarget):
             return []
         self._proofed = True
         return [
-            self._proof_task(half, n)
+            self._proof_task(half, number)
             for half in range(2)
-            for n in range(self.limits.min_reads)
-            if not (self._folder / f"{self.key}.proof{half}_{n}.json").exists()
+            for number in range(self.limits.min_reads)
+            if not (self._folder / f"{self.key}.proof{half}_{number}.json").exists()
         ]
 
     # -- the calls
 
     def _read_task(self) -> Read:
-        n = self._next_index
+        number = self._next_index
         self._next_index += 1
-        return lambda: self._read(n)
+        return lambda: self._read(number)
 
-    def _proof_task(self, half: int, n: int) -> Read:
-        return lambda: self._proof(half, n)
+    def _proof_task(self, half: int, number: int) -> Read:
+        return lambda: self._proof(half, number)
 
     async def _ocr(self) -> None:
         try:
@@ -158,42 +158,42 @@ class RegionTarget(ReadTarget):
         self._ocr_path.write_text(text)
         self.ocr = text
 
-    async def _read(self, n: int) -> None:
+    async def _read(self, number: int) -> None:
         prompt = RULES_PROMPT
         if self.region.note:
             prompt += f"\n\nNote for this region: {self.region.note}"
         answer = await self.reader.ask([enlarged(self.crop)], prompt, None)
         text = space_dots(html.unescape(text_output(answer)))
         record = {"text": text, "cost_usd": answer.cost_usd, "model": self.reader.model}
-        save_json(self._folder / f"{self.key}.read{n}.json", record)
+        save_json(self._folder / f"{self.key}.read{number}.json", record)
         self.reads.append(text)
         self.cost_usd += answer.cost_usd
 
-    async def _proof(self, half: int, n: int) -> None:
+    async def _proof(self, half: int, number: int) -> None:
         image = enlarged(halves(self.crop)[half])
         answer = await self.reader.ask([image], PROOF_PROMPT, PROOF_SCHEMA)
         record = {**object_output(answer), "cost_usd": answer.cost_usd, "model": self.reader.model}
-        save_json(self._folder / f"{self.key}.proof{half}_{n}.json", record)
+        save_json(self._folder / f"{self.key}.proof{half}_{number}.json", record)
         self.cost_usd += answer.cost_usd
 
 
 def region_targets(
-    ws: Workspace, cfg: ExtractionConfig, reader: Reader, limits: ReadLimits
+    workspace: Workspace, config: ExtractionConfig, reader: Reader, limits: ReadLimits
 ) -> list[RegionTarget]:
     """One target per rules region. Saves the crop of each region first."""
-    crops = rules_setup(ws, cfg)
-    setup = ReadSetup(ws, cfg, reader, limits)
-    return [RegionTarget(setup, i, cfg.rules_regions[i], crop) for i, crop in crops.items()]
+    crops = rules_setup(workspace, config)
+    setup = ReadSetup(workspace, config, reader, limits)
+    return [RegionTarget(setup, i, config.rules_regions[i], crop) for i, crop in crops.items()]
 
 
 # ---------------------------------------------------------------- the report
 
 
-def rules_report(ws: Workspace, cfg: ExtractionConfig) -> str:
-    conflicts, confirmed, identical = region_conflicts(ws, cfg)
-    keys = region_keys(cfg)
-    save_json(ws.work / "rules_conflicts.json", conflicts)
-    save_json(ws.work / "rules" / "regions.json", keys)
+def rules_report(workspace: Workspace, config: ExtractionConfig) -> str:
+    conflicts, confirmed, identical = region_conflicts(workspace, config)
+    keys = region_keys(config)
+    save_json(workspace.work / "rules_conflicts.json", conflicts)
+    save_json(workspace.work / "rules" / "regions.json", keys)
 
     lines = [
         f"{len(keys)} regions transcribed; {confirmed} confirmed by Tesseract after one read, "
@@ -202,21 +202,21 @@ def rules_report(ws: Workspace, cfg: ExtractionConfig) -> str:
     if not tesseract_installed():
         lines.append(NO_TESSERACT)
     lines += conflict_lines(conflicts)
-    if any(c["unresolved"] for c in conflicts):
+    if any(conflict["unresolved"] for conflict in conflicts):
         lines.append(HELP["no_majority"])
-    if any(c["spelling"] for c in conflicts):
+    if any(conflict["spelling"] for conflict in conflicts):
         lines.append(HELP["rules_spelling"])
     lines.append(
-        f"details in {ws.rel(ws.work / 'rules_conflicts.json')}; "
-        f"total cost so far: ${total_cost(ws):.4f}"
+        f"details in {workspace.rel(workspace.work / 'rules_conflicts.json')}; "
+        f"total cost so far: ${total_cost(workspace):.4f}"
     )
-    lines.append(regions.preview_regions(ws))
+    lines.append(regions.preview_regions(workspace))
     return "\n".join(lines)
 
 
-async def read_rules(ws: Workspace, reader: Reader, limits: ReadLimits) -> str:
-    cfg = ws.load_config()
-    targets = region_targets(ws, cfg, reader, limits)
+async def read_rules(workspace: Workspace, reader: Reader, limits: ReadLimits) -> str:
+    config = workspace.load_config()
+    targets = region_targets(workspace, config, reader, limits)
     await run_reads(list(targets), limits.parallel)
-    spent = sum(t.cost_usd for t in targets)
-    return f"spent ${spent:.4f} on rules reads this run\n" + rules_report(ws, cfg)
+    spent = sum(target.cost_usd for target in targets)
+    return f"spent ${spent:.4f} on rules reads this run\n" + rules_report(workspace, config)

@@ -9,14 +9,14 @@ from .work_types import RegionConflict
 from .workspace import Workspace
 
 
-def write_review(ws: Workspace, cfg: ExtractionConfig) -> Path:
+def write_review(workspace: Workspace, config: ExtractionConfig) -> Path:
     """Each rules region beside its transcription, with fixes and flags, for a final read by a
     person."""
-    flags = {conflict["region"]: conflict for conflict in load_rules_conflicts(ws)}
+    flags = {conflict["region"]: conflict for conflict in load_rules_conflicts(workspace)}
     parts = []
-    for i, region in enumerate(cfg.rules_regions):
-        text = escape((ws.work / "rules" / f"region_{i:02d}.txt").read_text())
-        for fix in cfg.rules_fixes:
+    for i, region in enumerate(config.rules_regions):
+        text = escape((workspace.work / "rules" / f"region_{i:02d}.txt").read_text())
+        for fix in config.rules_fixes:
             text = text.replace(escape(fix.find), f"<mark>{escape(fix.replace)}</mark>")
         flag: RegionConflict | None = flags.get(i)
         notes = [
@@ -33,7 +33,7 @@ def write_review(ws: Workspace, cfg: ExtractionConfig) -> Path:
             + "".join(f"<p class=flag>{note}</p>" for note in notes)
             + f"<div class=row><img src='rules/region_{i:02d}.png'><pre>{text}</pre></div>"
         )
-    path = ws.work / "review.html"
+    path = workspace.work / "review.html"
     path.write_text(
         "<!doctype html><meta charset=utf-8><title>Rules review</title><style>"
         "body{font-family:sans-serif;margin:16px}"

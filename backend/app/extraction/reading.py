@@ -13,10 +13,10 @@ from .work_files import require_groups
 from .workspace import Workspace
 
 
-def _stopped_early(ws: Workspace, cfg: ExtractionConfig) -> list[str]:
+def _stopped_early(workspace: Workspace, config: ExtractionConfig) -> list[str]:
     """Kinds whose reading stopped because most reads say the description does not fit."""
-    groups = require_groups(ws)
-    index = read_index(ws, cfg)
+    groups = require_groups(workspace)
+    index = read_index(workspace, config)
     reads = {design: design_reads(index, members) for design, members in groups["designs"].items()}
     stopped = mismatched_kinds(reads)
     if not stopped:
@@ -28,26 +28,26 @@ def _stopped_early(ws: Workspace, cfg: ExtractionConfig) -> list[str]:
 
 
 async def read_all(
-    ws: Workspace, reader: Reader, limits: ReadLimits, designs: list[str] | None = None
+    workspace: Workspace, reader: Reader, limits: ReadLimits, designs: list[str] | None = None
 ) -> str:
     """Reads the designs (only `designs`, when given) and, unless that filter is set, the rules
     regions, in one queue. Ends with the rules report and the check, or, when designs are read
     sideways, with what to turn."""
-    cfg = ws.load_config()
-    targets: list[ReadTarget] = list(design_targets(ws, cfg, reader, limits, designs))
-    read_rules_too = bool(cfg.rules_regions) and not designs
+    config = workspace.load_config()
+    targets: list[ReadTarget] = list(design_targets(workspace, config, reader, limits, designs))
+    read_rules_too = bool(config.rules_regions) and not designs
     if read_rules_too:
-        targets += region_targets(ws, cfg, reader, limits)
+        targets += region_targets(workspace, config, reader, limits)
 
     lines = [f"reading with {limits.parallel} parallel readers"]
     await run_reads(targets, limits.parallel)
-    spent = sum(t.cost_usd for t in targets)  # type: ignore[attr-defined]
+    spent = sum(target.cost_usd for target in targets)  # type: ignore[attr-defined]
     lines.append(f"spent ${spent:.4f} on reads this run")
-    lines += _stopped_early(ws, cfg)
+    lines += _stopped_early(workspace, config)
     if read_rules_too:
-        lines.append(rules_report(ws, cfg))
+        lines.append(rules_report(workspace, config))
 
-    sideways = orientation_report(ws, build_resolved(ws, cfg)[1])
+    sideways = orientation_report(workspace, build_resolved(workspace, config)[1])
     if sideways:
         return "\n".join([*lines, *sideways, ORIENTATION_NEXT])
-    return "\n".join([*lines, run_check(ws)])
+    return "\n".join([*lines, run_check(workspace)])

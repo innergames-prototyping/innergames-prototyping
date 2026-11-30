@@ -49,24 +49,24 @@ def _load_request(workspace: Workspace) -> AnalysisRequest:
     return AnalysisRequest(request.get("timings"), request.get("focus"))
 
 
-def _replace_results(ws: Workspace, steering: CheckpointASteering | None) -> None:
+def _replace_results(workspace: Workspace, steering: CheckpointASteering | None) -> None:
     if steering is None:
         return
     if steering.components is not None:
         try:
             if not isinstance(json.loads(steering.components), dict):
                 raise ValueError
-        except ValueError as e:
-            raise AnalysisError("components.json must be a JSON object") from e
+        except ValueError as error:
+            raise AnalysisError("components.json must be a JSON object") from error
     if steering.rules is not None:
         try:
             if not steering.rules.decode().strip():
                 raise ValueError
-        except ValueError as e:
-            raise AnalysisError("rules.md must be text and not empty") from e
-        (ws.results / "rules.md").write_bytes(steering.rules)
+        except ValueError as error:
+            raise AnalysisError("rules.md must be text and not empty") from error
+        (workspace.results / "rules.md").write_bytes(steering.rules)
     if steering.components is not None:
-        (ws.results / "components.json").write_bytes(steering.components)
+        (workspace.results / "components.json").write_bytes(steering.components)
 
 
 class RunManager(RunPhases):
@@ -89,18 +89,18 @@ class RunManager(RunPhases):
         if analysis:
             check_designer_numbers(analysis.timings, analysis.focus)
         run_id = _new_id()
-        ws = Workspace(self.settings.runs_dir / run_id).create()
+        workspace = Workspace(self.settings.runs_dir / run_id).create()
         for name, data in files.items():
-            (ws.input / Path(name).name).write_bytes(data)
+            (workspace.input / Path(name).name).write_bytes(data)
         status = RunStatus(
             id=run_id,
             state="running",
-            files=ws.uploaded_files(),
+            files=workspace.uploaded_files(),
             started=now(),
             activity="start",
             verify=verify or [],
         )
-        self._launch(ws, status, analysis)
+        self._launch(workspace, status, analysis)
         return status
 
     def start_analysis(
@@ -118,11 +118,11 @@ class RunManager(RunPhases):
         missing = [name for name in UPSTREAM if not (source.results / name).is_file()]
         if missing:
             raise AnalysisError(f"run {source_run} has no {', '.join(missing)}")
-        ws = Workspace(self.settings.runs_dir / _new_id()).create()
+        workspace = Workspace(self.settings.runs_dir / _new_id()).create()
         for name in UPSTREAM:
-            shutil.copy(source.results / name, ws.results / name)
+            shutil.copy(source.results / name, workspace.results / name)
         status = RunStatus(
-            id=ws.root.name,
+            id=workspace.root.name,
             state="running",
             files=[],
             started=now(),
@@ -131,7 +131,7 @@ class RunManager(RunPhases):
             source_run=source_run,
             verify=verify or [],
         )
-        self._launch(ws, status, analysis)
+        self._launch(workspace, status, analysis)
         return status
 
     def continue_run(
@@ -142,47 +142,52 @@ class RunManager(RunPhases):
         if status.state != "waiting":
             raise RunNotWaitingError(f"run {run_id} is {status.state}")
         self._check_free()
-        ws = Workspace(self._folder(run_id))
+        workspace = Workspace(self._folder(run_id))
         if status.checkpoint == "A":
             if isinstance(steering, Steering):
                 raise AnalysisError("checkpoint A takes a replaced rules.md or components.json")
-            _replace_results(ws, steering)
-            analysis = _load_request(ws)
-            flow = partial(self._run_analysis, ws, status, analysis)
+            _replace_results(workspace, steering)
+            analysis = _load_request(workspace)
+            flow = partial(self._run_analysis, workspace, status, analysis)
         else:
             if isinstance(steering, CheckpointASteering):
                 raise AnalysisError("checkpoint B takes numbers, answers or a note, not files")
             steering = steering or Steering()
             check_designer_numbers(steering.timings, steering.focus)
-            flow = partial(self._resume_analysis, ws, status, steering)
+            flow = partial(self._resume_analysis, workspace, status, steering)
         status.state, status.checkpoint, status.checkpoint_files = "running", None, []
         status.finished = None
-        self._save(ws, status)
+        self._save(workspace, status)
         self._active_id = run_id
-        self._task = asyncio.create_task(self._run(ws, status, flow))
+        self._task = asyncio.create_task(self._run(workspace, status, flow))
         return status
 
-    def _launch(self, ws: Workspace, status: RunStatus, analysis: AnalysisRequest | None) -> None:
+    def _launch(
+        self, workspace: Workspace, status: RunStatus, analysis: AnalysisRequest | None
+    ) -> None:
         if analysis:
             save_json(
-                ws.root / REQUEST_FILE, {"timings": analysis.timings, "focus": analysis.focus}
+                workspace.root / REQUEST_FILE,
+                {"timings": analysis.timings, "focus": analysis.focus},
             )
-        self._save(ws, status)
+        self._save(workspace, status)
         self._active_id = status.id
 
         async def flow(on_event: EventSink) -> None:
             if status.phase == "extraction":
-                await self._run_extraction(ws, status, on_event)
+                await self._run_extraction(workspace, status, on_event)
                 if status.state != "running" or not analysis:
                     return
                 if "A" in status.verify:
-                    self._wait(ws, status, "A", ["results/rules.md", "results/components.json"])
+                    self._wait(
+                        workspace, status, "A", ["results/rules.md", "results/components.json"]
+                    )
                     on_event("checkpoint", "A")
                     return
             if analysis:
-                await self._run_analysis(ws, status, analysis, on_event)
+                await self._run_analysis(workspace, status, analysis, on_event)
 
-        self._task = asyncio.create_task(self._run(ws, status, flow))
+        self._task = asyncio.create_task(self._run(workspace, status, flow))
 
     def _check_free(self) -> None:
         if self._active_id is not None:
@@ -194,9 +199,9 @@ class RunManager(RunPhases):
         if status.state == "waiting":
             status.state, status.checkpoint, status.checkpoint_files = "cancelled", None, []
             status.finished = now()
-            ws = Workspace(self._folder(run_id))
-            self._save(ws, status)
-            EventLog(ws.root / "events.jsonl").add("end", "cancelled")
+            workspace = Workspace(self._folder(run_id))
+            self._save(workspace, status)
+            EventLog(workspace.root / "events.jsonl").add("end", "cancelled")
         elif self._active_id == run_id and self._task is not None:
             self._task.cancel()
         return status

@@ -86,16 +86,16 @@ class DesignTarget(ReadTarget):
         return 1 if unsettled or not text_settled else 0
 
     def _kind_is_mismatched(self) -> bool:
-        most_chosen = Counter(r["output"]["kind"] for r in self.reads).most_common(1)[0][0]
+        most_chosen = Counter(read["output"]["kind"] for read in self.reads).most_common(1)[0][0]
         return most_chosen in mismatched_kinds(self.all_reads)
 
     def _read_task(self) -> Read:
-        n = self._next_index
+        number = self._next_index
         self._next_index += 1
-        return lambda: self._read(n)
+        return lambda: self._read(number)
 
-    async def _read(self, n: int) -> None:
-        key = self.members[n % len(self.members)]
+    async def _read(self, number: int) -> None:
+        key = self.members[number % len(self.members)]
         folder = self.workspace.item_dir(key)
         front = Image.open(folder / "front.png")
         images = [front]
@@ -117,14 +117,14 @@ class DesignTarget(ReadTarget):
             "output": output,
             "cost_usd": answer.cost_usd,
         }
-        save_json(self._folder / f"{n:02d}.json", record)
+        save_json(self._folder / f"{number:02d}.json", record)
         self.reads.append(record)
         self.cost_usd += answer.cost_usd
 
 
 def design_targets(
-    ws: Workspace,
-    cfg: ExtractionConfig,
+    workspace: Workspace,
+    config: ExtractionConfig,
     reader: Reader,
     limits: ReadLimits,
     designs: list[str] | None = None,
@@ -132,8 +132,8 @@ def design_targets(
     """One target per design (only those in `designs`, when given).
 
     Raises `ExtractionError` when there are no designs yet."""
-    groups = require_groups(ws)
-    index = read_index(ws, cfg)
+    groups = require_groups(workspace)
+    index = read_index(workspace, config)
     wanted = {
         design: members
         for design, members in groups["designs"].items()
@@ -141,7 +141,7 @@ def design_targets(
     }
     all_reads = {design: design_reads(index, members) for design, members in wanted.items()}
     own = own_backs(groups)
-    setup = ReadSetup(ws, cfg, reader, limits)
+    setup = ReadSetup(workspace, config, reader, limits)
     return [
         DesignTarget(setup, DesignItems(design, members, design in own), all_reads)
         for design, members in wanted.items()
@@ -151,26 +151,26 @@ def design_targets(
 # ---------------------------------------------------------------- components named in the rules
 
 
-def expand_rules_items(cfg: ExtractionConfig) -> list[Item]:
+def expand_rules_items(config: ExtractionConfig) -> list[Item]:
     """Components the rules name that no file shows: one item per physical piece.
 
     The config validation has already refused unknown kinds and undeclared fields."""
-    kinds = {k.id: k for k in cfg.kinds}
+    kinds = {kind.id: kind for kind in config.kinds}
     seen: Counter[tuple[str, int, str]] = Counter()
     items = []
-    for entry in cfg.rules_items:
+    for entry in config.rules_items:
         stem, page = Path(entry.source.file).stem, entry.source.page
-        declared = [f.name for f in kinds[entry.kind].fields]
+        declared = [field.name for field in kinds[entry.kind].fields]
         for _ in range(entry.count):
             seen[(stem, page, entry.kind)] += 1
-            n = seen[(stem, page, entry.kind)]
+            number = seen[(stem, page, entry.kind)]
             items.append(
                 Item(
-                    id=f"{stem}#p{page}_{entry.kind}_{n:02d}",
+                    id=f"{stem}#p{page}_{entry.kind}_{number:02d}",
                     kind=entry.kind,
                     source=ItemSource(file=entry.source.file, page=page),
                     title=entry.title,
-                    fields={f: entry.fields.get(f) for f in declared},
+                    fields={name: entry.fields.get(name) for name in declared},
                     text=entry.text,
                     from_rules=True,
                     confidence="high",

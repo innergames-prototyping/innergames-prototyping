@@ -10,30 +10,30 @@ def _costs(paths: list[Path]) -> list[float]:
     return [load_cost_record(path).get("cost_usd", 0) for path in sorted(paths)]
 
 
-def _component_reads(ws: Workspace) -> list[Path]:
-    return list((ws.work / "reads").glob("*/*.json"))
+def _component_reads(workspace: Workspace) -> list[Path]:
+    return list((workspace.work / "reads").glob("*/*.json"))
 
 
-def _orientation_reads(ws: Workspace) -> list[Path]:
-    return list((ws.work / "orient").glob("*/*.json"))
+def _orientation_reads(workspace: Workspace) -> list[Path]:
+    return list((workspace.work / "orient").glob("*/*.json"))
 
 
-def _rules_reads(ws: Workspace, pattern: str = "*.json") -> list[Path]:
-    return list((ws.work / "rules" / "reads").glob(pattern))
+def _rules_reads(workspace: Workspace, pattern: str = "*.json") -> list[Path]:
+    return list((workspace.work / "rules" / "reads").glob(pattern))
 
 
-def _proposal_cost(ws: Workspace) -> float:
+def _proposal_cost(workspace: Workspace) -> float:
     """The `propose_model` step stores its cost next to the model it proposed."""
-    return load_proposal_cost(ws).get("cost_usd", 0)
+    return load_proposal_cost(workspace).get("cost_usd", 0)
 
 
-def total_cost(ws: Workspace) -> float:
+def total_cost(workspace: Workspace) -> float:
     """What every model call of the run cost, in US dollars."""
-    paths = _component_reads(ws) + _orientation_reads(ws) + _rules_reads(ws)
-    return sum(_costs(paths)) + _proposal_cost(ws)
+    paths = _component_reads(workspace) + _orientation_reads(workspace) + _rules_reads(workspace)
+    return sum(_costs(paths)) + _proposal_cost(workspace)
 
 
-def cost_report(ws: Workspace) -> str:
+def cost_report(workspace: Workspace) -> str:
     """The number of calls and their cost per step, and the total."""
 
     def line(label: str, paths: list[Path]) -> str:
@@ -41,11 +41,11 @@ def cost_report(ws: Workspace) -> str:
 
     return "\n".join(
         [
-            line("orientation reads", _orientation_reads(ws)),
-            line("component reads", _component_reads(ws)),
-            line("rules reads", _rules_reads(ws, "*.read*.json")),
-            line("proofreading reads", _rules_reads(ws, "*.proof*.json")),
-            f"model proposal: ${_proposal_cost(ws):.4f}",
-            f"total: ${total_cost(ws):.4f}",
+            line("orientation reads", _orientation_reads(workspace)),
+            line("component reads", _component_reads(workspace)),
+            line("rules reads", _rules_reads(workspace, "*.read*.json")),
+            line("proofreading reads", _rules_reads(workspace, "*.proof*.json")),
+            f"model proposal: ${_proposal_cost(workspace):.4f}",
+            f"total: ${total_cost(workspace):.4f}",
         ]
     )

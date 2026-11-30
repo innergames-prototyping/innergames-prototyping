@@ -26,10 +26,12 @@ _SPANS = TypeAdapter(list[UnresolvedSpan])
 # ---------------------------------------------------------------- building the report
 
 
-def _design_flags(ws: Workspace, designs: dict[str, ResolvedDesign], report: CheckReport) -> None:
+def _design_flags(
+    workspace: Workspace, designs: dict[str, ResolvedDesign], report: CheckReport
+) -> None:
     """Conflicts, uncertain text and spelling flags, per design."""
     for design, values in designs.items():
-        image = str(ws.rel(ws.work / "items" / values["members"][0] / "front.png"))
+        image = str(workspace.rel(workspace.work / "items" / values["members"][0] / "front.png"))
         if values["unsettled"]:
             report.conflicts.append(
                 {
@@ -82,18 +84,21 @@ def _kind_flags(designs: dict[str, ResolvedDesign], report: CheckReport) -> None
 
 
 def _item_values(
-    key: str, designs: dict[str, ResolvedDesign], item_design: dict[str, str], cfg: ExtractionConfig
+    key: str,
+    designs: dict[str, ResolvedDesign],
+    item_design: dict[str, str],
+    config: ExtractionConfig,
 ) -> ResolvedDesign:
     """The values of one item: its design's, with an override for this item key on top."""
     values = designs[item_design[key]].copy()
-    if key in cfg.overrides:
+    if key in config.overrides:
         values["fields"] = dict(values.get("fields", {}))
-        apply_override(values, cfg.overrides[key].set)
+        apply_override(values, config.overrides[key].set)
     return values
 
 
 def _back_checks(
-    cfg: ExtractionConfig,
+    config: ExtractionConfig,
     item_kinds: dict[str, str | None],
     item_back: dict[str, str],
     report: CheckReport,
@@ -104,7 +109,7 @@ def _back_checks(
             per_back[item_back[key]][kind] += 1
     report.back_groups = {back: dict(counter) for back, counter in per_back.items()}
     for back, counter in per_back.items():
-        allowed = cfg.back_kinds.get(back)
+        allowed = config.back_kinds.get(back)
         if allowed is not None and set(counter) - set(allowed):
             report.back_checks.append(f"back group {back} allows {allowed} but has {dict(counter)}")
         elif allowed is None and len(counter) > 1:
@@ -134,37 +139,39 @@ def _expect_checks(expect: Expect, candidates: list[Candidate], report: CheckRep
             report.count_checks.append(f"{label}: {name} expected {want}, found {dict(got)}")
 
 
-def _count_checks(cfg: ExtractionConfig, candidates: list[Candidate], report: CheckReport) -> None:
+def _count_checks(
+    config: ExtractionConfig, candidates: list[Candidate], report: CheckReport
+) -> None:
     kind_count = Counter(candidate["kind"] for candidate in candidates)
-    for kind in cfg.kinds:
+    for kind in config.kinds:
         if kind.count_in_rules is not None and kind.count_in_rules != kind_count[kind.id]:
             report.count_checks.append(
                 f"kind {kind.id}: rules say {kind.count_in_rules}, found {kind_count[kind.id]} "
                 "(files plus rules_items)"
             )
-    for expect in cfg.expect:
+    for expect in config.expect:
         _expect_checks(expect, candidates, report)
 
 
-def build_report(ws: Workspace, cfg: ExtractionConfig) -> CheckReport:
+def build_report(workspace: Workspace, config: ExtractionConfig) -> CheckReport:
     """Everything that is still open. Raises `ExtractionError` before `crop` and `group`."""
-    groups, designs = build_resolved(ws, cfg)
-    item_keys = [item["key"] for item in require_items(ws)]
+    groups, designs = build_resolved(workspace, config)
+    item_keys = [item["key"] for item in require_items(workspace)]
     item_design = {key: design for design, keys in groups["designs"].items() for key in keys}
     item_back = {key: back for back, keys in groups["backs"].items() for key in keys}
 
-    report = CheckReport(orientation=orientation_report(ws, designs))
+    report = CheckReport(orientation=orientation_report(workspace, designs))
     report.design_count = len(designs)
     report.settled = sum(1 for values in designs.values() if not values["unsettled"])
     report.unanimous = sum(1 for values in designs.values() if values.get("unanimous"))
     report.overridden = sum(1 for values in designs.values() if values.get("overridden"))
 
-    _design_flags(ws, designs, report)
+    _design_flags(workspace, designs, report)
     _kind_flags(designs, report)
 
-    item_values = {key: _item_values(key, designs, item_design, cfg) for key in item_keys}
+    item_values = {key: _item_values(key, designs, item_design, config) for key in item_keys}
     item_kinds = {key: values.get("kind") for key, values in item_values.items()}
-    _back_checks(cfg, item_kinds, item_back, report)
+    _back_checks(config, item_kinds, item_back, report)
 
     # What the game has by now: the files' items plus the components only the rules name.
     candidates: list[Candidate] = [
@@ -177,17 +184,17 @@ def build_report(ws: Workspace, cfg: ExtractionConfig) -> CheckReport:
     ]
     candidates += [
         {"kind": item.kind, "title": item.title, "fields": item.fields}
-        for item in expand_rules_items(cfg)
+        for item in expand_rules_items(config)
     ]
-    _count_checks(cfg, candidates, report)
+    _count_checks(config, candidates, report)
     return report
 
 
-def run_check(ws: Workspace) -> str:
+def run_check(workspace: Workspace) -> str:
     """Builds the report, saves it to `work/check.json` and returns its text."""
-    report = build_report(ws, ws.load_config())
+    report = build_report(workspace, workspace.load_config())
     saved = asdict(report)
     for summary_key in ("design_count", "settled", "unanimous", "overridden", "back_groups"):
         del saved[summary_key]
-    save_json(ws.work / "check.json", saved)
-    return format_report(ws, report)
+    save_json(workspace.work / "check.json", saved)
+    return format_report(workspace, report)

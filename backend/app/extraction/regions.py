@@ -102,16 +102,16 @@ def _text_blocks(
     ]
 
 
-def rules_pages(ws: Workspace, cfg: ExtractionConfig) -> list[tuple[str, int]]:
+def rules_pages(workspace: Workspace, config: ExtractionConfig) -> list[tuple[str, int]]:
     """Every page of the files that have rules regions, except component pages."""
-    stems = {Path(region.file).stem for region in cfg.rules_regions}
+    stems = {Path(region.file).stem for region in config.rules_regions}
     components: set[tuple[str, int | None]] = set()
-    for layout in cfg.layouts:
+    for layout in config.layouts:
         if layout.file is not None and layout.page is not None:
             stem = Path(layout.file).stem
             components |= {(stem, layout.page), (stem, layout.back_page)}
     pages: list[tuple[str, int]] = []
-    for path in ws.work.glob("pages/*.png"):
+    for path in workspace.work.glob("pages/*.png"):
         stem, _, number = path.stem.rpartition("_p")
         if stem in stems and number.isdigit() and (stem, int(number)) not in components:
             pages.append((stem, int(number)))
@@ -122,17 +122,17 @@ def _on_page(entry: RulesRegion | RulesExcluded, stem: str, page: int) -> bool:
     return Path(entry.file).stem == stem and entry.page == page
 
 
-def coverage(ws: Workspace, cfg: ExtractionConfig) -> Coverage:
+def coverage(workspace: Workspace, config: ExtractionConfig) -> Coverage:
     """Text blocks outside every rules region and every `rules_excluded` box, per page."""
     found: Coverage = {}
-    for stem, page in rules_pages(ws, cfg):
-        excluded = [entry for entry in cfg.rules_excluded if _on_page(entry, stem, page)]
-        boxes = [region.box for region in cfg.rules_regions if _on_page(region, stem, page)]
+    for stem, page in rules_pages(workspace, config):
+        excluded = [entry for entry in config.rules_excluded if _on_page(entry, stem, page)]
+        boxes = [region.box for region in config.rules_regions if _on_page(region, stem, page)]
         excluded_boxes = [entry.box for entry in excluded if entry.box is not None]
         if len(excluded_boxes) < len(excluded):
             continue  # the whole page is excluded
         boxes += excluded_boxes
-        blocks = uncovered_text(Image.open(ws.page_image(stem, page)), boxes)
+        blocks = uncovered_text(Image.open(workspace.page_image(stem, page)), boxes)
         if blocks:
             found[(stem, page)] = blocks
     return found
@@ -170,28 +170,28 @@ def _draw_box(preview: _Preview, box: Sequence[float], colour: str, label: str =
         preview.draw.text((x0 + 5, y0 + 5), label, fill=colour)
 
 
-def preview_regions(ws: Workspace) -> str:
+def preview_regions(workspace: Workspace) -> str:
     """Rules regions drawn on their pages, with text left outside them."""
-    cfg = ws.load_config()
-    uncovered = coverage(ws, cfg)
+    config = workspace.load_config()
+    uncovered = coverage(workspace, config)
     lines: list[str] = []
-    for stem, page in rules_pages(ws, cfg):
-        full = Image.open(ws.page_image(stem, page))
+    for stem, page in rules_pages(workspace, config):
+        full = Image.open(workspace.page_image(stem, page))
         image = shrunk(full.convert("RGB"), PREVIEW_SIDE)
         scale = image.width / full.width
         preview = _Preview(ImageDraw.Draw(image), full.size, scale)
-        for i, region in enumerate(cfg.rules_regions):
+        for i, region in enumerate(config.rules_regions):
             if _on_page(region, stem, page):
                 _draw_box(preview, region.box, "blue", f"#{i}")
-        for excluded in cfg.rules_excluded:
+        for excluded in config.rules_excluded:
             if _on_page(excluded, stem, page) and excluded.box is not None:
                 _draw_box(preview, excluded.box, "gray")
         for number, (box, _) in enumerate(uncovered.get((stem, page), [])):
             _draw_box(preview, box, "red", f"u{number}")
-        path = ws.work / "preview" / f"regions_{stem}_p{page}.png"
+        path = workspace.work / "preview" / f"regions_{stem}_p{page}.png"
         path.parent.mkdir(parents=True, exist_ok=True)
         image.save(path)
-        lines.append(ws.rel(path))
+        lines.append(workspace.rel(path))
     for (stem, page), blocks in uncovered.items():
         found = "; ".join(
             f"u{number} {box} ({count} letters)" for number, (box, count) in enumerate(blocks)

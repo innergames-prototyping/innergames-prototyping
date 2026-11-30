@@ -157,7 +157,7 @@ class Override(Strict):
     @field_validator("set")
     @classmethod
     def _known_keys(cls, values: dict[str, object]) -> dict[str, object]:
-        bad = [k for k in values if k not in OVERRIDE_KEYS and not k.startswith("fields.")]
+        bad = [key for key in values if key not in OVERRIDE_KEYS and not key.startswith("fields.")]
         if bad:
             raise ValueError(f"unknown override keys {bad}; use {OVERRIDE_KEYS} or fields.<name>")
         return values
@@ -202,11 +202,11 @@ class ExtractionConfig(Strict):
 
     @model_validator(mode="after")
     def _references_exist(self) -> "ExtractionConfig":
-        kinds = {k.id: k for k in self.kinds}
+        kinds = {kind.id: kind for kind in self.kinds}
         for item in self.rules_items:
             if item.kind not in kinds:
                 raise ValueError(f"rules_items: kind {item.kind!r} is not in kinds")
-            declared = {f.name for f in kinds[item.kind].fields}
+            declared = {field.name for field in kinds[item.kind].fields}
             if bad := sorted(set(item.fields) - declared):
                 raise ValueError(f"rules_items {item.kind}: fields {bad} are not declared")
         return self

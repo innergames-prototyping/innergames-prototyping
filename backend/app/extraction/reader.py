@@ -99,8 +99,8 @@ class ClaudeReader:
             except TimeoutError:
                 failures, error = failures + 1, f"no answer after {CALL_TIMEOUT_SECONDS} s"
                 continue
-            except ClaudeSDKError as e:
-                failures, error = failures + 1, str(e)
+            except ClaudeSDKError as sdk_error:
+                failures, error = failures + 1, str(sdk_error)
                 continue
             cost += result.total_cost_usd or 0
             output = result.structured_output if schema else result.result

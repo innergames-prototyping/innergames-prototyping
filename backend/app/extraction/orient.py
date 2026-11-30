@@ -48,11 +48,11 @@ AGREEING_READS = 2
 MAX_ORIENT_READS = 3
 
 
-def image_id(ws: Workspace, key: str) -> str:
+def image_id(workspace: Workspace, key: str) -> str:
     """A short hash of the crop of an item. A read is only valid for the crop it was made from."""
     digest = hashlib.sha1()
     for name in ("front.png", "back.png"):
-        path = ws.item_dir(key) / name
+        path = workspace.item_dir(key) / name
         if path.exists():
             digest.update(path.read_bytes())
     return digest.hexdigest()[:12]
@@ -60,7 +60,7 @@ def image_id(ws: Workspace, key: str) -> str:
 
 def orientation(reads: Sequence[ComponentRead | OrientRead]) -> str | None:
     """The direction most reads see the text running in, if that is sideways or upside down."""
-    counts = Counter(r["output"].get("text_direction") for r in reads)
+    counts = Counter(read["output"].get("text_direction") for read in reads)
     sideways = [(count, direction) for direction, count in counts.items() if direction in TURN]
     count, direction = max(sideways, default=(0, None))
     return direction if count * 2 > len(reads) else None
@@ -75,7 +75,7 @@ def read_as_text(kinds: set[str]) -> str:
 
 
 def _directions(reads: list[OrientRead]) -> list[str]:
-    return [r["output"]["text_direction"] for r in reads]
+    return [read["output"]["text_direction"] for read in reads]
 
 
 class OrientTarget(ReadTarget):
@@ -136,14 +136,14 @@ def _current_orient_reads(workspace: Workspace) -> dict[str, list[OrientRead]]:
     return reads
 
 
-async def orient_designs(ws: Workspace, reader: Reader, limits: ReadLimits) -> str:
+async def orient_designs(workspace: Workspace, reader: Reader, limits: ReadLimits) -> str:
     """Two cheap reads per design, front only, asking only which way the text runs; a third where
     they differ. Raises `ExtractionError` when there are no designs yet."""
-    groups = require_groups(ws)
-    by_item = _current_orient_reads(ws)
+    groups = require_groups(workspace)
+    by_item = _current_orient_reads(workspace)
     targets = []
     for design, members in groups["designs"].items():
-        target = OrientTarget(ws, reader, design, members)
+        target = OrientTarget(workspace, reader, design, members)
         target.reads = [read for key in members for read in by_item[key]]
         targets.append(target)
     await run_reads(list(targets), limits.parallel)
@@ -158,8 +158,8 @@ async def orient_designs(ws: Workspace, reader: Reader, limits: ReadLimits) -> s
             "members": target.members,
             "orientation": json.loads(winner) if ok else None,
         }
-    spent = sum(t.cost_usd for t in targets)
-    return "\n".join(_orient_summary(spent, orientation_report(ws, designs), unsure))
+    spent = sum(target.cost_usd for target in targets)
+    return "\n".join(_orient_summary(spent, orientation_report(workspace, designs), unsure))
 
 
 def _orient_summary(spent: float, sideways: list[str], unsure: list[str]) -> list[str]:
@@ -191,10 +191,10 @@ PagePlace = tuple[str, int, str]
 """(file, page, direction): the sideways items of one direction on one page."""
 
 
-def orientation_report(ws: Workspace, designs: Mapping[str, DesignOrientation]) -> list[str]:
+def orientation_report(workspace: Workspace, designs: Mapping[str, DesignOrientation]) -> list[str]:
     """Sideways items per page and direction, as r<row>c<col>, or r<row> when the whole row is.
     Items from image files are listed by name."""
-    items = {item["key"]: item for item in load_items(ws) or []}
+    items = {item["key"]: item for item in load_items(workspace) or []}
     cells: dict[PagePlace, set[tuple[int, int]]] = defaultdict(set)
     names: dict[str, list[str]] = defaultdict(list)
     kinds: dict[PagePlace | str, set[str]] = defaultdict(set)
@@ -245,10 +245,10 @@ def _page_line(
 ) -> str:
     file, page, direction = place
     labels: list[str] = []
-    for row in sorted({r for r, _ in found}):
-        cols = sorted(c for r, c in found if r == row)
+    for row in sorted({row for row, _ in found}):
+        cols = sorted(col for found_row, col in found if found_row == row)
         whole_row = len(cols) == row_lengths[row]
-        labels += [f"r{row}"] if whole_row else [f"r{row}c{c}" for c in cols]
+        labels += [f"r{row}"] if whole_row else [f"r{row}c{col}" for col in cols]
     return (
         f"ORIENTATION {file} page {page}: readers see the text running {direction} on "
         f"{len(found)} items: {' '.join(labels)}. Turn them a further {TURN[direction]} degrees "

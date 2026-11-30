@@ -57,10 +57,10 @@ class Workspace:
         return path
 
     def uploaded_files(self) -> list[str]:
-        return sorted(p.name for p in self.input.iterdir() if p.is_file())
+        return sorted(path.name for path in self.input.iterdir() if path.is_file())
 
     def pdfs(self) -> list[Path]:
-        return sorted(p for p in self.input.iterdir() if p.suffix.lower() == ".pdf")
+        return sorted(path for path in self.input.iterdir() if path.suffix.lower() == ".pdf")
 
     def page_image(self, stem: str, page: int) -> Path:
         """The full-resolution render of one PDF page."""
@@ -97,7 +97,7 @@ class Workspace:
             raise ExtractionError(f"{self.rel(self.config_path)} is not a JSON object")
         try:
             config = ExtractionConfig.model_validate(current | changes)
-        except ValidationError as e:
-            raise ExtractionError(f"config not saved:\n{e}") from e
+        except ValidationError as error:
+            raise ExtractionError(f"config not saved:\n{error}") from error
         save_json(self.config_path, config.model_dump(mode="json", exclude_defaults=True))
         return config

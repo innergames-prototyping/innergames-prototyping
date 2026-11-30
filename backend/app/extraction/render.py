@@ -41,24 +41,24 @@ def _render_page(pdf: Path, page: int, dpi: int) -> Image.Image:
         document.close()
 
 
-def render_pdfs(ws: Workspace, dpi: int = 300) -> str:
+def render_pdfs(workspace: Workspace, dpi: int = 300) -> str:
     """Renders every PDF in the input folder: full pages, small previews and the text layer."""
-    pdfs = ws.pdfs()
+    pdfs = workspace.pdfs()
     if not pdfs:
         raise ExtractionError("there is no PDF in the input folder")
     for folder in ("pages", "preview", "text"):
-        (ws.work / folder).mkdir(parents=True, exist_ok=True)
+        (workspace.work / folder).mkdir(parents=True, exist_ok=True)
     lines: list[str] = []
     for pdf in pdfs:
-        lines += _render_pdf(ws, pdf, dpi)
+        lines += _render_pdf(workspace, pdf, dpi)
     lines.append(
-        f"Previews (max {PREVIEW_SIDE} px) in {ws.rel(ws.work / 'preview')}; "
-        f"text layer in {ws.rel(ws.work / 'text')}."
+        f"Previews (max {PREVIEW_SIDE} px) in {workspace.rel(workspace.work / 'preview')}; "
+        f"text layer in {workspace.rel(workspace.work / 'text')}."
     )
     return "\n".join(lines)
 
 
-def _render_pdf(ws: Workspace, pdf: Path, dpi: int) -> list[str]:
+def _render_pdf(workspace: Workspace, pdf: Path, dpi: int) -> list[str]:
     document = pdfium.PdfDocument(str(pdf))
     lines: list[str] = []
     texts: list[str] = []
@@ -66,18 +66,18 @@ def _render_pdf(ws: Workspace, pdf: Path, dpi: int) -> list[str]:
         for number, page in enumerate(document, 1):
             width_pt, height_pt = page.get_size()
             image = page.render(scale=dpi / POINTS_PER_INCH).to_pil().convert("RGB")
-            out = ws.page_image(pdf.stem, number)
-            image.save(out)
-            shrunk(image, PREVIEW_SIDE).save(ws.work / "preview" / out.name)
+            page_path = workspace.page_image(pdf.stem, number)
+            image.save(page_path)
+            shrunk(image, PREVIEW_SIDE).save(workspace.work / "preview" / page_path.name)
             texts.append(page.get_textpage().get_text_range())
             lines.append(
                 f"{pdf.name} page {number}: {image.width}x{image.height} px at {dpi} dpi "
-                f"({width_pt:.0f} x {height_pt:.0f} pt) -> {ws.rel(out)}"
+                f"({width_pt:.0f} x {height_pt:.0f} pt) -> {workspace.rel(page_path)}"
             )
     finally:
         document.close()
     # Pages are separated by a form feed, as `pdftotext` does.
-    (ws.work / "text" / f"{pdf.stem}.txt").write_text("\f".join(texts))
+    (workspace.work / "text" / f"{pdf.stem}.txt").write_text("\f".join(texts))
     return lines
 
 
@@ -107,15 +107,15 @@ def clusters(mask: np.ndarray) -> list[tuple[float, int]]:
     return found
 
 
-def _page_file(ws: Workspace, page: str) -> Path:
+def _page_file(workspace: Workspace, page: str) -> Path:
     """`page` is a path in the run folder, or a page name such as `board_p3`."""
     try:
-        direct = ws.resolve(page)
+        direct = workspace.resolve(page)
     except ExtractionError:
         direct = None
     if direct is not None and direct.is_file():
         return direct
-    named = ws.work / "pages" / f"{page}.png"
+    named = workspace.work / "pages" / f"{page}.png"
     if not named.exists():
         raise ExtractionError(f"no page image {page!r}; call `render_pdfs` first")
     return named
@@ -153,16 +153,20 @@ def _line_profile(pixels: np.ndarray, min_fraction: float) -> tuple[list[Line], 
     return lines, gaps
 
 
-def page_lines(ws: Workspace, page: str, min_frac: float = 0.5) -> str:
+def page_lines(workspace: Workspace, page: str, min_fraction: float = 0.5) -> str:
     """Cut lines and gutters on a page, for a `grid` layout: JSON plus a line that explains it."""
-    path = _page_file(ws, page)
+    path = _page_file(workspace, page)
     pixels = np.asarray(Image.open(path).convert("RGB"))
-    result: JsonObject = {"page": ws.rel(path), "width": pixels.shape[1], "height": pixels.shape[0]}
+    result: JsonObject = {
+        "page": workspace.rel(path),
+        "width": pixels.shape[1],
+        "height": pixels.shape[0],
+    }
     for name, view in (("x", pixels), ("y", pixels.transpose(1, 0, 2))):
-        result[f"{name}_lines"], result[f"{name}_gaps"] = _line_profile(view, min_frac)
+        result[f"{name}_lines"], result[f"{name}_gaps"] = _line_profile(view, min_fraction)
     explanation = (
         "x_lines/y_lines: straight lines spanning at least "
-        f"{min_frac:.0%} of the page (cut lines); *_gaps: blank gutters. "
+        f"{min_fraction:.0%} of the page (cut lines); *_gaps: blank gutters. "
         "Positions in page-render pixels."
     )
     return json.dumps(result, indent=1) + "\n" + explanation

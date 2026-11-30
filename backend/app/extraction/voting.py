@@ -35,7 +35,7 @@ def vote[T](
         return False, None, 0
     if len(ranked) > 1 and len(ranked[0]) == len(ranked[1]):
         return False, None, 0
-    winner = Counter(json.dumps(v) for v in ranked[0]).most_common(1)[0][0]
+    winner = Counter(json.dumps(value) for value in ranked[0]).most_common(1)[0][0]
     return True, winner, len(ranked[0])
 
 
@@ -72,7 +72,7 @@ def spelling_flags(text: str, proofs: list[Proof]) -> list[SpellingFlag]:
     Each proof is `{"printed": ..., "context": ...}`. A flag is a printed word that is not in the
     text but is close to a word that is.
     """
-    words = {bare(t): t for t in tokens(text)}
+    words = {bare(token): token for token in tokens(text)}
     flags: dict[str, SpellingFlag] = {}
     for proof in proofs:
         printed = bare(proof["printed"])
@@ -96,18 +96,20 @@ def tokens(text: str | None) -> Tokens:
     return re.findall(r"\S+|\n", (text or "").replace("**", "").replace("__", ""))
 
 
-def detokenize(toks: Tokens) -> str:
-    out = ""
-    for tok in toks:
-        out = out.rstrip(" ") + "\n" if tok == "\n" else out + tok + " "
-    lines = "\n".join(line.rstrip() for line in out.split("\n"))
+def detokenize(parts: Tokens) -> str:
+    text = ""
+    for part in parts:
+        text = text.rstrip(" ") + "\n" if part == "\n" else text + part + " "
+    lines = "\n".join(line.rstrip() for line in text.split("\n"))
     return re.sub(r"\n{3,}", "\n\n", lines).strip() + "\n"
 
 
-def words_only(toks: Sequence[str]) -> tuple[str, ...]:
+def words_only(parts: Sequence[str]) -> tuple[str, ...]:
     """Tokens without layout and [image]-style markers, which readers place inconsistently."""
     return tuple(
-        t for t in toks if t not in ("\n", "[", "]") and not re.fullmatch(r"\[[^\]]*\]", t)
+        part
+        for part in parts
+        if part not in ("\n", "[", "]") and not re.fullmatch(r"\[[^\]]*\]", part)
     )
 
 
@@ -121,13 +123,15 @@ def space_dots(text: str) -> str:
 # ---------------------------------------------------------------- merging transcriptions
 
 
-def _similarity(a: Tokens, b: Tokens) -> float:
-    return difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
+def _similarity(first: Tokens, second: Tokens) -> float:
+    return difflib.SequenceMatcher(None, first, second, autojunk=False).ratio()
 
 
 def _closest_to_others(reads: list[Tokens]) -> int:
     """Index of the read that resembles all the others most: the base to correct."""
-    return max(range(len(reads)), key=lambda j: sum(_similarity(reads[j], t) for t in reads))
+    return max(
+        range(len(reads)), key=lambda j: sum(_similarity(reads[j], other) for other in reads)
+    )
 
 
 def _differences(
@@ -175,7 +179,7 @@ def merge_reads(texts: list[str]) -> tuple[str, list[UnresolvedSpan]]:
     """Word-level majority over independent transcriptions. Start from the read closest to the
     others; a differing span is replaced when more reads agree on the replacement than on the
     base. Returns (text, unresolved spans)."""
-    reads = [tokens(t) for t in texts]
+    reads = [tokens(text) for text in texts]
     base_index = _closest_to_others(reads)
     base = reads[base_index]
     merged = list(base)
@@ -207,7 +211,12 @@ def placed_elsewhere(spans: list[UnresolvedSpan], text: str) -> list[UnresolvedS
     return [
         span
         for span in spans
-        if any(w not in have for alt in span["alternatives"] for w in alt.split() if w != "/")
+        if any(
+            word not in have
+            for alternative in span["alternatives"]
+            for word in alternative.split()
+            if word != "/"
+        )
     ]
 
 
@@ -221,8 +230,8 @@ def ocr_words(text: str) -> list[str]:
     """Words to compare a transcription with Tesseract's: case and spelling kept; markup, [image]
     markers, list bullets and punctuation around words dropped; quotes straightened."""
     text = re.sub(r"\[[^\]]*\]", " ", text.translate(_QUOTES))
-    words = (w.strip(_EDGE_PUNCTUATION) for w in text.split())
-    return [w for w in words if re.search(r"\w", w)]
+    words = (word.strip(_EDGE_PUNCTUATION) for word in text.split())
+    return [word for word in words if re.search(r"\w", word)]
 
 
 def ocr_confirms(read: str, ocr: str | None) -> bool:

@@ -24,7 +24,11 @@ def main() -> int:
     focus = json.loads(args.focus.read_text()) if args.focus else None
     prepare(args.folder, args.rules, args.components, timings, focus)
     result = asyncio.run(
-        run_session(args.folder.resolve(), args.model, lambda k, t: print(k, t[:160], flush=True))
+        run_session(
+            args.folder.resolve(),
+            args.model,
+            lambda kind, text: print(kind, text[:160], flush=True),
+        )
     )
     print(result.runlog, f"cost_usd={result.cost_usd:.2f}", f"validator={result.validator_exit}")
     return 0 if result.validator_exit == 0 and not result.is_error else 1

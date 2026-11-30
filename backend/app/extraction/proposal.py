@@ -44,10 +44,10 @@ Answer again and fix this.
 """
 
 
-async def propose_model(ws: Workspace, reader: Reader) -> GameModel:
+async def propose_model(workspace: Workspace, reader: Reader) -> GameModel:
     """Reads the rules, saves `results/game_model_v1.json` and `work/proposal.json`."""
-    rules_path = ws.results / "rules.md"
-    components_path = ws.results / "components.json"
+    rules_path = workspace.results / "rules.md"
+    components_path = workspace.results / "components.json"
     if not rules_path.exists() or not components_path.exists():
         raise ExtractionError("results/rules.md and results/components.json are needed first")
     rules = rules_path.read_text()
@@ -61,8 +61,8 @@ async def propose_model(ws: Workspace, reader: Reader) -> GameModel:
         action_kinds=proposal.action_kinds,
         variables=proposal.variables,
     )
-    save_json(ws.results / "game_model_v1.json", model.model_dump(mode="json"))
-    save_json(ws.work / "proposal.json", {"cost_usd": cost, "model": reader.model})
+    save_json(workspace.results / "game_model_v1.json", model.model_dump(mode="json"))
+    save_json(workspace.work / "proposal.json", {"cost_usd": cost, "model": reader.model})
     return model
 
 
@@ -78,6 +78,6 @@ async def _ask_for_proposal(reader: Reader, rules: str) -> tuple[ModelProposal, 
         cost += answer.cost_usd
         try:
             return ModelProposal.model_validate(answer.output), cost
-        except ValidationError as e:
-            error = str(e)
+        except ValidationError as invalid:
+            error = str(invalid)
     raise ExtractionError(f"the model proposal is not valid after two tries:\n{error}")

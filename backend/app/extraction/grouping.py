@@ -137,60 +137,64 @@ def cluster(
     return groups
 
 
-def group_designs(ws: Workspace) -> str:
+def group_designs(workspace: Workspace) -> str:
     """Groups pixel-identical fronts (designs) and near-identical backs; writes work/groups.json."""
-    config = ws.load_config()
-    items = load_items(ws) or []
+    config = workspace.load_config()
+    items = load_items(workspace) or []
     separate = set(config.separate)
     fronts = {
-        i["key"]: ws.item_dir(i["key"]) / "front.png" for i in items if i["key"] not in separate
+        i["key"]: workspace.item_dir(i["key"]) / "front.png"
+        for i in items
+        if i["key"] not in separate
     }
     designs = cluster(fronts) + [[key] for key in sorted(separate)]
     # Backs only drive a consistency check, so near-identical is close enough.
     back_paths = {
-        i["key"]: ws.item_dir(i["key"]) / "back.png"
+        i["key"]: workspace.item_dir(i["key"]) / "back.png"
         for i in items
-        if (ws.item_dir(i["key"]) / "back.png").exists()
+        if (workspace.item_dir(i["key"]) / "back.png").exists()
     }
     backs = cluster(back_paths, tolerance=0.02, block_tolerance=0.4)
     groups = {
-        "designs": {f"d{n:03d}": g for n, g in enumerate(designs, 1)},
-        "backs": {f"b{n:02d}": g for n, g in enumerate(backs, 1)},
+        "designs": {f"d{number:03d}": group for number, group in enumerate(designs, 1)},
+        "backs": {f"b{number:02d}": group for number, group in enumerate(backs, 1)},
     }
-    save_json(ws.work / "groups.json", groups)
+    save_json(workspace.work / "groups.json", groups)
 
-    design_sheets = _design_sheets(ws, groups["designs"])
-    back_sheet = _back_sheet(ws, groups["backs"])
+    design_sheets = _design_sheets(workspace, groups["designs"])
+    back_sheet = _back_sheet(workspace, groups["backs"])
     lines = [f"{len(items)} items -> {len(designs)} designs, {len(backs)} back groups"]
     if any(re.fullmatch(r"d\d{3}", key) for key in config.overrides):
         lines.append(
             "Designs are numbered afresh on every `group`: check that each override keyed by a "
             "design id (dNNN) still points at the design it was written for."
         )
-    lines.append("design contact sheets: " + " ".join(ws.rel(s) for s in design_sheets))
-    lines.append("back contact sheet: " + (ws.rel(back_sheet) if back_sheet else "None"))
+    lines.append(
+        "design contact sheets: " + " ".join(workspace.rel(sheet) for sheet in design_sheets)
+    )
+    lines.append("back contact sheet: " + (workspace.rel(back_sheet) if back_sheet else "None"))
     return "\n".join(lines)
 
 
-def _design_sheets(ws: Workspace, designs: dict[str, list[str]]) -> list[Path]:
+def _design_sheets(workspace: Workspace, designs: dict[str, list[str]]) -> list[Path]:
     entries = [
-        (f"{design} x{len(members)}", Image.open(ws.item_dir(members[0]) / "front.png"))
+        (f"{design} x{len(members)}", Image.open(workspace.item_dir(members[0]) / "front.png"))
         for design, members in designs.items()
     ]
     return [
         contact_sheet(
             entries[i : i + DESIGN_SHEET_ITEMS],
-            ws.work / "contact" / f"designs_{i // DESIGN_SHEET_ITEMS + 1}.png",
+            workspace.work / "contact" / f"designs_{i // DESIGN_SHEET_ITEMS + 1}.png",
         )
         for i in range(0, len(entries), DESIGN_SHEET_ITEMS)
     ]
 
 
-def _back_sheet(ws: Workspace, backs: dict[str, list[str]]) -> Path | None:
+def _back_sheet(workspace: Workspace, backs: dict[str, list[str]]) -> Path | None:
     if not backs:
         return None
     entries = [
-        (f"{back} x{len(members)}", Image.open(ws.item_dir(members[0]) / "back.png"))
+        (f"{back} x{len(members)}", Image.open(workspace.item_dir(members[0]) / "back.png"))
         for back, members in backs.items()
     ]
-    return contact_sheet(entries, ws.work / "contact" / "backs.png")
+    return contact_sheet(entries, workspace.work / "contact" / "backs.png")
