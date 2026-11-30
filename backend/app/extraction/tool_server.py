@@ -38,7 +38,8 @@ async def run_tool(ctx: Context, name: str, args: dict[str, Any]) -> dict[str, A
     except (ExtractionError, ReaderError) as e:
         return _error_result(str(e))
     except Exception as e:
-        # A bug in a step must not end the agent session; the agent reports it in its reply.
+        # Boundary: a bug in a step must not end the agent session. The error goes to the log and
+        # to the agent as an error result, and the agent reports it in its reply.
         log.exception("tool %s failed", name)
         return _error_result(f"{name} failed unexpectedly: {e!r}")
     content = [{"type": "text", "text": output}] if isinstance(output, str) else output

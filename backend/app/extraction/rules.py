@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 
+import pypdfium2 as pdfium
 from PIL import Image
 
 from . import regions
@@ -23,11 +24,19 @@ from .rules_files import region_keys, region_reads, rules_setup
 from .rules_prompts import PROOF_PROMPT, PROOF_SCHEMA, RULES_PROMPT
 from .rules_report import conflict_lines, region_conflicts
 from .voting import merge_reads, ocr_confirms, space_dots, tokens
-from .workspace import Workspace, save_json
+from .workspace import ExtractionError, Workspace, save_json
 
 log = logging.getLogger(__name__)
 
 NO_TESSERACT = "Tesseract is not installed, so no region is confirmed after one read."
+OCR_ERRORS = (
+    OSError,
+    ValueError,
+    subprocess.SubprocessError,
+    pdfium.PdfiumError,
+    ExtractionError,
+)
+"""What rendering a page, cutting the region out of it and running Tesseract can raise."""
 
 
 # ---------------------------------------------------------------- Tesseract
@@ -147,7 +156,7 @@ class RegionTarget(ReadTarget):
     async def _ocr(self) -> None:
         try:
             text = await asyncio.to_thread(ocr_region, self.ws, self.region)
-        except Exception:
+        except OCR_ERRORS:
             # OCR only saves reads; without it the region is read until the readers agree.
             log.exception("OCR of region %d failed", self.index)
             text = ""

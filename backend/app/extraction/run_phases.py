@@ -87,6 +87,8 @@ class RunPhases(RunStore):
             status.state, status.error = "failed", str(e)
             counter.add("error", str(e))
         except Exception as e:
+            # Boundary: a run is a background task, so a bug must end as a failed run with its
+            # error in `run.json` and the events, not as an exception nobody sees.
             log.exception("run %s failed", status.id)
             status.state, status.error = "failed", f"{type(e).__name__}: {e}"
             counter.add("error", status.error)
