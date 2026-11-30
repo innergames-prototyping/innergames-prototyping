@@ -1,0 +1,67 @@
+"""Items that come as one image file each: the `files` layout method."""
+
+import re
+
+from PIL import Image
+
+from .images import contact_sheet, level, rotate
+from .models import Layout
+from .workspace import ExtractionError, Workspace
+
+CONTACT_SHEET_ITEMS = 100
+
+
+def crop_files(ws: Workspace, layout: Layout, number: int) -> tuple[list[dict], list[str]]:
+    """Items that come as one image file each. The part of the file name matched by the `*` in
+    `fronts` names the item, and finds its back through the `*` in `backs`. Patterns are relative
+    to the input folder."""
+    prefix, _, suffix = layout.fronts.partition("*")
+    back_prefix, _, back_suffix = (layout.backs or "").partition("*")
+    entries, thumbs, no_back = [], [], []
+    for path in sorted(ws.input.glob(layout.fronts)):
+        relative = path.relative_to(ws.input).as_posix()
+        name = relative[len(prefix) : len(relative) - len(suffix)]
+        if name in layout.skip:
+            continue
+        degrees = layout.rotate_items.get(name, layout.rotate)
+        key = re.sub(r"[^\w.-]", "_", name)
+        folder = ws.item_dir(key)
+        if folder.exists():
+            raise ExtractionError(
+                f"two items get the key {key!r}; rename the files or use another `fronts` pattern"
+            )
+        folder.mkdir(parents=True)
+        front, tilt = level(rotate(Image.open(path).convert("RGB"), degrees))
+        front.save(folder / "front.png")
+        if layout.backs:
+            back_path = ws.input / (back_prefix + name + back_suffix)
+            if back_path.exists():
+                back, _ = level(rotate(Image.open(back_path).convert("RGB"), degrees))
+                back.save(folder / "back.png")
+            else:
+                no_back.append(name)
+        entries.append(
+            {
+                "key": key,
+                "label": name,
+                "file": relative,
+                "page": 1,
+                "rotate": degrees,
+                "level": tilt,
+            }
+        )
+        thumbs.append((name, front))
+    sheets = [
+        contact_sheet(
+            thumbs[i : i + CONTACT_SHEET_ITEMS],
+            ws.work / "contact" / f"files{number}_{i // CONTACT_SHEET_ITEMS + 1}.png",
+        )
+        for i in range(0, len(thumbs), CONTACT_SHEET_ITEMS)
+    ]
+    lines = [
+        f"{layout.fronts}: {len(entries)} items",
+        f"    contact sheets: {' '.join(ws.rel(s) for s in sheets)}",
+    ]
+    if no_back:
+        lines.append(f"    no back found for: {' '.join(no_back)}")
+    return entries, lines

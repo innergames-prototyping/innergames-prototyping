@@ -1,10 +1,10 @@
-"""Finding the items on component pages, cutting them out, and pairing fronts with backs.
+"""Cutting the items out of component pages, and pairing fronts with backs.
 
 Four layout methods (see `models.Layout`): `segment` finds every separate object, `grid` cuts
-along lines, `boxes` takes one box per item, and `files` takes one image file per item.
+along lines, `boxes` takes one box per item (all three in `detection.py`), and `files` takes one
+image file per item (`layout_files.py`).
 """
 
-import re
 import shutil
 from collections import Counter
 from pathlib import Path
@@ -12,192 +12,17 @@ from typing import Any
 
 import numpy as np
 from PIL import Image, ImageDraw
-from scipy import ndimage
 
-from .images import (
-    PREVIEW_SIDE,
-    contact_sheet,
-    ink_mask,
-    level,
-    page_background,
-    rotate,
-    trim,
-)
+from .detection import Box, Found, Mask, cut, detect
+from .images import PREVIEW_SIDE, contact_sheet, level, rotate
+from .layout_files import crop_files
 from .models import Layout
-from .regions import region_box
 from .workspace import ExtractionError, Workspace, save_json
-
-Box = tuple[int, int, int, int]
-Mask = np.ndarray | None
-Found = tuple[Box, Mask, int, int]
-"""One item on a page: (box, mask, row, col). The mask is None when the box is the item."""
-
-CONTACT_SHEET_ITEMS = 100
 
 
 def item_key(stem: str, page: int, row: int, col: int) -> str:
     """The folder name of an item under work/items. B and C use this format."""
     return f"{stem}_p{page}_r{row:02d}_c{col:02d}"
-
-
-# ---------------------------------------------------------------- detection
-
-
-def detect_segment(page: Image.Image, layout: Layout) -> list[tuple[Box, np.ndarray]]:
-    """Every separate object on the page, whatever its shape. Works on a reduced copy. Thin lines
-    (cut lines, crop marks, dashes) are dropped: an opening finds the solid cores, and only ink
-    close to a core is kept, so an object keeps its own thin outlines. Nearby parts of one object
-    are joined by a closing and holes are filled. Returns [(bbox, mask)] at full resolution."""
-    f = layout.scale
-    small = np.asarray(page.reduce(f))
-    ink = ink_mask(small, page_background(small))
-    k = max(1, round(layout.line_width / f))
-    cores = ndimage.binary_opening(ink, structure=np.ones((k + 1, k + 1)))
-    ink &= ndimage.binary_dilation(cores, iterations=k + 1)
-    m = max(1, round(layout.merge / f))
-    ink = ndimage.binary_closing(ink, structure=np.ones((m, m)), iterations=1)
-    ink = ndimage.binary_fill_holes(ink)
-    labels, _ = ndimage.label(ink)
-    sizes = np.bincount(labels.ravel())
-    found = []
-    pad = k + 2
-    for n, (ys, xs) in enumerate(ndimage.find_objects(labels), 1):
-        if sizes[n] < layout.min_area * ink.size:
-            continue
-        y0, x0 = max(0, ys.start - pad), max(0, xs.start - pad)
-        y1, x1 = min(ink.shape[0], ys.stop + pad), min(ink.shape[1], xs.stop + pad)
-        # Grown by more than the opening removed, so thin outer outlines are not clipped.
-        mask = ndimage.binary_dilation(labels[y0:y1, x0:x1] == n, iterations=pad)
-        mask = np.kron(mask, np.ones((f, f), bool))
-        found.append(((x0 * f, y0 * f, x1 * f, y1 * f), mask))
-    return found
-
-
-def detect_grid(page: Image.Image, layout: Layout) -> list[Found]:
-    """Cells between the lines `xs` / `ys`, or an equal grid of `rows` x `cols` inside `box`."""
-    if layout.xs is not None and layout.ys is not None:
-        xs, ys = layout.xs, layout.ys
-    else:
-        x0, y0, x1, y1 = region_box(layout.box, page.size)
-        xs = [x0 + (x1 - x0) * c / layout.cols for c in range(layout.cols + 1)]
-        ys = [y0 + (y1 - y0) * r / layout.rows for r in range(layout.rows + 1)]
-    inset = layout.inset
-    return [
-        (
-            (
-                round(xs[c]) + inset,
-                round(ys[r]) + inset,
-                round(xs[c + 1]) - inset,
-                round(ys[r + 1]) - inset,
-            ),
-            None,
-            r,
-            c,
-        )
-        for r in range(len(ys) - 1)
-        for c in range(len(xs) - 1)
-    ]
-
-
-def assign_rows(found: list[tuple[Box, Mask]]) -> list[Found]:
-    """Row = band of similar centre height (offset hex rows included), col = order in the row."""
-    if not found:
-        return []
-
-    def centre(item: tuple[Box, Mask]) -> float:
-        return (item[0][1] + item[0][3]) / 2
-
-    found = sorted(found, key=centre)
-    height = np.median([box[3] - box[1] for box, _ in found])
-    rows, current = [], [found[0]]
-    for item in found[1:]:
-        if centre(item) - np.mean([centre(i) for i in current]) > height / 2:
-            rows.append(current)
-            current = []
-        current.append(item)
-    rows.append(current)
-    return [
-        (box, mask, r, c)
-        for r, row in enumerate(rows)
-        for c, (box, mask) in enumerate(sorted(row, key=lambda item: item[0][0]))
-    ]
-
-
-def detect(page: Image.Image, layout: Layout) -> list[Found]:
-    if layout.method == "grid":
-        return detect_grid(page, layout)
-    if layout.method == "boxes":
-        return assign_rows([(region_box(b, page.size), None) for b in layout.boxes])
-    return assign_rows(detect_segment(page, layout))
-
-
-def cut(page: Image.Image, box: Box, mask: Mask) -> Image.Image | None:
-    """The item inside `box`, with everything outside its outline made white. None if empty."""
-    img = page.crop(box)
-    if mask is None:
-        return trim(img)
-    arr = np.asarray(img).copy()
-    arr[~mask[: arr.shape[0], : arr.shape[1]]] = 255
-    return trim(Image.fromarray(arr))
-
-
-# ---------------------------------------------------------------- items that come as files
-
-
-def crop_files(ws: Workspace, layout: Layout, number: int) -> tuple[list[dict], list[str]]:
-    """Items that come as one image file each. The part of the file name matched by the `*` in
-    `fronts` names the item, and finds its back through the `*` in `backs`. Patterns are relative
-    to the input folder."""
-    prefix, _, suffix = layout.fronts.partition("*")
-    back_prefix, _, back_suffix = (layout.backs or "").partition("*")
-    entries, thumbs, no_back = [], [], []
-    for path in sorted(ws.input.glob(layout.fronts)):
-        relative = path.relative_to(ws.input).as_posix()
-        name = relative[len(prefix) : len(relative) - len(suffix)]
-        if name in layout.skip:
-            continue
-        degrees = layout.rotate_items.get(name, layout.rotate)
-        key = re.sub(r"[^\w.-]", "_", name)
-        folder = ws.item_dir(key)
-        if folder.exists():
-            raise ExtractionError(
-                f"two items get the key {key!r}; rename the files or use another `fronts` pattern"
-            )
-        folder.mkdir(parents=True)
-        front, tilt = level(rotate(Image.open(path).convert("RGB"), degrees))
-        front.save(folder / "front.png")
-        if layout.backs:
-            back_path = ws.input / (back_prefix + name + back_suffix)
-            if back_path.exists():
-                back, _ = level(rotate(Image.open(back_path).convert("RGB"), degrees))
-                back.save(folder / "back.png")
-            else:
-                no_back.append(name)
-        entries.append(
-            {
-                "key": key,
-                "label": name,
-                "file": relative,
-                "page": 1,
-                "rotate": degrees,
-                "level": tilt,
-            }
-        )
-        thumbs.append((name, front))
-    sheets = [
-        contact_sheet(
-            thumbs[i : i + CONTACT_SHEET_ITEMS],
-            ws.work / "contact" / f"files{number}_{i // CONTACT_SHEET_ITEMS + 1}.png",
-        )
-        for i in range(0, len(thumbs), CONTACT_SHEET_ITEMS)
-    ]
-    lines = [
-        f"{layout.fronts}: {len(entries)} items",
-        f"    contact sheets: {' '.join(ws.rel(s) for s in sheets)}",
-    ]
-    if no_back:
-        lines.append(f"    no back found for: {' '.join(no_back)}")
-    return entries, lines
 
 
 # ---------------------------------------------------------------- items on a page
