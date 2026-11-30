@@ -16,5 +16,6 @@ Read the ADR that covers the area you change. `accepted` is binding, `proposed` 
 | [0010](0010-one-model-per-data-format.md) | One Pydantic model per data format | proposed |
 | [0012](0012-tests-use-recorded-llm-responses.md) | Tests use recorded LLM responses | proposed |
 | [0013](0013-claude-agent-sdk.md) | Claude calls go through the Claude Agent SDK | accepted |
+| [0014](0014-extraction-runs-the-skill-as-it-is.md) | The extraction runs the skill as it is | proposed |
 
 ADR 0011 (module boundaries) waits for the C4 component diagram (#105).

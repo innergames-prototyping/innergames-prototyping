@@ -15,6 +15,7 @@
     "0010-one-model-per-data-format",
     "0012-tests-use-recorded-llm-responses",
     "0013-claude-agent-sdk",
+    "0014-extraction-runs-the-skill-as-it-is",
     "template"
   ]
 }

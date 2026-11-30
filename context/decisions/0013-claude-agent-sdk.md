@@ -21,3 +21,4 @@ Every Claude call in the backend goes through the Claude Agent SDK, not through 
 
 - Only Anthropic models: the SDK runs Claude only.
 - Subscription use for end users is not settled: the Agent SDK terms need an API key when the pipeline is hosted for others.
+- ADR 0014 (proposed) makes an exception for the `claude -p` calls of the extraction skill's `extract.py`.
