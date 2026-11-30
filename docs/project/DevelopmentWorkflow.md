@@ -16,13 +16,13 @@ This is the route every task takes, from issue to merged pull request. It is the
 
 ## 1. Issue
 
-Every change starts from a GitHub issue. Assign yourself before you start, so the team knows who works on it. Work on one story at a time (see the [Collaboration Agreement](CollaborationAgreement.md)).
+Every change starts from a GitHub issue. Assign yourself before you start, so the team knows who works on it. Work on one story at a time (see the [Collaboration Agreement](../team/CollaborationAgreement.md)).
 
 If the issue is unclear, ask in the issue before you write a spec.
 
 ## 2. Spec
 
-Write the spec in `context/specs/<story>/spec.md`. Copy [`context/specs/template.md`](../context/specs/template.md) to start. Use a short name for the folder, e.g. `context/specs/pdf-upload/`.
+Write the spec in `context/specs/<story>/spec.md`. Copy [`context/specs/template.md`](https://github.com/innergames-prototyping/innergames-prototyping/blob/staging/context/specs/template.md) to start. Use a short name for the folder, e.g. `context/specs/pdf-upload/`.
 
 The spec has four parts. Spec says what the feature does for the user and how you check it, without any technology. Plan lists the modules and files you change, the constraints and the ADRs in `context/decisions/` that apply. Tasks are small steps in build order, each with its own test or check. Done lists the checks that close the story.
 
@@ -38,7 +38,7 @@ Set `Status: ready` when you both agree. For a small fix, a short message in the
 
 ## 4. Branch
 
-Create a branch from `main`:
+Create a branch from `staging`:
 
 ```
 <type>/<short-name>
@@ -46,7 +46,7 @@ Create a branch from `main`:
 
 `<type>` is the commit type of the main change, e.g. `feat/pdf-upload`, `fix/empty-results-file`, `docs/development-workflow`. Use lowercase and hyphens.
 
-Commit messages follow Conventional Commits. The types, scopes and rules are in [`AGENTS.md`](../AGENTS.md). Commit after each task, one logical change per commit.
+Commit messages follow Conventional Commits. The types, scopes and rules are in [`AGENTS.md`](https://github.com/innergames-prototyping/innergames-prototyping/blob/staging/AGENTS.md). Commit after each task, one logical change per commit.
 
 ## 5. Build, task by task
 
@@ -67,18 +67,16 @@ If the plan changes while you build, update the spec in the same branch. The spe
 Before you open a pull request:
 
 - Every task in the spec is ticked and its check passes.
-- The formatter, linter, type checker and full test suite pass. The command comes after #111.
+- The formatter, linter, type checker and full test suite pass.
 - Every item under Done in the spec is met.
 
 ## 7. Pull request
 
-Open a pull request into `main`. Use `staging` only to test work together, as the Collaboration Agreement says.
+Open a pull request into `staging`. Only `staging` merges into `main`; the `Base branch` check blocks a pull request into `main` from any other branch.
 
 - Title: a Conventional Commit line, e.g. `feat: add pdf upload`.
 - Body: what changed and why, the link to the spec, and anything the reviewer should look at.
 - Link the issue with `Closes #NNN`, or `Part of #NNN` if the issue stays open.
-
-The checks run on every pull request after #112.
 
 ## 8. Review
 
@@ -101,13 +99,13 @@ The author answers every comment, with a change or a reason.
 
 ## 9. Merge
 
-Merge when the review is approved and every check passes. Set `Status: done` in the spec. Delete the branch.
+Before you merge, set `Status: done` in the spec, in the pull request. Merge when the review is approved and every check passes. Delete the branch.
 
 ## Ask the team first
 
 Stop and ask the team before you build when the task needs one of these:
 
-- An architecture decision. Write a new ADR with status `proposed` and agree on it first. See [`docs/decisions/`](decisions/README.md).
+- An architecture decision. Write a new ADR with status `proposed` and agree on it first. See [Decisions](../decisions/index.md).
 - A change to an accepted ADR. Propose the change instead of working around the ADR.
 - A new dependency. Say which package, why, and what else you looked at.
 - A schema change. More than one part of the pipeline uses the same data format, so a change affects other people's code.
@@ -118,7 +116,7 @@ Stop and ask the team before you build when the task needs one of these:
 
 Code written with an AI agent takes the same route as any other code.
 
-- The agent reads [`AGENTS.md`](../AGENTS.md), the ADRs and the spec of the task.
+- The agent reads [`AGENTS.md`](https://github.com/innergames-prototyping/innergames-prototyping/blob/staging/AGENTS.md), the ADRs and the spec of the task.
 - The person who opens the pull request has read every line of the code and is responsible for it. "The agent wrote it" is not an answer in a review.
 - Check what the agent reports. Run the checks yourself.
 - When the agent wants a new dependency or a new decision, the rules above apply.

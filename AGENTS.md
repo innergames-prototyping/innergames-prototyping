@@ -44,7 +44,7 @@ Fumadocs builds the site from the files in `docs/`, so the folder layout and the
 
 ## Workflow
 
-- Work from the spec of the task. The full route is in `docs/DevelopmentWorkflow.md`.
+- Work from the spec of the task. The full route is in `docs/project/DevelopmentWorkflow.md`.
 - Do one task at a time. Run its check and tick it in the spec before you start the next task.
 - If the code must differ from the spec, update the spec in the same branch.
 
