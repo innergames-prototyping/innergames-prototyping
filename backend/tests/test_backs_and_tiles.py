@@ -8,19 +8,13 @@ from PIL import Image
 
 from app.extraction.assemble import assemble
 from app.extraction.check import run_check
-from app.extraction.components import (
-    build_resolved,
-    design_targets,
-    image_id,
-    kind_hashes,
-    own_backs,
-    read_index,
-    reader_prompt,
-    reader_schema,
-    resolve,
-)
+from app.extraction.component_prompt import reader_prompt, reader_schema
+from app.extraction.component_reads import kind_hashes, own_backs, read_index
+from app.extraction.component_votes import build_resolved, resolve
+from app.extraction.components import design_targets
 from app.extraction.images import MAX_SIDE, TILE_SIDE, tiles
 from app.extraction.models import ExtractionConfig, Override
+from app.extraction.orient import image_id
 from app.extraction.queue import ReadLimits, run_reads
 from app.extraction.reader import RecordedReader
 from app.extraction.voting import clean, placed_elsewhere

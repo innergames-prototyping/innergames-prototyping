@@ -9,7 +9,9 @@ from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from . import components
+from .component_reads import noted
+from .component_votes import apply_override, build_resolved
+from .components import expand_rules_items
 from .cost import total_cost
 from .models import Expect, ExtractionConfig
 from .orient import ORIENTATION_NEXT, orientation_report
@@ -123,10 +125,15 @@ def _kind_flags(designs: dict[str, dict], report: CheckReport) -> None:
             mismatches[kind].append(mismatch)
 
     for kind, said in sorted(mismatches.items(), key=lambda x: str(x[0])):
-        noted = [m for m in said if components.noted(m)]
-        if kind not in (None, "other") and len(noted) * 2 > len(said):
+        said_wrong = [m for m in said if noted(m)]
+        if kind not in (None, "other") and len(said_wrong) * 2 > len(said):
             report.description.append(
-                {"kind": kind, "reads": len(said), "mismatch": len(noted), "examples": noted[:3]}
+                {
+                    "kind": kind,
+                    "reads": len(said),
+                    "mismatch": len(said_wrong),
+                    "examples": said_wrong[:3],
+                }
             )
     for kind, overridden in sorted(against.items()):
         more = " ..." if len(overridden) > 8 else ""
@@ -145,7 +152,7 @@ def _item_values(
     values = dict(designs[item_design[key]])
     if key in cfg.overrides:
         values["fields"] = dict(values.get("fields", {}))
-        components.apply_override(values, cfg.overrides[key].set)
+        apply_override(values, cfg.overrides[key].set)
     return values
 
 
@@ -206,7 +213,7 @@ def _count_checks(
 
 
 def build_report(ws: Workspace, cfg: ExtractionConfig) -> CheckReport:
-    groups, designs = components.build_resolved(ws, cfg)
+    groups, designs = build_resolved(ws, cfg)
     item_keys = [i["key"] for i in load_json(ws.work / "items.json")]
     item_design = {k: d for d, members in groups["designs"].items() for k in members}
     item_back = {k: b for b, members in groups["backs"].items() for k in members}
@@ -229,8 +236,7 @@ def build_report(ws: Workspace, cfg: ExtractionConfig) -> CheckReport:
         for v in values.values()
     ]
     candidates += [
-        {"kind": i.kind, "title": i.title, "fields": i.fields}
-        for i in components.expand_rules_items(cfg)
+        {"kind": i.kind, "title": i.title, "fields": i.fields} for i in expand_rules_items(cfg)
     ]
     _count_checks(cfg, candidates, report)
     return report

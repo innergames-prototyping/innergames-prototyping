@@ -12,7 +12,9 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from . import components, regions, rules
+from . import regions, rules
+from .component_votes import apply_override, build_resolved
+from .components import expand_rules_items
 from .cost import total_cost
 from .models import ExtractionConfig
 from .orient import TURN
@@ -103,7 +105,7 @@ def _item_values_and_notes(
         f"design {design} ({len(v['members'])} identical copies); {v['reads']} independent reads"
     ]
     if key in cfg.overrides:
-        components.apply_override(v, cfg.overrides[key].set)
+        apply_override(v, cfg.overrides[key].set)
         notes.append(f"overridden: {cfg.overrides[key].reason}")
     if v.get("overridden"):
         notes.append(f"design overridden: {cfg.overrides[design].reason}")
@@ -154,7 +156,7 @@ def build_items(
                 notes="; ".join(notes),
             )
         )
-    return out + components.expand_rules_items(cfg)
+    return out + expand_rules_items(cfg)
 
 
 # ---------------------------------------------------------------- kinds and notes
@@ -299,7 +301,7 @@ def assemble(ws: Workspace, force: bool = False) -> str:
     rules_path.write_text(rules_text(ws, cfg, force))
     write_review(ws, cfg)
 
-    groups, designs = components.build_resolved(ws, cfg)
+    groups, designs = build_resolved(ws, cfg)
     _check_designs(cfg, designs, force)
     items = build_items(cfg, load_json(ws.work / "items.json"), groups, designs)
 

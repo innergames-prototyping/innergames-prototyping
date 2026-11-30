@@ -1,13 +1,9 @@
 """The `read` step: reads every design and every rules region, then checks the result."""
 
 from .check import run_check
-from .components import (
-    build_resolved,
-    design_reads,
-    design_targets,
-    mismatched_kinds,
-    read_index,
-)
+from .component_reads import design_reads, mismatched_kinds, read_index
+from .component_votes import build_resolved
+from .components import design_targets
 from .orient import ORIENTATION_NEXT, orientation_report
 from .queue import ReadLimits, ReadTarget, run_reads
 from .reader import Reader
