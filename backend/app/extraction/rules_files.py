@@ -9,8 +9,9 @@ from PIL import Image
 
 from . import regions
 from .images import MAX_SIDE, rotate
-from .models import ExtractionConfig
-from .workspace import Workspace, load_json
+from .models import ExtractionConfig, RulesRegion
+from .work_files import load_region_read
+from .workspace import Workspace
 
 log = logging.getLogger(__name__)
 
@@ -18,19 +19,19 @@ log = logging.getLogger(__name__)
 def region_keys(cfg: ExtractionConfig) -> dict[int, str]:
     """A hash of each region's definition. Reads are stored under it, so editing or reordering
     regions never reuses a read of a different crop."""
-    return {
-        i: hashlib.sha1(json.dumps(r.model_dump(mode="json"), sort_keys=True).encode()).hexdigest()[
-            :12
-        ]
-        for i, r in enumerate(cfg.rules_regions)
-    }
+    return {i: _definition_hash(region) for i, region in enumerate(cfg.rules_regions)}
+
+
+def _definition_hash(region: RulesRegion) -> str:
+    definition = json.dumps(region.model_dump(mode="json"), sort_keys=True)
+    return hashlib.sha1(definition.encode()).hexdigest()[:12]
 
 
 def rules_setup(ws: Workspace, cfg: ExtractionConfig) -> dict[int, Image.Image]:
     """Cuts every region out of its page render and saves it as work/rules/region_NN.png."""
     folder = ws.work / "rules"
     (folder / "reads").mkdir(parents=True, exist_ok=True)
-    crops = {}
+    crops: dict[int, Image.Image] = {}
     for i, region in enumerate(cfg.rules_regions):
         page = Image.open(ws.page_image(Path(region.file).stem, region.page))
         crop = rotate(page.crop(regions.region_box(region.box, page.size)), region.rotate)
@@ -48,4 +49,5 @@ def rules_setup(ws: Workspace, cfg: ExtractionConfig) -> dict[int, Image.Image]:
 
 def region_reads(folder: Path, key: str) -> list[str]:
     """The transcriptions of one region, in order. `folder` is work/rules."""
-    return [load_json(p)["text"] for p in sorted((folder / "reads").glob(f"{key}.read*.json"))]
+    paths = sorted((folder / "reads").glob(f"{key}.read*.json"))
+    return [load_region_read(path)["text"] for path in paths]

@@ -7,20 +7,29 @@ What readers are asked is in `component_prompt.py`, which stored reads count is 
 
 from collections import Counter
 from pathlib import Path
-from typing import Any
+from typing import cast
 
 from PIL import Image
 
 from .component_prompt import reader_prompt, reader_schema
-from .component_reads import design_reads, kind_hashes, mismatched_kinds, own_backs, read_index
-from .component_votes import override_values, resolve
+from .component_reads import (
+    ReadIndex,
+    design_reads,
+    kind_hashes,
+    mismatched_kinds,
+    own_backs,
+    read_index,
+)
+from .component_votes import override_kind, override_values, resolve
 from .images import tiles
 from .models import ExtractionConfig
 from .orient import image_id, orientation
 from .queue import Read, ReadLimits, ReadTarget
-from .reader import Reader
+from .reader import Reader, object_output
 from .result_models import Item, ItemSource
-from .workspace import ExtractionError, Workspace, load_json, save_json
+from .work_files import require_groups
+from .work_types import ComponentAnswer, ComponentRead
+from .workspace import Workspace, save_json
 
 # ---------------------------------------------------------------- reading a design
 
@@ -37,9 +46,9 @@ class DesignTarget(ReadTarget):
         limits: ReadLimits,
         design: str,
         members: list[str],
-        all_reads: dict[str, list[dict[str, Any]]],
+        all_reads: ReadIndex,
         has_own_back: bool = False,
-    ):
+    ) -> None:
         super().__init__()
         self.ws, self.cfg, self.reader, self.limits = ws, cfg, reader, limits
         self.design, self.members = design, members
@@ -52,7 +61,7 @@ class DesignTarget(ReadTarget):
         self._next_index = len(list(self._folder.glob("*.json")))
 
     @property
-    def reads(self) -> list[dict[str, Any]]:
+    def reads(self) -> list[ComponentRead]:
         return self.all_reads[self.design]
 
     def next_reads(self) -> list[Read]:
@@ -64,13 +73,14 @@ class DesignTarget(ReadTarget):
         read_upright = override.get("orientation") == "upright"
         if len(reads) >= self.limits.max_reads or (orientation(reads) and not read_upright):
             return 0
-        if reads and not override.get("kind") and self._kind_is_mismatched():
+        kind = override_kind(override)
+        if reads and not kind and self._kind_is_mismatched():
             return 0
         if not reads:
             return 1
         if len(reads) < self.limits.min_reads:
             return self.limits.min_reads - len(reads)
-        _, unsettled, text_settled = resolve(self.cfg, reads, override.get("kind"))
+        _, unsettled, text_settled = resolve(self.cfg, reads, kind)
         return 1 if unsettled or not text_settled else 0
 
     def _kind_is_mismatched(self) -> bool:
@@ -95,12 +105,14 @@ class DesignTarget(ReadTarget):
         prompt = reader_prompt(self.cfg, has_back, own_back, (rows, cols))
         schema = reader_schema(self.cfg, own_back)
         answer = await self.reader.ask(images + front_tiles, prompt, schema)
-        record = {
+        # The call's schema, `reader_schema`, sets this shape.
+        output = cast(ComponentAnswer, object_output(answer))
+        record: ComponentRead = {
             "item": key,
             "image": image_id(self.ws, key),
-            "kind_def": self._kind_hashes.get(answer.output["kind"]),
+            "kind_def": self._kind_hashes.get(output["kind"]),
             "model": self.reader.model,
-            "output": answer.output,
+            "output": output,
             "cost_usd": answer.cost_usd,
         }
         save_json(self._folder / f"{n:02d}.json", record)
@@ -115,10 +127,10 @@ def design_targets(
     limits: ReadLimits,
     designs: list[str] | None = None,
 ) -> list[DesignTarget]:
-    """One target per design (only those in `designs`, when given)."""
-    groups = load_json(ws.work / "groups.json")
-    if groups is None:
-        raise ExtractionError("there are no designs yet; call `crop`, then `group`")
+    """One target per design (only those in `designs`, when given).
+
+    Raises `ExtractionError` when there are no designs yet."""
+    groups = require_groups(ws)
     index = read_index(ws, cfg)
     wanted = {d: ms for d, ms in groups["designs"].items() if not designs or d in designs}
     all_reads = {d: design_reads(index, ms) for d, ms in wanted.items()}

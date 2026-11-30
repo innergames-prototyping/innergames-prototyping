@@ -6,25 +6,28 @@ import json
 import re
 from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
-from typing import Any
+
+from .work_types import ComponentAnswer, Proof, SpellingFlag, UnresolvedSpan
 
 Tokens = list[str]
 Span = tuple[int, int]
+Passage = tuple[str, ...]
+"""The tokens a read has in place of a span of the base read."""
 
 
-def _json_key(value: Any) -> str:
+def _json_key(value: object) -> str:
     return json.dumps(value, sort_keys=True)
 
 
-def vote(
-    values: Sequence[Any], key: Callable[[Any], str] = _json_key
+def vote[T](
+    values: Sequence[T], key: Callable[[T], str] = _json_key
 ) -> tuple[bool, str | None, int]:
     """Winner if it has at least two votes and strictly more than any other value.
 
     Returns (has a winner, the winner as a JSON string, its vote count). Values that `key` maps
     to the same string count as one value.
     """
-    groups: dict[str, list[Any]] = defaultdict(list)
+    groups: dict[str, list[T]] = defaultdict(list)
     for value in values:
         groups[key(value)].append(value)
     ranked = sorted(groups.values(), key=len, reverse=True)
@@ -36,14 +39,23 @@ def vote(
     return True, winner, len(ranked[0])
 
 
-def clean(out: dict[str, Any]) -> dict[str, Any]:
+def _cleaned_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    unescaped = html.unescape(value).strip()
+    return None if unescaped.lower() in ("", "null", "none") else unescaped
+
+
+def clean(answer: ComponentAnswer) -> ComponentAnswer:
     """Undo reader quirks: HTML entities (&amp;) and the word null instead of a JSON null."""
-    out = dict(out)
-    for name in ("title", "text", "back_text"):
-        if isinstance(out.get(name), str):
-            value = html.unescape(out[name]).strip()
-            out[name] = None if value.lower() in ("", "null", "none") else value
-    return out
+    cleaned = ComponentAnswer(**answer)
+    if isinstance(answer.get("title"), str):
+        cleaned["title"] = _cleaned_text(answer["title"])
+    if isinstance(answer.get("text"), str):
+        cleaned["text"] = _cleaned_text(answer["text"])
+    if isinstance(answer.get("back_text"), str):
+        cleaned["back_text"] = _cleaned_text(answer["back_text"])
+    return cleaned
 
 
 # ---------------------------------------------------------------- spelling
@@ -54,14 +66,14 @@ def bare(word: str) -> str:
     return re.sub(r"[^\w]", "", word).casefold()
 
 
-def spelling_flags(text: str, proofs: list[dict[str, str]]) -> list[dict[str, str]]:
+def spelling_flags(text: str, proofs: list[Proof]) -> list[SpellingFlag]:
     """Misspellings the proofreaders saw that the transcription has in a corrected form.
 
     Each proof is `{"printed": ..., "context": ...}`. A flag is a printed word that is not in the
     text but is close to a word that is.
     """
     words = {bare(t): t for t in tokens(text)}
-    flags: dict[str, dict[str, str]] = {}
+    flags: dict[str, SpellingFlag] = {}
     for proof in proofs:
         printed = bare(proof["printed"])
         if not printed or printed in words or printed in flags:
@@ -118,9 +130,11 @@ def _closest_to_others(reads: list[Tokens]) -> int:
     return max(range(len(reads)), key=lambda j: sum(_similarity(reads[j], t) for t in reads))
 
 
-def _differences(base: Tokens, reads: list[Tokens], base_index: int) -> dict[Span, Counter]:
+def _differences(
+    base: Tokens, reads: list[Tokens], base_index: int
+) -> dict[Span, Counter[Passage]]:
     """For each span of the base that some read has differently: what those reads have there."""
-    alternatives: dict[Span, Counter] = defaultdict(Counter)
+    alternatives: dict[Span, Counter[Passage]] = defaultdict(Counter)
     for j, read in enumerate(reads):
         if j == base_index:
             continue
@@ -135,20 +149,20 @@ def _context(seq: Sequence[str]) -> str:
     return " ".join(x for x in seq if x != "\n")
 
 
-def _only_minority_has_passage(base_span: Tokens, alternatives: Counter) -> bool:
+def _only_minority_has_passage(base_span: Tokens, alternatives: Counter[Passage]) -> bool:
     """A read has at least 5 more words here than the base. Readers drop text far more often
     than they invent it, so such a passage is flagged rather than voted away."""
     base_words = len(words_only(base_span))
     return any(len(words_only(alt)) >= base_words + 5 for alt in alternatives)
 
 
-def _differs_in_words(base_span: Tokens, alternatives: Counter) -> bool:
+def _differs_in_words(base_span: Tokens, alternatives: Counter[Passage]) -> bool:
     """False when the spans differ only in layout or [image] markers."""
     spans = {words_only(base_span)} | {words_only(alt) for alt in alternatives}
     return len(spans) > 1
 
 
-def _unresolved(base: Tokens, span: Span, alternatives: Counter) -> dict[str, Any]:
+def _unresolved(base: Tokens, span: Span, alternatives: Counter[Passage]) -> UnresolvedSpan:
     i1, i2 = span
     before, after = base[max(0, i1 - 4) : i1], base[i2 : i2 + 4]
     return {
@@ -157,14 +171,15 @@ def _unresolved(base: Tokens, span: Span, alternatives: Counter) -> dict[str, An
     }
 
 
-def merge_reads(texts: list[str]) -> tuple[str, list[dict[str, Any]]]:
+def merge_reads(texts: list[str]) -> tuple[str, list[UnresolvedSpan]]:
     """Word-level majority over independent transcriptions. Start from the read closest to the
     others; a differing span is replaced when more reads agree on the replacement than on the
     base. Returns (text, unresolved spans)."""
     reads = [tokens(t) for t in texts]
     base_index = _closest_to_others(reads)
     base = reads[base_index]
-    merged, unresolved = list(base), []
+    merged = list(base)
+    unresolved: list[UnresolvedSpan] = []
     # Last span first, so that replacing a span does not move the ones still to do.
     for span, alternatives in sorted(_differences(base, reads, base_index).items(), reverse=True):
         i1, i2 = span
@@ -184,7 +199,7 @@ def merge_reads(texts: list[str]) -> tuple[str, list[dict[str, Any]]]:
     return detokenize(merged), unresolved[::-1]
 
 
-def placed_elsewhere(spans: list[dict[str, Any]], text: str) -> list[dict[str, Any]]:
+def placed_elsewhere(spans: list[UnresolvedSpan], text: str) -> list[UnresolvedSpan]:
     """The disputed passages with a word the voted text lacks. When every word of the alternatives
     is in the text anyway, readers listed the same labels in another order, which on a component
     is no disagreement about what is printed."""

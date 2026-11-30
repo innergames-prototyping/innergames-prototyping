@@ -1,9 +1,20 @@
 """`results/components.json`: the extraction for the steps after it."""
 
 import json
-from typing import Any
+from typing import TypedDict
 
 from .result_models import Component, ComponentRecord, ComponentsFile, ExportedKind, Item
+
+
+class _Entry(TypedDict, total=False):
+    """One merged entry, as `Component` takes it."""
+
+    kind: str
+    count: int
+    title: str
+    fields: dict[str, object]
+    text: str
+    back: str
 
 
 def export(record: ComponentRecord) -> ComponentsFile:
@@ -11,20 +22,25 @@ def export(record: ComponentRecord) -> ComponentsFile:
     that are identical without them merged into one entry with a count. An item counted from the
     rules joins the one variant shown in the files whose kind and fields it matches; the rules'
     name for it doesn't keep it apart."""
-    merged: dict[str, dict[str, Any]] = {}
+    merged: dict[str, _Entry] = {}
 
     def add(item: Item, key: str | None = None) -> None:
-        piece = {
-            name: value
-            for name in ("title", "fields", "text", "back")
-            if (value := getattr(item, name)) not in (None, {})
-        }
+        piece = _Entry()
+        if item.title is not None:
+            piece["title"] = item.title
+        if item.fields:
+            piece["fields"] = item.fields
+        if item.text is not None:
+            piece["text"] = item.text
+        if item.back is not None:
+            piece["back"] = item.back
         key = key or json.dumps([item.kind, piece], sort_keys=True)
-        entry = merged.setdefault(key, {"kind": item.kind, "count": 0} | piece)
+        entry = merged.setdefault(key, {"kind": item.kind, "count": 0, **piece})
         entry["count"] += 1
-        for name in ("title", "text"):
-            if getattr(item, name) and name not in entry:
-                entry[name] = getattr(item, name)
+        if item.title and "title" not in entry:
+            entry["title"] = item.title
+        if item.text and "text" not in entry:
+            entry["text"] = item.text
 
     for item in record.items:
         if not item.from_rules:
@@ -40,8 +56,8 @@ def export(record: ComponentRecord) -> ComponentsFile:
             add(item, same[0] if len(same) == 1 else None)
 
     kinds = [
-        ExportedKind(id=k.id, name=k.name, fields=k.fields or None, back=k.back)
-        for k in record.component_kinds
+        ExportedKind(id=kind.id, name=kind.name, fields=kind.fields or None, back=kind.back)
+        for kind in record.component_kinds
     ]
     return ComponentsFile(
         game=record.game,

@@ -5,7 +5,7 @@ The `RunManager` lives in `request.app.state.runs` (set in `app/main.py`).
 
 import json
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse
@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from starlette.datastructures import UploadFile as FormFile
 
 from ..analysis.session import AnalysisError, Steering
+from ..json_types import JsonObject
 from .replay import ReplayFrame, frame
 from .run_models import (
     AnalysisRequest,
@@ -113,19 +114,19 @@ async def cancel_extraction(request: Request, run_id: str) -> RunStatus:
 
 class AnalysisStart(BaseModel):
     source_run: str
-    timings: dict[str, Any] | None = None
-    focus: dict[str, Any] | None = None
+    timings: JsonObject | None = None
+    focus: JsonObject | None = None
     verify: list[Checkpoint] = []
 
 
 class CheckpointBBody(BaseModel):
-    timings: dict[str, Any] | None = None
-    focus: dict[str, Any] | None = None
+    timings: JsonObject | None = None
+    focus: JsonObject | None = None
     answers: list[str] = []
     note: str = ""
 
 
-def _designer_json(name: str, text: str | None) -> dict[str, Any] | None:
+def _designer_json(name: str, text: str | None) -> JsonObject | None:
     if text is None:
         return None
     try:

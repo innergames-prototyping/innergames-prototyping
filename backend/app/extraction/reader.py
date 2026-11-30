@@ -10,12 +10,13 @@ import json
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Protocol
 
-from claude_agent_sdk import ClaudeSDKError, ResultMessage, query
+from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKError, ResultMessage, query
 from PIL import Image
 
 from ..claude import isolated_options
+from ..json_types import JsonObject
 from .images import png_base64
 
 SYSTEM_PROMPT = (
@@ -31,31 +32,57 @@ class ReaderError(Exception):
 
 @dataclass(frozen=True)
 class Answer:
-    output: Any
-    """The JSON object when the call had a schema, else the text."""
+    output: object
+    """The JSON object when the call had a schema, else the text. Read it with `object_output` or
+    `text_output`."""
     cost_usd: float
 
 
+def object_output(answer: Answer) -> JsonObject:
+    """The JSON object of an answer to a call with a schema.
+
+    Raises `ReaderError` when the answer is not a JSON object."""
+    if not isinstance(answer.output, dict):
+        raise ReaderError(f"the reader answered {type(answer.output).__name__}, not a JSON object")
+    return answer.output
+
+
+def text_output(answer: Answer) -> str:
+    """The text of an answer to a call without a schema.
+
+    Raises `ReaderError` when the answer is not text."""
+    if not isinstance(answer.output, str):
+        raise ReaderError(f"the reader answered {type(answer.output).__name__}, not text")
+    return answer.output
+
+
 class Reader(Protocol):
+    """Something that answers one prompt about a few images."""
+
     model: str
 
     async def ask(
-        self, images: list[Image.Image], prompt: str, schema: dict[str, Any] | None = None
-    ) -> Answer: ...
+        self, images: list[Image.Image], prompt: str, schema: JsonObject | None = None
+    ) -> Answer:
+        """The answer to `prompt` about `images`: a JSON object that fits `schema`, else text."""
+        ...
 
 
 CALL_TIMEOUT_SECONDS = 600
 
 
 class ClaudeReader:
-    def __init__(self, model: str, cwd: Path, tries: int = 3):
+    """Reader calls through the Claude Agent SDK."""
+
+    def __init__(self, model: str, cwd: Path, tries: int = 3) -> None:
         self.model = model
         self.cwd = cwd
         self.tries = tries
 
     async def ask(
-        self, images: list[Image.Image], prompt: str, schema: dict[str, Any] | None = None
+        self, images: list[Image.Image], prompt: str, schema: JsonObject | None = None
     ) -> Answer:
+        """The answer of the model. Raises `ReaderError` when every try failed."""
         options = isolated_options(
             system_prompt=SYSTEM_PROMPT,
             model=self.model,
@@ -90,22 +117,24 @@ class ClaudeReader:
         raise ReaderError(f"reader call failed: {error}")
 
 
-async def _single_call(images, prompt, options) -> ResultMessage:
-    async def message() -> AsyncIterator[dict[str, Any]]:
-        content: list[dict[str, Any]] = [
+async def _single_call(
+    images: list[Image.Image], prompt: str, options: ClaudeAgentOptions
+) -> ResultMessage:
+    async def user_message() -> AsyncIterator[JsonObject]:
+        content: list[JsonObject] = [
             {
                 "type": "image",
-                "source": {"type": "base64", "media_type": "image/png", "data": png_base64(img)},
+                "source": {"type": "base64", "media_type": "image/png", "data": png_base64(image)},
             }
-            for img in images
+            for image in images
         ]
         content.append({"type": "text", "text": prompt})
         yield {"type": "user", "message": {"role": "user", "content": content}}
 
     result = None
-    async for msg in query(prompt=message(), options=options):
-        if isinstance(msg, ResultMessage):
-            result = msg
+    async for message in query(prompt=user_message(), options=options):
+        if isinstance(message, ResultMessage):
+            result = message
     if result is None:
         raise ClaudeSDKError("no result message")
     return result
@@ -120,18 +149,19 @@ class RecordedReader:
 
     def __init__(
         self,
-        respond: Callable[[list[Image.Image], str, dict[str, Any] | None], Any],
+        respond: Callable[[list[Image.Image], str, JsonObject | None], object],
         cost_usd: float = 0.001,
         model: str = "recorded",
-    ):
+    ) -> None:
         self.respond = respond
         self.cost_usd = cost_usd
         self.model = model
         self.calls: list[str] = []
 
     async def ask(
-        self, images: list[Image.Image], prompt: str, schema: dict[str, Any] | None = None
+        self, images: list[Image.Image], prompt: str, schema: JsonObject | None = None
     ) -> Answer:
+        """The output of `respond`, as a model call would give it (a copy through JSON)."""
         self.calls.append(prompt)
         output = self.respond(images, prompt, schema)
         return Answer(json.loads(json.dumps(output)), self.cost_usd)

@@ -6,13 +6,16 @@
 - `GameModel` is `results/game_model_v1.json`: rules, components, action kinds and game variables.
 """
 
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import Field, model_validator
 
 from .models import Game, Id, KindField, Source, Strict
 
 # ---------------------------------------------------------------- work/components.json
+
+
+Confidence = Literal["high", "medium", "low"]
 
 
 class ItemSource(Strict):
@@ -30,11 +33,11 @@ class Item(Strict):
     kind: str
     source: ItemSource
     title: str | None = None
-    fields: dict[str, Any] = {}
+    fields: dict[str, object] = {}
     text: str | None = None
     back: str | None = None
     from_rules: bool
-    confidence: Literal["high", "medium", "low"]
+    confidence: Confidence
     notes: str = ""
 
 
@@ -80,7 +83,7 @@ class Component(Strict):
     kind: str
     count: int = Field(ge=1)
     title: str | None = None
-    fields: dict[str, Any] | None = None
+    fields: dict[str, object] | None = None
     text: str | None = None
     back: str | None = None
 

@@ -6,7 +6,7 @@
 The files a run writes from the config are in `result_models.py`.
 """
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
 from pydantic import (
     BaseModel,
@@ -133,14 +133,14 @@ class RulesItem(Strict):
     source: PageRef
     title: str | None = None
     text: str | None = None
-    fields: dict[str, Any] = {}
+    fields: dict[str, object] = {}
 
 
 class Expect(Strict):
     """A count from the rules to check, e.g. 20 gold cards: 8 with value 1 and 12 with value 2."""
 
     kind: str
-    where: dict[str, Any] = {}
+    where: dict[str, object] = {}
     count: int | None = None
     distribution: dict[str, dict[str, int]] = {}
 
@@ -151,12 +151,12 @@ OVERRIDE_KEYS = ("kind", "title", "text", "back", "orientation")
 class Override(Strict):
     """A value the agent read from the image itself, for a design (dNNN) or one item key."""
 
-    set: dict[str, Any]
+    set: dict[str, object]
     reason: str
 
     @field_validator("set")
     @classmethod
-    def _known_keys(cls, values: dict[str, Any]) -> dict[str, Any]:
+    def _known_keys(cls, values: dict[str, object]) -> dict[str, object]:
         bad = [k for k in values if k not in OVERRIDE_KEYS and not k.startswith("fields.")]
         if bad:
             raise ValueError(f"unknown override keys {bad}; use {OVERRIDE_KEYS} or fields.<name>")

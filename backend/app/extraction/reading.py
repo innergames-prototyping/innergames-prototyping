@@ -4,18 +4,20 @@ from .check import run_check
 from .component_reads import design_reads, mismatched_kinds, read_index
 from .component_votes import build_resolved
 from .components import design_targets
+from .models import ExtractionConfig
 from .orient import ORIENTATION_NEXT, orientation_report
 from .queue import ReadLimits, ReadTarget, run_reads
 from .reader import Reader
 from .rules import region_targets, rules_report
-from .workspace import Workspace, load_json
+from .work_files import require_groups
+from .workspace import Workspace
 
 
-def _stopped_early(ws: Workspace, cfg) -> list[str]:
+def _stopped_early(ws: Workspace, cfg: ExtractionConfig) -> list[str]:
     """Kinds whose reading stopped because most reads say the description does not fit."""
-    groups = load_json(ws.work / "groups.json")
+    groups = require_groups(ws)
     index = read_index(ws, cfg)
-    reads = {d: design_reads(index, members) for d, members in groups["designs"].items()}
+    reads = {design: design_reads(index, members) for design, members in groups["designs"].items()}
     stopped = mismatched_kinds(reads)
     if not stopped:
         return []

@@ -1,5 +1,7 @@
 """What the readers of a rules region are asked: the transcription and the proofreading."""
 
+from ..json_types import JsonObject
+
 RULES_PROMPT = """This image is one region of a game's rulebook. Transcribe the rules text in it, exactly as
 printed, in reading order: headings, paragraphs, list items, tables and captions printed next to pictures.
 - Copy every word exactly as printed, letter by letter, including spelling mistakes, typos and odd grammar.
@@ -22,7 +24,7 @@ mistakes, typos, wrong letters, missing or doubled letters. Copy each misspelled
 letter by letter, and give a few words around it as context. Ignore names, abbreviations and symbols.
 If there are none, return an empty list."""  # noqa: E501
 
-PROOF_SCHEMA = {
+PROOF_SCHEMA: JsonObject = {
     "type": "object",
     "required": ["misspelled"],
     "properties": {

@@ -7,12 +7,13 @@ it as an in-process MCP server and runs one tool by name. A tool that cannot go 
 
 import asyncio
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sized
 from dataclasses import dataclass
-from typing import Any
+from typing import Literal, TypedDict
 
 from PIL import Image, UnidentifiedImageError
 
+from ..json_types import JsonObject
 from . import assemble, check, cost, grouping, layout, orient, reading, regions, render, rules
 from .images import png_base64
 from .queue import ReadLimits
@@ -22,58 +23,83 @@ from .workspace import ExtractionError, Workspace
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg"}
 MAX_IMAGES_PER_CALL = 20
 
-Content = list[dict[str, Any]]
+
+class TextBlock(TypedDict):
+    """An MCP text block."""
+
+    type: Literal["text"]
+    text: str
+
+
+class ImageBlock(TypedDict):
+    """An MCP image block: a base64 PNG."""
+
+    type: Literal["image"]
+    data: str
+    mimeType: str
+
+
+Content = list[TextBlock | ImageBlock]
 """MCP content blocks: text blocks and image blocks."""
 
 
 @dataclass(frozen=True)
 class Context:
-    ws: Workspace
+    """What every tool works with: the run's workspace, the reader and the read limits."""
+
+    workspace: Workspace
     reader: Reader
     limits: ReadLimits
 
 
-ToolFunction = Callable[[Context, dict[str, Any]], Awaitable[str | Content]]
+ToolArguments = JsonObject
+"""The arguments of a tool call, as the agent sends them; `TOOLS` has the schema of each."""
+
+ToolFunction = Callable[[Context, ToolArguments], Awaitable[str | Content]]
 
 
 # ---------------------------------------------------------------- wrappers
 # Each wrapper runs one step. CPU-heavy sync steps run in a thread, so the server stays responsive.
 
 
-async def _render_pdfs(ctx: Context, args: dict[str, Any]) -> str:
-
-    return await asyncio.to_thread(render.render_pdfs, ctx.ws)
-
-
-async def _lines(ctx: Context, args: dict[str, Any]) -> str:
-
-    return await asyncio.to_thread(render.page_lines, ctx.ws, _required(args, "page"))
+async def _render_pdfs(context: Context, args: ToolArguments) -> str:
+    return await asyncio.to_thread(render.render_pdfs, context.workspace)
 
 
-async def _update_config(ctx: Context, args: dict[str, Any]) -> str:
+async def _lines(context: Context, args: ToolArguments) -> str:
+    page = _required(args, "page")
+    if not isinstance(page, str):
+        raise ExtractionError("`page` must be the name of a page render, e.g. cards_p1")
+    return await asyncio.to_thread(render.page_lines, context.workspace, page)
+
+
+async def _update_config(context: Context, args: ToolArguments) -> str:
     changes = _required(args, "changes")
     if isinstance(changes, str):
         changes = _parse_json_object(changes)
     if not isinstance(changes, dict):
         raise ExtractionError("`changes` must be a JSON object of top-level config keys")
-    config = ctx.ws.update_config(changes)
+    config = context.workspace.update_config(changes)
     return config_summary(config.model_dump(mode="json", exclude_defaults=True))
 
 
-def config_summary(config: dict[str, Any]) -> str:
-    """What is in the config now: one line per key, with the number of entries of a list."""
+def config_summary(config: JsonObject) -> str:
+    """What is in the config now: one line per key, with the number of entries of a list.
+
+    `config` is the config as `ExtractionConfig.model_dump` gives it: `game` is an object, every
+    other key a list or an object."""
     lines = ["config saved. It has now:"]
     for key, value in config.items():
-        if key == "game":
+        if key == "game" and isinstance(value, dict):
             lines.append(f"  game: {value.get('title')}")
-        else:
+        elif isinstance(value, Sized):
             lines.append(f"  {key}: {len(value)} entries")
     return "\n".join(lines)
 
 
-async def _view_images(ctx: Context, args: dict[str, Any]) -> Content:
+async def _view_images(context: Context, args: ToolArguments) -> Content:
     paths = _required(args, "paths")
-    if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
+    if not isinstance(paths, list) or not all(isinstance(path, str) for path in paths):
         raise ExtractionError("`paths` must be a list of run-relative paths")
     if len(paths) > MAX_IMAGES_PER_CALL:
         raise ExtractionError(
@@ -83,87 +109,84 @@ async def _view_images(ctx: Context, args: dict[str, Any]) -> Content:
     content: Content = []
     for relative in paths:
         content.append({"type": "text", "text": relative})
-        content.append(await asyncio.to_thread(_image_block, ctx.ws, relative))
+        content.append(await asyncio.to_thread(_image_block, context.workspace, relative))
     return content
 
 
-def _image_block(ws: Workspace, relative: str) -> dict[str, Any]:
-    path = ws.resolve(relative)
+def _image_block(workspace: Workspace, relative: str) -> ImageBlock:
+    path = workspace.resolve(relative)
     if path.suffix.lower() not in IMAGE_SUFFIXES:
         raise ExtractionError(f"{relative!r} is not an image (png, jpg or jpeg)")
     if not path.is_file():
         raise ExtractionError(f"{relative!r} does not exist")
     try:
-        with Image.open(path) as img:
-            data = png_base64(img)
-    except UnidentifiedImageError as e:
-        raise ExtractionError(f"{relative!r} is not a readable image") from e
+        with Image.open(path) as image:
+            data = png_base64(image)
+    except UnidentifiedImageError as error:
+        raise ExtractionError(f"{relative!r} is not a readable image") from error
     return {"type": "image", "data": data, "mimeType": "image/png"}
 
 
-async def _crop(ctx: Context, args: dict[str, Any]) -> str:
-
-    return await asyncio.to_thread(layout.crop_items, ctx.ws)
-
-
-async def _group(ctx: Context, args: dict[str, Any]) -> str:
-
-    return await asyncio.to_thread(grouping.group_designs, ctx.ws)
+async def _crop(context: Context, args: ToolArguments) -> str:
+    return await asyncio.to_thread(layout.crop_items, context.workspace)
 
 
-async def _orient(ctx: Context, args: dict[str, Any]) -> str:
-
-    return await orient.orient_designs(ctx.ws, ctx.reader, ctx.limits)
-
-
-async def _preview(ctx: Context, args: dict[str, Any]) -> str:
-
-    return await asyncio.to_thread(regions.preview_regions, ctx.ws)
+async def _group(context: Context, args: ToolArguments) -> str:
+    return await asyncio.to_thread(grouping.group_designs, context.workspace)
 
 
-async def _read(ctx: Context, args: dict[str, Any]) -> str:
-
-    return await reading.read_all(ctx.ws, ctx.reader, ctx.limits, args.get("designs"))
-
-
-async def _read_rules(ctx: Context, args: dict[str, Any]) -> str:
-
-    return await rules.read_rules(ctx.ws, ctx.reader, ctx.limits)
+async def _orient(context: Context, args: ToolArguments) -> str:
+    return await orient.orient_designs(context.workspace, context.reader, context.limits)
 
 
-async def _check(ctx: Context, args: dict[str, Any]) -> str:
-
-    return await asyncio.to_thread(check.run_check, ctx.ws)
-
-
-async def _assemble(ctx: Context, args: dict[str, Any]) -> str:
-
-    return await asyncio.to_thread(assemble.assemble, ctx.ws, bool(args.get("force", False)))
+async def _preview(context: Context, args: ToolArguments) -> str:
+    return await asyncio.to_thread(regions.preview_regions, context.workspace)
 
 
-async def _cost(ctx: Context, args: dict[str, Any]) -> str:
+async def _read(context: Context, args: ToolArguments) -> str:
+    designs = args.get("designs")
+    if designs is not None and (
+        not isinstance(designs, list) or not all(isinstance(design, str) for design in designs)
+    ):
+        raise ExtractionError("`designs` must be a list of design ids, e.g. d001")
+    return await reading.read_all(context.workspace, context.reader, context.limits, designs)
 
-    return await asyncio.to_thread(cost.cost_report, ctx.ws)
+
+async def _read_rules(context: Context, args: ToolArguments) -> str:
+    return await rules.read_rules(context.workspace, context.reader, context.limits)
 
 
-def _required(args: dict[str, Any], name: str) -> Any:
+async def _check(context: Context, args: ToolArguments) -> str:
+    return await asyncio.to_thread(check.run_check, context.workspace)
+
+
+async def _assemble(context: Context, args: ToolArguments) -> str:
+    force = bool(args.get("force", False))
+    return await asyncio.to_thread(assemble.assemble, context.workspace, force)
+
+
+async def _cost(context: Context, args: ToolArguments) -> str:
+    return await asyncio.to_thread(cost.cost_report, context.workspace)
+
+
+def _required(args: ToolArguments, name: str) -> object:
     if name not in args:
         raise ExtractionError(f"missing argument `{name}`")
     return args[name]
 
 
-def _parse_json_object(text: str) -> Any:
+def _parse_json_object(text: str) -> object:
     try:
         return json.loads(text)
-    except json.JSONDecodeError as e:
-        raise ExtractionError(f"`changes` is not valid JSON: {e}") from e
+    except json.JSONDecodeError as error:
+        raise ExtractionError(f"`changes` is not valid JSON: {error}") from error
 
 
 # ---------------------------------------------------------------- the table
 
-NO_ARGS: dict[str, Any] = {"type": "object", "properties": {}}
+NO_ARGS: JsonObject = {"type": "object", "properties": {}}
 
-TOOLS: dict[str, tuple[str, dict[str, Any], ToolFunction]] = {
+TOOLS: dict[str, tuple[str, JsonObject, ToolFunction]] = {
     "render_pdfs": (
         "Render every uploaded PDF: page images, previews (work/preview/) and the text layer. "
         "Run it first, then open the previews with view_images.",

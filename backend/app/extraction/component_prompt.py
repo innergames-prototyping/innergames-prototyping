@@ -1,12 +1,12 @@
 """What readers are asked about a component: the JSON schema of the answer and the prompt."""
 
-from typing import Any
-
+from ..json_types import JsonObject
 from .models import ExtractionConfig, Kind, KindField
 from .orient import DIRECTIONS
 
 
-def field_schema(field: KindField) -> dict[str, Any]:
+def field_schema(field: KindField) -> JsonObject:
+    """The JSON schema of one field's value in a reader's answer; null when it is not printed."""
     match field.type:
         case "integer":
             return {"type": ["integer", "null"]}
@@ -18,7 +18,7 @@ def field_schema(field: KindField) -> dict[str, Any]:
             return {"type": ["string", "null"]}
 
 
-def _kind_schema(kind: Kind) -> dict[str, Any]:
+def _kind_schema(kind: Kind) -> JsonObject:
     return {
         "type": ["object", "null"],
         "additionalProperties": False,
@@ -27,43 +27,50 @@ def _kind_schema(kind: Kind) -> dict[str, Any]:
     }
 
 
-def reader_schema(cfg: ExtractionConfig, own_back: bool = False) -> dict[str, Any]:
+ANSWER_KEYS = [
+    "observations",
+    "text_direction",
+    "kind",
+    "title",
+    "fields",
+    "mismatch",
+    "text",
+    "misspelled",
+    "unreadable",
+]
+
+
+def reader_schema(cfg: ExtractionConfig, own_back: bool = False) -> JsonObject:
+    """The JSON schema of a reader's answer about one component (`work_types.ComponentAnswer`).
+
+    `own_back` adds `back_text`, the text of a back that belongs to this component alone."""
     kind_ids = [k.id for k in cfg.kinds]
-    schema: dict[str, Any] = {
-        "type": "object",
-        "additionalProperties": False,
-        "required": [
-            "observations",
-            "text_direction",
-            "kind",
-            "title",
-            "fields",
-            "mismatch",
-            "text",
-            "misspelled",
-            "unreadable",
-        ],
-        "properties": {
-            "observations": {"type": "string"},
-            "text_direction": {"enum": DIRECTIONS},
-            "kind": {"enum": [*kind_ids, "other"]},
-            "title": {"type": ["string", "null"]},
-            "fields": {
-                "type": "object",
-                "additionalProperties": False,
-                "required": kind_ids,
-                "properties": {k.id: _kind_schema(k) for k in cfg.kinds},
-            },
-            "text": {"type": ["string", "null"]},
-            "misspelled": {"type": "array", "items": {"type": "string"}},
-            "mismatch": {"type": "string"},
-            "unreadable": {"type": "string"},
+    required = list(ANSWER_KEYS)
+    properties: JsonObject = {
+        "observations": {"type": "string"},
+        "text_direction": {"enum": DIRECTIONS},
+        "kind": {"enum": [*kind_ids, "other"]},
+        "title": {"type": ["string", "null"]},
+        "fields": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": kind_ids,
+            "properties": {k.id: _kind_schema(k) for k in cfg.kinds},
         },
+        "text": {"type": ["string", "null"]},
+        "misspelled": {"type": "array", "items": {"type": "string"}},
+        "mismatch": {"type": "string"},
+        "unreadable": {"type": "string"},
     }
     if own_back:
-        schema["required"].append("back_text")
-        schema["properties"]["back_text"] = {"type": ["string", "null"]}
-    return schema
+        required.append("back_text")
+        properties["back_text"] = {"type": ["string", "null"]}
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": required,
+        "properties": properties,
+    }
 
 
 def _tiles_line(has_back: bool, rows: int, cols: int) -> str:

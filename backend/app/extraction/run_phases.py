@@ -4,7 +4,6 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Any
 
 from ..analysis.session import (
     CHECKPOINT_FILES,
@@ -14,6 +13,7 @@ from ..analysis.session import (
     analyse_results,
     resume_analysis,
 )
+from ..json_types import JsonObject
 from ..settings import Settings
 from .agent import AgentResult, EventSink, run_agent
 from .proposal import propose_model
@@ -30,7 +30,7 @@ AgentFunction = Callable[
 ]
 
 AnalysisFunction = Callable[
-    [Path, Path, str, dict[str, Any] | None, dict[str, Any] | None, EventSink, bool],
+    [Path, Path, str, JsonObject | None, JsonObject | None, EventSink, bool],
     Awaitable[AnalysisResult],
 ]
 ResumeFunction = Callable[[Path, str, str, Steering, EventSink], Awaitable[AnalysisResult]]
@@ -47,7 +47,7 @@ class RunPhases(RunStore):
         propose: Callable[[Workspace, Reader], Awaitable[object]] = propose_model,
         analyse: AnalysisFunction = analyse_results,
         resume: ResumeFunction = resume_analysis,
-    ):
+    ) -> None:
         super().__init__(settings)
         self.reader = reader
         self.agent = agent
@@ -83,14 +83,14 @@ class RunPhases(RunStore):
         except asyncio.CancelledError:
             status.state = "cancelled"
             counter.add("end", "cancelled")
-        except (ExtractionError, ReaderError, AnalysisError) as e:
-            status.state, status.error = "failed", str(e)
-            counter.add("error", str(e))
-        except Exception as e:
+        except (ExtractionError, ReaderError, AnalysisError) as error:
+            status.state, status.error = "failed", str(error)
+            counter.add("error", str(error))
+        except Exception as error:
             # Boundary: a run is a background task, so a bug must end as a failed run with its
             # error in `run.json` and the events, not as an exception nobody sees.
             log.exception("run %s failed", status.id)
-            status.state, status.error = "failed", f"{type(e).__name__}: {e}"
+            status.state, status.error = "failed", f"{type(error).__name__}: {error}"
             counter.add("error", status.error)
         finally:
             if status.state != "waiting":

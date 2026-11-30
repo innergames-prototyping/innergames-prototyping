@@ -9,7 +9,8 @@ import numpy as np
 from PIL import Image
 
 from .images import contact_sheet
-from .workspace import Workspace, load_json, save_json
+from .work_files import load_items
+from .workspace import Workspace, save_json
 
 SHIFT_POOL = ThreadPoolExecutor(os.cpu_count())
 """Shared by `similar`, which compares the shifted copies of two items at the same time."""
@@ -105,7 +106,7 @@ def cluster(paths: dict[str, Path], **tol) -> list[list[str]]:
 def group_designs(ws: Workspace) -> str:
     """Groups pixel-identical fronts (designs) and near-identical backs; writes work/groups.json."""
     config = ws.load_config()
-    items = load_json(ws.work / "items.json", [])
+    items = load_items(ws) or []
     separate = set(config.separate)
     fronts = {
         i["key"]: ws.item_dir(i["key"]) / "front.png" for i in items if i["key"] not in separate

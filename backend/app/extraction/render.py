@@ -3,11 +3,13 @@
 import json
 import threading
 from pathlib import Path
+from typing import TypedDict
 
 import numpy as np
 import pypdfium2 as pdfium
 from PIL import Image
 
+from ..json_types import JsonObject
 from .images import PREVIEW_SIDE, shrunk
 from .workspace import ExtractionError, Workspace
 
@@ -119,29 +121,44 @@ def _page_file(ws: Workspace, page: str) -> Path:
     return named
 
 
-def _line_profile(arr: np.ndarray, min_frac: float) -> tuple[list[dict], list[dict]]:
-    """Cut lines and blank gutters across the columns of `arr`, as {pos, width} dicts."""
-    fraction, ink = [], []
+class Line(TypedDict):
+    """A cut line or a blank gutter: its centre and width in page-render pixels."""
+
+    pos: int
+    width: int
+
+
+def _line_profile(pixels: np.ndarray, min_fraction: float) -> tuple[list[Line], list[Line]]:
+    """Cut lines and blank gutters across the columns of `pixels`."""
+    fraction_blocks: list[np.ndarray] = []
+    ink_blocks: list[np.ndarray] = []
     # Full resolution, in blocks: cut lines are often 1 px wide and vanish when downscaled.
-    for i in range(0, arr.shape[1], LINES_BLOCK):
-        block = arr[:, i : i + LINES_BLOCK].astype(np.int16)
+    for i in range(0, pixels.shape[1], LINES_BLOCK):
+        block = pixels[:, i : i + LINES_BLOCK].astype(np.int16)
         not_white = block.min(-1) < 200
         same_colour = np.abs(block[1:] - block[:-1]).sum(-1) < 40
         continuous = not_white[1:] & not_white[:-1] & same_colour
-        fraction.append(longest_runs(continuous) / continuous.shape[0])
-        ink.append(not_white.mean(0))
-    fraction, ink = np.concatenate(fraction), np.concatenate(ink)
-    lines = [{"pos": round(p), "width": w} for p, w in clusters(fraction >= min_frac)]
-    gaps = [{"pos": round(p), "width": w} for p, w in clusters(ink < 0.003) if w >= 8]
+        fraction_blocks.append(longest_runs(continuous) / continuous.shape[0])
+        ink_blocks.append(not_white.mean(0))
+    fraction, ink = np.concatenate(fraction_blocks), np.concatenate(ink_blocks)
+    lines: list[Line] = [
+        {"pos": round(centre), "width": width}
+        for centre, width in clusters(fraction >= min_fraction)
+    ]
+    gaps: list[Line] = [
+        {"pos": round(centre), "width": width}
+        for centre, width in clusters(ink < 0.003)
+        if width >= 8
+    ]
     return lines, gaps
 
 
 def page_lines(ws: Workspace, page: str, min_frac: float = 0.5) -> str:
     """Cut lines and gutters on a page, for a `grid` layout: JSON plus a line that explains it."""
     path = _page_file(ws, page)
-    arr = np.asarray(Image.open(path).convert("RGB"))
-    result: dict = {"page": ws.rel(path), "width": arr.shape[1], "height": arr.shape[0]}
-    for name, view in (("x", arr), ("y", arr.transpose(1, 0, 2))):
+    pixels = np.asarray(Image.open(path).convert("RGB"))
+    result: JsonObject = {"page": ws.rel(path), "width": pixels.shape[1], "height": pixels.shape[0]}
+    for name, view in (("x", pixels), ("y", pixels.transpose(1, 0, 2))):
         result[f"{name}_lines"], result[f"{name}_gaps"] = _line_profile(view, min_frac)
     explanation = (
         "x_lines/y_lines: straight lines spanning at least "

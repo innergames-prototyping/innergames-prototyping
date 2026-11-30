@@ -2,11 +2,12 @@
 
 from pathlib import Path
 
-from .workspace import Workspace, load_json
+from .work_files import load_cost_record, load_proposal_cost
+from .workspace import Workspace
 
 
 def _costs(paths: list[Path]) -> list[float]:
-    return [load_json(p).get("cost_usd", 0) for p in sorted(paths)]
+    return [load_cost_record(path).get("cost_usd", 0) for path in sorted(paths)]
 
 
 def _component_reads(ws: Workspace) -> list[Path]:
@@ -23,16 +24,18 @@ def _rules_reads(ws: Workspace, pattern: str = "*.json") -> list[Path]:
 
 def _proposal_cost(ws: Workspace) -> float:
     """The `propose_model` step stores its cost next to the model it proposed."""
-    proposal = load_json(ws.work / "proposal.json", {})
-    return proposal.get("cost_usd", 0)
+    return load_proposal_cost(ws).get("cost_usd", 0)
 
 
 def total_cost(ws: Workspace) -> float:
+    """What every model call of the run cost, in US dollars."""
     paths = _component_reads(ws) + _orientation_reads(ws) + _rules_reads(ws)
     return sum(_costs(paths)) + _proposal_cost(ws)
 
 
 def cost_report(ws: Workspace) -> str:
+    """The number of calls and their cost per step, and the total."""
+
     def line(label: str, paths: list[Path]) -> str:
         return f"{label}: {len(paths)} calls, ${sum(_costs(paths)):.4f}"
 

@@ -18,7 +18,7 @@ from .cost import total_cost
 from .images import enlarged, halves, rotate
 from .models import ExtractionConfig, RulesRegion
 from .queue import Read, ReadLimits, ReadTarget, run_reads
-from .reader import Reader
+from .reader import Reader, object_output, text_output
 from .render import render_page
 from .rules_files import region_keys, region_reads, rules_setup
 from .rules_prompts import PROOF_PROMPT, PROOF_SCHEMA, RULES_PROMPT
@@ -87,7 +87,7 @@ class RegionTarget(ReadTarget):
         region: RulesRegion,
         key: str,
         crop: Image.Image,
-    ):
+    ) -> None:
         super().__init__()
         self.ws, self.reader, self.limits = ws, reader, limits
         self.index, self.region, self.key, self.crop = index, region, key, crop
@@ -106,7 +106,7 @@ class RegionTarget(ReadTarget):
         return None if tesseract_installed() else ""
 
     def next_reads(self) -> list[Read]:
-        first = []
+        first: list[Read] = []
         if self.ocr is None:
             first.append(self._ocr)
         if not self.reads:
@@ -168,7 +168,7 @@ class RegionTarget(ReadTarget):
         if self.region.note:
             prompt += f"\n\nNote for this region: {self.region.note}"
         answer = await self.reader.ask([enlarged(self.crop)], prompt, None)
-        text = space_dots(html.unescape(answer.output))
+        text = space_dots(html.unescape(text_output(answer)))
         record = {"text": text, "cost_usd": answer.cost_usd, "model": self.reader.model}
         save_json(self._folder / f"{self.key}.read{n}.json", record)
         self.reads.append(text)
@@ -177,7 +177,7 @@ class RegionTarget(ReadTarget):
     async def _proof(self, half: int, n: int) -> None:
         image = enlarged(halves(self.crop)[half])
         answer = await self.reader.ask([image], PROOF_PROMPT, PROOF_SCHEMA)
-        record = {**answer.output, "cost_usd": answer.cost_usd, "model": self.reader.model}
+        record = {**object_output(answer), "cost_usd": answer.cost_usd, "model": self.reader.model}
         save_json(self._folder / f"{self.key}.proof{half}_{n}.json", record)
         self.cost_usd += answer.cost_usd
 

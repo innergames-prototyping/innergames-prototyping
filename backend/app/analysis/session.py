@@ -17,7 +17,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
 
 from claude_agent_sdk import (
     AssistantMessage,
@@ -29,6 +28,7 @@ from claude_agent_sdk import (
 )
 
 from ..claude import ISOLATED_ENV, MAX_MESSAGE_BYTES
+from ..json_types import JsonObject
 
 KIT = Path(__file__).resolve().parents[3] / "analysis-pipeline"
 PROMPT = "Read 00a_START_HERE.md and follow it."
@@ -75,8 +75,8 @@ class AnalysisResult:
 class Steering:
     """What a person gives at checkpoint B."""
 
-    timings: dict[str, Any] | None = None
-    focus: dict[str, Any] | None = None
+    timings: JsonObject | None = None
+    focus: JsonObject | None = None
     answers: tuple[str, ...] = ()
     note: str = ""
 
@@ -93,7 +93,8 @@ def verify_kit(kit: Path = KIT) -> list[Path]:
     return files
 
 
-def check_designer_numbers(timings: dict[str, Any] | None, focus: dict[str, Any] | None) -> None:
+def check_designer_numbers(timings: JsonObject | None, focus: JsonObject | None) -> None:
+    """Raises `AnalysisError` when designer numbers do not name the schema the kit reads."""
     for name, data in {"01_timings.json": timings, "01_focus.json": focus}.items():
         if data is not None and data.get("schema") != SCHEMAS[name]:
             raise AnalysisError(f"{name} needs schema {SCHEMAS[name]}")
@@ -103,8 +104,8 @@ def prepare(
     folder: Path,
     rules: Path,
     components: Path,
-    timings: dict[str, Any] | None = None,
-    focus: dict[str, Any] | None = None,
+    timings: JsonObject | None = None,
+    focus: JsonObject | None = None,
 ) -> None:
     """Fills `folder` with the kit files, the two extraction results and the designer numbers."""
     check_designer_numbers(timings, focus)
@@ -124,8 +125,8 @@ async def analyse_results(
     results: Path,
     folder: Path,
     model: str,
-    timings: dict[str, Any] | None,
-    focus: dict[str, Any] | None,
+    timings: JsonObject | None,
+    focus: JsonObject | None,
     on_event: EventSink,
     stop_at_b: bool = False,
 ) -> AnalysisResult:
@@ -223,17 +224,35 @@ def is_at_checkpoint(folder: Path, reply: str, runlog: str | None) -> bool:
     )
 
 
+def _merged_timings(path: Path, timings: JsonObject) -> JsonObject:
+    """The saved timings with the new categories and sessions added, or the new timings when none
+    are saved. Raises `AnalysisError` when `categories` is not an object or `sessions` not a
+    list."""
+    if not path.exists():
+        return timings
+    merged = json.loads(path.read_text())
+    if not isinstance(merged, dict):
+        raise AnalysisError("01_timings.json must be a JSON object")
+    categories = merged.setdefault("categories", {})
+    new_categories = timings.get("categories", {})
+    sessions = merged.get("sessions", [])
+    new_sessions = timings.get("sessions", [])
+    if not isinstance(categories, dict) or not isinstance(new_categories, dict):
+        raise AnalysisError("`categories` in the timings must be a JSON object")
+    if not isinstance(sessions, list) or not isinstance(new_sessions, list):
+        raise AnalysisError("`sessions` in the timings must be a list")
+    categories.update(new_categories)
+    merged["sessions"] = sessions + new_sessions
+    return merged
+
+
 def apply_steering(folder: Path, steering: Steering) -> str:
     """Writes the extra designer numbers and returns the message that continues the session."""
     check_designer_numbers(steering.timings, steering.focus)
     parts = ["Checkpoint B is passed. Continue the brief from D4 to the end, with the RUNLOG line."]
     if steering.timings is not None:
         path = folder / "01_timings.json"
-        merged = steering.timings
-        if path.exists():
-            merged = json.loads(path.read_text())
-            merged.setdefault("categories", {}).update(steering.timings.get("categories", {}))
-            merged["sessions"] = merged.get("sessions", []) + steering.timings.get("sessions", [])
+        merged = _merged_timings(path, steering.timings)
         path.write_text(json.dumps(merged, ensure_ascii=False, indent=1))
         parts.append("01_timings.json changed. Read it again and update D3 before you simulate.")
     if steering.focus is not None:

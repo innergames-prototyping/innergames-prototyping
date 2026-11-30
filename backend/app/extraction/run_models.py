@@ -4,9 +4,11 @@ person sends to start or steer it."""
 import re
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel
+
+from ..json_types import JsonObject
 
 RunState = Literal["running", "waiting", "done", "failed", "cancelled", "interrupted"]
 Checkpoint = Literal["A", "B"]
@@ -55,8 +57,10 @@ class RunStatus(BaseModel):
 
 @dataclass(frozen=True)
 class AnalysisRequest:
-    timings: dict[str, Any] | None = None
-    focus: dict[str, Any] | None = None
+    """The designer numbers for the analysis of a run. Their shape is the analysis kit's."""
+
+    timings: JsonObject | None = None
+    focus: JsonObject | None = None
 
 
 @dataclass(frozen=True)

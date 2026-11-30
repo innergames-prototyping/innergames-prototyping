@@ -38,7 +38,8 @@ from .run_models import (
 )
 from .run_phases import RunPhases
 from .run_store import EventLog, now
-from .workspace import ExtractionError, Workspace, load_json, save_json
+from .work_files import load_analysis_request
+from .workspace import ExtractionError, Workspace, save_json
 
 REQUEST_FILE = "analysis_request.json"
 
@@ -47,9 +48,9 @@ def _new_id() -> str:
     return f"{now():%Y%m%d-%H%M%S}-{secrets.token_hex(2)}"
 
 
-def _load_request(ws: Workspace) -> AnalysisRequest:
-    data = load_json(ws.root / REQUEST_FILE, {})
-    return AnalysisRequest(data.get("timings"), data.get("focus"))
+def _load_request(workspace: Workspace) -> AnalysisRequest:
+    request = load_analysis_request(workspace.root / REQUEST_FILE)
+    return AnalysisRequest(request.get("timings"), request.get("focus"))
 
 
 def _replace_results(ws: Workspace, steering: CheckpointASteering | None) -> None:

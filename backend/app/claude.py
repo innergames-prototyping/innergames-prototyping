@@ -5,10 +5,11 @@ Code setup: no CLAUDE.md, settings, skills, hooks, memory or MCP servers, and no
 """
 
 from pathlib import Path
-from typing import Any
 
 from claude_agent_sdk import ClaudeAgentOptions
 from claude_agent_sdk.types import McpServerConfig
+
+from .json_types import JsonObject
 
 ISOLATED_ENV = {
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
@@ -26,7 +27,7 @@ def isolated_options(
     cwd: Path,
     mcp_servers: dict[str, McpServerConfig] | None = None,
     allowed_tools: list[str] | None = None,
-    output_schema: dict[str, Any] | None = None,
+    output_schema: JsonObject | None = None,
     max_turns: int | None = None,
 ) -> ClaudeAgentOptions:
     """Options for a session that sees only the app's system prompt and the app's own tools."""

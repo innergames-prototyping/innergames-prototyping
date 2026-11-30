@@ -12,6 +12,7 @@ from pathlib import Path
 from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock, ToolUseBlock, query
 
 from ..claude import isolated_options
+from ..json_types import JsonObject
 from ..settings import Settings
 from .queue import ReadLimits
 from .reader import Reader
@@ -79,6 +80,6 @@ def _short_name(tool_name: str) -> str:
     return tool_name.removeprefix(f"mcp__{SERVER_NAME}__")
 
 
-def _short_args(args: dict) -> str:
+def _short_args(args: JsonObject) -> str:
     text = json.dumps(args, ensure_ascii=False) if args else ""
     return text if len(text) <= MAX_ARGS_CHARS else text[:MAX_ARGS_CHARS] + "..."

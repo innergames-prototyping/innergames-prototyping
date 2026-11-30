@@ -4,30 +4,33 @@ from html import escape
 from pathlib import Path
 
 from .models import ExtractionConfig
-from .workspace import Workspace, load_json
+from .work_files import load_rules_conflicts
+from .work_types import RegionConflict
+from .workspace import Workspace
 
 
 def write_review(ws: Workspace, cfg: ExtractionConfig) -> Path:
     """Each rules region beside its transcription, with fixes and flags, for a final read by a
     person."""
-    flags = {c["region"]: c for c in load_json(ws.work / "rules_conflicts.json", [])}
+    flags = {conflict["region"]: conflict for conflict in load_rules_conflicts(ws)}
     parts = []
     for i, region in enumerate(cfg.rules_regions):
         text = escape((ws.work / "rules" / f"region_{i:02d}.txt").read_text())
         for fix in cfg.rules_fixes:
             text = text.replace(escape(fix.find), f"<mark>{escape(fix.replace)}</mark>")
-        flag = flags.get(i, {})
+        flag: RegionConflict | None = flags.get(i)
         notes = [
-            f"no majority: {escape(u['kept'])} / {' / '.join(map(escape, u['alternatives']))}"
-            for u in flag.get("unresolved", [])
+            f"no majority: {escape(span['kept'])} / {' / '.join(map(escape, span['alternatives']))}"
+            for span in (flag["unresolved"] if flag else [])
         ]
         notes += [
-            f"proofreaders saw {escape(f['printed'])}, transcribed {escape(f['transcribed'])}"
-            for f in flag.get("spelling", [])
+            f"proofreaders saw {escape(spelling['printed'])}, "
+            f"transcribed {escape(spelling['transcribed'])}"
+            for spelling in (flag["spelling"] if flag else [])
         ]
         parts.append(
             f"<h2>Region {i}: {escape(Path(region.file).name)} page {region.page}</h2>"
-            + "".join(f"<p class=flag>{n}</p>" for n in notes)
+            + "".join(f"<p class=flag>{note}</p>" for note in notes)
             + f"<div class=row><img src='rules/region_{i:02d}.png'><pre>{text}</pre></div>"
         )
     path = ws.work / "review.html"

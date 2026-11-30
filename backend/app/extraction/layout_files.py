@@ -6,18 +6,21 @@ from PIL import Image
 
 from .images import contact_sheet, level, rotate
 from .models import Layout
+from .work_types import ItemEntry
 from .workspace import ExtractionError, Workspace
 
 CONTACT_SHEET_ITEMS = 100
 
 
-def crop_files(ws: Workspace, layout: Layout, number: int) -> tuple[list[dict], list[str]]:
+def crop_files(ws: Workspace, layout: Layout, number: int) -> tuple[list[ItemEntry], list[str]]:
     """Items that come as one image file each. The part of the file name matched by the `*` in
     `fronts` names the item, and finds its back through the `*` in `backs`. Patterns are relative
     to the input folder."""
     prefix, _, suffix = layout.fronts.partition("*")
     back_prefix, _, back_suffix = (layout.backs or "").partition("*")
-    entries, thumbs, no_back = [], [], []
+    entries: list[ItemEntry] = []
+    thumbs: list[tuple[str, Image.Image]] = []
+    no_back: list[str] = []
     for path in sorted(ws.input.glob(layout.fronts)):
         relative = path.relative_to(ws.input).as_posix()
         name = relative[len(prefix) : len(relative) - len(suffix)]
@@ -60,7 +63,7 @@ def crop_files(ws: Workspace, layout: Layout, number: int) -> tuple[list[dict], 
     ]
     lines = [
         f"{layout.fronts}: {len(entries)} items",
-        f"    contact sheets: {' '.join(ws.rel(s) for s in sheets)}",
+        f"    contact sheets: {' '.join(ws.rel(sheet) for sheet in sheets)}",
     ]
     if no_back:
         lines.append(f"    no back found for: {' '.join(no_back)}")
