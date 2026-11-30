@@ -14,17 +14,17 @@ from pydantic import ValidationError
 
 from . import components, regions, rules
 from .cost import total_cost
-from .models import (
+from .models import ExtractionConfig
+from .orient import TURN
+from .result_models import (
     Component,
     ComponentRecord,
     ComponentsFile,
     ExportedKind,
-    ExtractionConfig,
     Item,
     ItemSource,
     KindSummary,
 )
-from .orient import TURN
 from .workspace import ExtractionError, Workspace, load_json, save_json
 
 # ---------------------------------------------------------------- rules text

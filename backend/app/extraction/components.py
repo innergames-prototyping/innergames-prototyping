@@ -11,10 +11,11 @@ from typing import Any
 from PIL import Image
 
 from .images import tiles
-from .models import ExtractionConfig, Item, ItemSource, Kind, KindField
+from .models import ExtractionConfig, Kind, KindField
 from .orient import DIRECTIONS, image_id, orientation
 from .queue import Read, ReadLimits, ReadTarget
 from .reader import Reader
+from .result_models import Item, ItemSource
 from .voting import clean, merge_reads, placed_elsewhere, spelling_flags, vote
 from .workspace import ExtractionError, Workspace, load_json, save_json
 
