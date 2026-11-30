@@ -12,19 +12,19 @@ The backend and the simulation are Python. The frontend is TypeScript. Rules tha
 
 Proposed. The team has not agreed to it yet (#107).
 
-The formatter, the linter and the type checker are not chosen yet (#111). The tools named below are suggestions.
+Python uses Ruff for formatting and linting, with line length 100 and the rule sets `E`, `F`, `I`, `B` and `UP` (`backend/pyproject.toml`). The TypeScript tools and the type checker are not chosen yet (#111). Other tools named below are suggestions.
 
 ## How to read the rules
 
 The Check column says who checks a rule. `review` means the reviewer checks it in the pull request. `tool (after #111)` means a tool will check it once #111 is done (until then the reviewer does).
 
-Rules that an ADR already sets are not repeated here. Read the ADR for the area you change (`docs/decisions/`).
+Rules that an ADR already sets are not repeated here. Read the ADR for the area you change ([Decisions](../decisions/index.md)).
 
 ## Formatting
 
 | Rule | Check |
 | --- | --- |
-| The formatter decides the layout and the line length. Do not format by hand against it. Suggestion: Ruff format for Python, Prettier for TypeScript. | tool (after #111) |
+| The formatter decides the layout and the line length. Do not format by hand against it. Python: Ruff format. TypeScript suggestion: Prettier. | tool for Python, tool (after #111) for TypeScript |
 | A pull request changes only what its task needs. No reformatting, renames or refactors of other code. | review |
 
 ## Naming
@@ -56,7 +56,7 @@ def calculate_win_rate(results: SimulationResults, run_count: int) -> float:
 
 | Rule | Check |
 | --- | --- |
-| A function has at most 40 lines. Suggestion: Ruff `PLR0915`, ESLint `max-lines-per-function`. | tool (after #111) |
+| A function has at most 40 lines. Suggestion: ESLint `max-lines-per-function`. Ruff has no rule for function length; `PLR0915` counts statements (default 50), not lines. | tool (after #111) for TypeScript, review for Python |
 | A function has at most 4 parameters. Pass more values as one Pydantic model or one object. Suggestion: Ruff `PLR0913`, ESLint `max-params`. | tool (after #111) |
 | Nesting is at most 3 levels deep. Use an early return instead of a nested `if`. Suggestion: ESLint `max-depth`. | tool (after #111) |
 | A file has at most 300 lines. Suggestion: ESLint `max-lines`. Python has no Ruff rule for this. | tool (after #111) for TypeScript, review for Python |
@@ -124,10 +124,9 @@ except ValueError as error:
 | --- | --- |
 | Python: every function has types for its parameters and its return value. Suggestion: Ruff `ANN`. | tool (after #111) |
 | Python: the type checker runs in strict mode. Suggestion: mypy `--strict` or Pyright `strict`. | tool (after #111) |
-| TypeScript: `strict` is on (ADR 0003). | tool (after #111) |
-| No `Any` in Python and no `any` in TypeScript. Use `unknown` and narrow it. Suggestion: Ruff `ANN401`, `@typescript-eslint/no-explicit-any`. | tool (after #111) |
+| No `Any` in Python and no `any` in TypeScript. Use `object` (Python) or `unknown` (TypeScript) and narrow it. Suggestion: Ruff `ANN401`, `@typescript-eslint/no-explicit-any`. | tool (after #111) |
 | TypeScript: no non-null assertion (`value!`). Suggestion: `@typescript-eslint/no-non-null-assertion`. | tool (after #111) |
-| A `# type: ignore` or `@ts-expect-error` has a reason on the same line. `@ts-ignore` is not used. Suggestion: Ruff `PGH003`, `@typescript-eslint/ban-ts-comment`. | tool (after #111) |
+| A `# type: ignore` names its error code (`# type: ignore[arg-type]`) and has a reason on the same line. A `@ts-expect-error` has a reason. `@ts-ignore` is not used. Suggestion: Ruff `PGH003` (checks the error code only), `@typescript-eslint/ban-ts-comment`. | tool (after #111) for the code, review for the reason |
 | TypeScript: no `as` cast to make a type error go away. | review |
 | Python: data that crosses a boundary (API, LLM, file, simulation process) is a Pydantic model, not a `dict`. | review |
 
@@ -187,8 +186,7 @@ The kinds of test and how to run them are defined in #113.
 | --- | --- |
 | Each new behaviour and each bug fix has a test that fails without the change. | review |
 | A test name says the behaviour: `test_rejects_pdf_without_pages`, not `test_upload_2`. | review |
-| A test does not call a real LLM or the network (ADR 0012). | review |
-| A simulation test sets a fixed seed and checks the exact result (ADR 0007). | review |
+| A simulation test sets a fixed seed and checks the exact result. | review |
 | A test is not removed, skipped or made weaker to make a change pass. | review |
 | All tests pass before a merge. | tool (after #111) |
 
