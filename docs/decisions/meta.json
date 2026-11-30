@@ -1,0 +1,20 @@
+{
+  "title": "Decisions",
+  "defaultOpen": false,
+  "pages": [
+    "index",
+    "0001-record-decisions-as-adrs",
+    "0002-backend-python-fastapi",
+    "0003-frontend-react-typescript",
+    "0004-web-ui-instead-of-cli",
+    "0005-simulation-runs-locally",
+    "0006-analysis-on-request",
+    "0007-simulation-in-separate-process",
+    "0008-one-orchestrator",
+    "0009-model-per-call-kind",
+    "0010-one-model-per-data-format",
+    "0012-tests-use-recorded-llm-responses",
+    "0013-claude-agent-sdk",
+    "template"
+  ]
+}

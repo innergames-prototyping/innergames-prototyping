@@ -8,7 +8,7 @@ This document records which technology the application is built with.
 
 ## Status
 
-The frontend and the backend are chosen. The LLMs are still open.
+The frontend, the backend and the LLMs are chosen.
 
 ## The Stack
 
@@ -40,4 +40,4 @@ Alternatives:
 
 ### LLMs
 
-To be decided.
+Anthropic models only, through the Claude Agent SDK. See [ADR 0013](../decisions/0013-claude-agent-sdk.md) for the SDK, [ADR 0008](../decisions/0008-one-orchestrator.md) for the orchestrator and [ADR 0009](../decisions/0009-model-per-call-kind.md) for the model per kind of call.

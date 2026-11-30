@@ -8,6 +8,11 @@ Documentation for the InnerGames Prototyping project.
 - [Research](./project/Research.md)
 - [Technical Requirements](./project/TechnicalRequirements.md)
 - [Design Responsibilities](./project/Design-Responsibilities.md)
+- [Tech Stack](./project/TechStack.md)
+
+## Decisions
+
+- [Architecture decisions](./decisions/index.md)
 
 ## Team
 
