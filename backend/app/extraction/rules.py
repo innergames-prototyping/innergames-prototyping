@@ -12,7 +12,7 @@ import subprocess
 from PIL import Image
 
 from . import regions
-from .check import HELP
+from .check_help import HELP
 from .cost import total_cost
 from .images import enlarged, halves, rotate
 from .models import ExtractionConfig, RulesRegion
