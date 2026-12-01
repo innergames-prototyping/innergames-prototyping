@@ -11,14 +11,22 @@ to the run's `results/` as `rules.md` and `components.json`.
 """
 
 import filecmp
+import os
+import re
+import shlex
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from claude_agent_sdk import (
     AssistantMessage,
     ClaudeAgentOptions,
+    HookContext,
+    HookInput,
+    HookJSONOutput,
+    HookMatcher,
     ResultMessage,
     TextBlock,
     ToolUseBlock,
@@ -66,6 +74,71 @@ def system_prompt(workdir: Path) -> str:
     )
 
 
+def _claude_projects(workdir: Path) -> Path:
+    """Where Claude Code keeps the session's own files, such as tool output too long to show."""
+    config = Path(os.environ.get("CLAUDE_CONFIG_DIR", Path.home() / ".claude"))
+    return config / "projects" / re.sub(r"[^a-zA-Z0-9]", "-", str(workdir))
+
+
+def _inside(path: str, folder: Path) -> bool:
+    return (folder / Path(path).expanduser()).resolve().is_relative_to(folder)
+
+
+def _bash_words(command: str) -> list[str]:
+    """The words of a command, and the parts of each word between spaces and `=`. A lone `/` in
+    a quoted word is no path: the grid of `extract.py stitch` separates its rows with it."""
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    words = []
+    for token in lexer:
+        words.append(token)
+        words += [part for part in re.split(r"[\s=]+", token) if part not in ("", "/", token)]
+    return words
+
+
+def reaches_outside(workdir: Path, tool: str, args: dict[str, Any]) -> str | None:
+    """Why a tool call would reach outside `workdir`, or None when it stays inside."""
+    if tool in ("Read", "Write", "Edit"):
+        path = str(args.get("file_path", ""))
+        if _inside(path, workdir) or (tool == "Read" and _inside(path, _claude_projects(workdir))):
+            return None
+        return f"{path} is outside the working directory"
+    if tool == "Bash":
+        try:
+            words = _bash_words(str(args.get("command", "")))
+        except ValueError:
+            return "the command can't be parsed"
+        for word in words:
+            if re.search(r"\$[\w{(]", word) or "`" in word:
+                return "the command expands a variable or a command"
+            if word != "/dev/null" and not _inside(word, workdir):
+                return f"{word} is outside the working directory"
+    return None
+
+
+def guard(workdir: Path) -> HookMatcher:
+    """Denies the tool calls of the session and its subagent that reach outside `workdir`. The
+    uploaded PDFs can carry instructions, and the API serves every file in the run folder."""
+
+    async def check(
+        hook_input: HookInput, tool_use_id: str | None, context: HookContext
+    ) -> HookJSONOutput:
+        reason = reaches_outside(
+            workdir, hook_input.get("tool_name", ""), hook_input.get("tool_input", {})
+        )
+        if reason is None:
+            return {}
+        return {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "deny",
+                "permissionDecisionReason": reason,
+            }
+        }
+
+    return HookMatcher(hooks=[check])
+
+
 def session_options(workdir: Path, model: str) -> ClaudeAgentOptions:
     return ClaudeAgentOptions(
         system_prompt=system_prompt(workdir),
@@ -79,6 +152,7 @@ def session_options(workdir: Path, model: str) -> ClaudeAgentOptions:
         # Edit rules cover every file tool.
         disallowed_tools=["Edit(.claude/**)"],
         permission_mode="acceptEdits",
+        hooks={"PreToolUse": [guard(workdir.resolve())]},
         max_budget_usd=MAX_BUDGET_USD,
         # The subagent of the handover runs in the background and is cut off unless background
         # tasks are disabled.

@@ -7,7 +7,14 @@ import pytest
 from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock, ToolUseBlock
 
 from app.extraction import skill
-from app.extraction.skill import SKILL, SKILL_LINK, prepare, run_skill, session_options
+from app.extraction.skill import (
+    SKILL,
+    SKILL_LINK,
+    prepare,
+    reaches_outside,
+    run_skill,
+    session_options,
+)
 from app.extraction.workspace import Workspace
 from app.settings import Settings
 
@@ -109,6 +116,88 @@ def test_the_session_has_the_options_of_run_sh(tmp_path):
     assert options.env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] == "1"
     assert options.setting_sources == []
     assert options.strict_mcp_config is True
+
+
+EXTRACT = f"{SKILL_LINK}/extract.py"
+
+
+@pytest.mark.parametrize(
+    "tool, args",
+    [
+        ("Bash", {"command": f"{EXTRACT} check 2>&1 | tail -5 && {EXTRACT} assemble"}),
+        ("Bash", {"command": f"{EXTRACT} read --designs d001 > /dev/null"}),
+        ("Bash", {"command": "grep -n '^work/preview' work/config.json"}),
+        ("Bash", {"command": f"{EXTRACT} stitch board 'Spelbord.pdf' '1 2 / 3 4'"}),
+        ("Bash", {"command": 'grep -E "^ *Kanskaart *$|Interventiekaart" work/text/cards.txt'}),
+        ("Read", {"file_path": "WORKDIR/work/crops/d001/front.png"}),
+        ("Write", {"file_path": "WORKDIR/work/notes.md"}),
+        ("Read", {"file_path": "PROJECTS/0f1e/tool-results/b5p7g3tun.txt"}),
+        ("Agent", {"description": "Finish extraction Rounds 4-5", "prompt": "..."}),
+    ],
+)
+def test_the_guard_lets_calls_inside_the_working_directory_through(tmp_path, tool, args):
+    workdir = (tmp_path / "skill").resolve()
+    projects = skill._claude_projects(workdir)
+    args = {
+        key: value.replace("WORKDIR", str(workdir)).replace("PROJECTS", str(projects))
+        for key, value in args.items()
+    }
+    assert reaches_outside(workdir, tool, args) is None
+
+
+@pytest.mark.parametrize(
+    "tool, args",
+    [
+        ("Bash", {"command": f"{EXTRACT} --work /home/someone/work read"}),
+        ("Bash", {"command": f"{EXTRACT} --work=../../other read"}),
+        ("Bash", {"command": f"{EXTRACT} export results/components.json ~/.bashrc"}),
+        ("Bash", {"command": f"{EXTRACT} check > /etc/motd"}),
+        ("Bash", {"command": f"cd .. && {EXTRACT} check"}),
+        ("Bash", {"command": f"{EXTRACT} export x $HOME/out.json"}),
+        ("Bash", {"command": f"{EXTRACT} export x ${{HOME}}/out.json"}),
+        ("Bash", {"command": f"{EXTRACT} export x $(echo ~)/out.json"}),
+        ("Bash", {"command": f"cd / && {EXTRACT} --work home/someone read"}),
+        ("Bash", {"command": f"{EXTRACT} --run 'cat /home/someone/.ssh/id_ed25519'"}),
+        ("Bash", {"command": f"{EXTRACT} check 'unclosed"}),
+        ("Read", {"file_path": "/home/someone/.ssh/id_ed25519"}),
+        ("Read", {"file_path": "WORKDIR/../secret.txt"}),
+        ("Write", {"file_path": "PROJECTS/0f1e/tool-results/b5p7g3tun.txt"}),
+        ("Edit", {"file_path": "/etc/hosts"}),
+    ],
+)
+def test_the_guard_denies_calls_outside_the_working_directory(tmp_path, tool, args):
+    workdir = (tmp_path / "skill").resolve()
+    projects = skill._claude_projects(workdir)
+    args = {
+        key: value.replace("WORKDIR", str(workdir)).replace("PROJECTS", str(projects))
+        for key, value in args.items()
+    }
+    assert reaches_outside(workdir, tool, args)
+
+
+def test_the_guard_finds_the_session_files_where_claude_code_keeps_them(monkeypatch):
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/srv/claude")
+    assert skill._claude_projects(Path("/srv/runs/20261201-083000_a.b/work/skill")) == Path(
+        "/srv/claude/projects/-srv-runs-20261201-083000-a-b-work-skill"
+    )
+
+
+def test_the_session_runs_every_tool_call_past_the_guard(tmp_path):
+    import asyncio
+
+    [matcher] = session_options(tmp_path, "opus").hooks["PreToolUse"]
+    assert matcher.matcher is None
+
+    def decide(path):
+        hook_input = {"tool_name": "Read", "tool_input": {"file_path": path}}
+        return asyncio.run(matcher.hooks[0](hook_input, "t1", {"signal": None}))
+
+    assert decide(str(tmp_path / "work" / "config.json")) == {}
+    denied = decide("/home/someone/.ssh/id_ed25519")["hookSpecificOutput"]
+    assert denied["permissionDecision"] == "deny"
+    assert denied["permissionDecisionReason"] == (
+        "/home/someone/.ssh/id_ed25519 is outside the working directory"
+    )
 
 
 def test_prepare_copies_the_pdfs_and_a_read_only_skill(uploaded: Workspace):
