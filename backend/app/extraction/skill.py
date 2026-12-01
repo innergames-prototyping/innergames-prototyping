@@ -27,6 +27,7 @@ from claude_agent_sdk import (
     HookInput,
     HookJSONOutput,
     HookMatcher,
+    ResultError,
     ResultMessage,
     TextBlock,
     ToolUseBlock,
@@ -213,18 +214,24 @@ async def run_skill(workspace: Workspace, settings: Settings, on_event: EventSin
     """Runs the skill session until its final reply."""
     workdir = prepare(workspace)
     reply, result = "", None
-    async for message in query(
-        prompt=PROMPT, options=session_options(workdir, settings.agent_model)
-    ):
-        if isinstance(message, AssistantMessage):
-            for block in message.content:
-                if isinstance(block, ToolUseBlock):
-                    on_event("tool", describe(block))
-                elif isinstance(block, TextBlock) and block.text.strip():
-                    reply = block.text.strip()
-                    on_event("text", reply)
-        elif isinstance(message, ResultMessage):
-            result = message
+    try:
+        async for message in query(
+            prompt=PROMPT, options=session_options(workdir, settings.agent_model)
+        ):
+            if isinstance(message, AssistantMessage):
+                for block in message.content:
+                    if isinstance(block, ToolUseBlock):
+                        on_event("tool", describe(block))
+                    elif isinstance(block, TextBlock) and block.text.strip():
+                        reply = block.text.strip()
+                        on_event("text", reply)
+            elif isinstance(message, ResultMessage):
+                result = message
+    except ResultError:
+        # The SDK raises this after the error result it has already yielded, such as at the usage
+        # limit; that result has what the session cost.
+        if result is None:
+            raise
     if result is None:
         return AgentResult(reply or "the session ended without a result", 0.0, is_error=True)
     reply = result.result or reply

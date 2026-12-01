@@ -4,7 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock, ToolUseBlock
+from claude_agent_sdk import AssistantMessage, ResultError, ResultMessage, TextBlock, ToolUseBlock
 
 from app.extraction import skill
 from app.extraction.skill import (
@@ -244,6 +244,20 @@ def test_a_failed_session_fails_even_with_results(uploaded: Workspace, monkeypat
     result = run(uploaded)
     assert result.is_error
     assert not (uploaded.results / "components.json").exists()
+
+
+def test_a_session_stopped_by_the_usage_limit_keeps_its_cost(uploaded: Workspace, monkeypatch):
+    limit = "You've hit your monthly spend limit"
+
+    async def stopped_query(prompt, options):
+        yield result_message(is_error=True, result=limit)
+        raise ResultError(f"Claude Code returned an error result: {limit}", exit_code=1)
+
+    monkeypatch.setattr(skill, "query", stopped_query)
+    result = run(uploaded)
+    assert result.is_error
+    assert result.cost_usd == 2.5
+    assert result.reply == f"the session failed\n\n{limit}"
 
 
 def test_a_session_that_patched_its_copy_of_the_skill_fails(uploaded: Workspace, monkeypatch):
