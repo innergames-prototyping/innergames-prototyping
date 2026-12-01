@@ -15,7 +15,7 @@ from app.extraction.skill import (
     run_skill,
     session_options,
 )
-from app.extraction.workspace import Workspace
+from app.extraction.workspace import ExtractionError, Workspace
 from app.settings import Settings
 
 SETTINGS = Settings(data_dir=Path("/unused"), agent_model="opus", reader_model="r")
@@ -209,6 +209,12 @@ def test_prepare_copies_the_pdfs_and_a_read_only_skill(uploaded: Workspace):
     assert not list(copy.rglob("__pycache__"))
     files = [p for p in copy.rglob("*") if p.is_file()]
     assert files and all(not p.stat().st_mode & stat.S_IWUSR for p in files)
+
+
+def test_prepare_refuses_a_run_folder_that_already_has_a_session(uploaded: Workspace):
+    prepare(uploaded)
+    with pytest.raises(ExtractionError, match="work/skill already exists"):
+        prepare(uploaded)
 
 
 def test_a_finished_session_puts_its_results_in_the_run(uploaded: Workspace, monkeypatch):
