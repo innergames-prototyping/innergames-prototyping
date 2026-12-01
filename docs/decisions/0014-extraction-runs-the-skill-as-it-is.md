@@ -12,6 +12,8 @@ The extraction began as Luc's `extract-game-components` skill: `SKILL.md` for th
 
 The backend runs the skill in `.claude/skills/extract-game-components` as it is. The orchestrator runs in an Agent SDK session (`backend/app/extraction/skill.py`) with the setup of the skill's own `run.sh`. The `claude -p` calls that `extract.py` makes stay as they are.
 
+The backend adds one thing to that setup: a `PreToolUse` hook that denies every tool call of the session and its subagent that names a path outside the run's `work/skill/` folder. `run.sh` is run by hand on known PDFs; the backend runs the session on uploaded PDFs, which can carry instructions, and its API serves every file in the run folder. Claude Code already refuses file tools and output redirection outside the working directory, but the Bash rule for `extract.py` allows any arguments, so `--work` or `export` can write anywhere. Replayed over the tool calls of three test runs, the hook denies only calls that Claude Code refused too.
+
 This is an exception to ADR 0013 for the skill's own calls only. Every call the backend code starts itself still goes through the Agent SDK.
 
 ## Options
@@ -30,6 +32,7 @@ This is an exception to ADR 0013 for the skill's own calls only. Every call the 
 - The backend reads the cost of the skill's calls from the files `extract.py` writes.
 - The machine needs `claude` and `nix-shell` on the PATH: `extract.py` starts its own nix-shell.
 - Cancelling a run stops `extract.py` and its calls: Claude Code ends the whole process tree of a Bash call when the SDK stops it.
+- The hook checks every word of a Bash command and denies commands that expand a variable, so it can deny a command that would have been harmless; the session then runs it another way. The Read tool may also open the session's own folder in Claude Code's `projects`, where Claude Code saves tool output that is too long to show.
 - If the team rejects this ADR, the options are the other two rows above.
 
 ## Sources

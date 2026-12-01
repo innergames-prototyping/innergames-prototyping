@@ -15,6 +15,7 @@ The backend runs the `extract-game-components` skill in `.claude/skills/` unchan
 
 - Do not change the files in `.claude/skills/extract-game-components/` from the backend. Update them as a copy of the skill.
 - The exception covers `extract.py` only. Start every other Claude call through the Agent SDK with `backend/app/claude.py`.
+- Keep the `PreToolUse` guard in `skill.py` that denies tool calls outside the run's `work/skill/`: the session works on uploaded PDFs, and the API serves every file in the run folder. It is the one addition to the setup of `run.sh`.
 
 ## Consequences
 

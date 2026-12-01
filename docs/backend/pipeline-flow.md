@@ -49,6 +49,7 @@ The extraction is the `extract-game-components` skill in `.claude/skills/`, run 
 - User prompt: `Extract the PDFs in this folder.`
 - Model: `INNERGAMES_AGENT_MODEL`, `opus` by default, effort medium. `extract.py` reads with Haiku and uses Sonnet for the arbiter, second opinions and the rules audit; the handover subagent is Sonnet too.
 - Tools: `Bash` only for `extract.py`, `Read`, `Write`, `Edit` and `Agent`. File tools are denied in `.claude/`. No user settings, skills or MCP servers.
+- Guard: a `PreToolUse` hook denies every tool call of the session and its subagent that names a path outside `work/skill/`, because the uploaded PDFs can carry instructions and the API serves the run folder. Only `Read` may also open the session's own tool output that Claude Code saved in its `projects` folder.
 - Budget: 12 dollars, which only stops a run that loops.
 - Folder: `work/skill/` of the run, with a copy of the PDFs and a read-only copy of the skill. Its `results/rules.txt` and `results/components.json` are copied to the run's `results/` as `rules.md` and `components.json`.
 
