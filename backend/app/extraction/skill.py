@@ -47,7 +47,7 @@ MAX_BUDGET_USD = 12.0
 """Only stops a run that loops; a normal run's orchestrator costs a few dollars."""
 
 EventSink = Callable[[str, str], None]
-"""`on_event(kind, text)`: kind is `tool` (a tool call), `text` (a text block) or `warning`."""
+"""`on_event(kind, text)`: kind is `tool` (a tool call) or `text` (a text block)."""
 
 
 @dataclass(frozen=True)
@@ -225,18 +225,19 @@ async def run_skill(workspace: Workspace, settings: Settings, on_event: EventSin
                     on_event("text", reply)
         elif isinstance(message, ResultMessage):
             result = message
-    if changed := skill_changes(workdir):
-        on_event("warning", f"the extraction changed its copy of the skill: {', '.join(changed)}")
     if result is None:
         return AgentResult(reply or "the session ended without a result", 0.0, is_error=True)
     reply = result.result or reply
     cost = result.total_cost_usd or 0.0
     missing = [name for name in RESULTS if not (workdir / "results" / name).is_file()]
-    if result.is_error or missing:
-        why = (
-            "the session failed" if result.is_error else f"no results/{', results/'.join(missing)}"
-        )
-        return AgentResult(f"{why}\n\n{reply}".strip(), cost, is_error=True)
-    for name, target in RESULTS.items():
-        shutil.copy(workdir / "results" / name, workspace.results / target)
-    return AgentResult(reply, cost, is_error=False)
+    if result.is_error:
+        why = "the session failed"
+    elif changed := skill_changes(workdir):
+        why = f"the session changed its copy of the skill: {', '.join(changed)}"
+    elif missing:
+        why = f"no results/{', results/'.join(missing)}"
+    else:
+        for name, target in RESULTS.items():
+            shutil.copy(workdir / "results" / name, workspace.results / target)
+        return AgentResult(reply, cost, is_error=False)
+    return AgentResult(f"{why}\n\n{reply}".strip(), cost, is_error=True)

@@ -100,7 +100,7 @@ The last call is not `extract.py`'s: `propose_model` is one reader call through 
 | `export` | Writes `results/components.json` from `work/components.json` |
 | `cost` | Prints the cost of the calls so far, per step |
 
-A warning event is added when the session changed its copy of the skill. Cancelling a run stops `extract.py` and its calls too.
+The run fails when the session changed its copy of the skill. Cancelling a run stops `extract.py` and its calls too.
 
 ## Analysis
 

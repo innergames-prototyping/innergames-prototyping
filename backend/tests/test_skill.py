@@ -246,8 +246,8 @@ def test_a_failed_session_fails_even_with_results(uploaded: Workspace, monkeypat
     assert not (uploaded.results / "components.json").exists()
 
 
-def test_a_patched_copy_of_the_skill_is_reported(uploaded: Workspace, monkeypatch):
-    seen = fake_session(monkeypatch)
+def test_a_session_that_patched_its_copy_of_the_skill_fails(uploaded: Workspace, monkeypatch):
+    fake_session(monkeypatch)
     original = skill.query
 
     async def patching_query(prompt, options):
@@ -258,7 +258,7 @@ def test_a_patched_copy_of_the_skill_is_reported(uploaded: Workspace, monkeypatc
             yield message
 
     monkeypatch.setattr(skill, "query", patching_query)
-    events = []
-    run(uploaded, events)
-    assert seen["prompt"]
-    assert ("warning", "the extraction changed its copy of the skill: extract.py") in events
+    result = run(uploaded)
+    assert result.is_error
+    assert result.reply.startswith("the session changed its copy of the skill: extract.py")
+    assert not (uploaded.results / "components.json").exists()
