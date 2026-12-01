@@ -21,7 +21,7 @@ def reader():
 
 
 async def good_agent(ws, settings, on_event):
-    on_event("tool", "render_pdfs")
+    on_event("tool", "Bash Render PDFs to survey sheets")
     on_event("text", "Done.")
     write_results(ws)
     return AgentResult("All done.", 0.25, is_error=False)

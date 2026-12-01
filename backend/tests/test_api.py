@@ -12,7 +12,7 @@ from app.settings import Settings
 
 
 async def fake_agent(ws, settings, on_event):
-    on_event("tool", "render_pdfs")
+    on_event("tool", "Bash Render PDFs to survey sheets")
     write_results(ws)
     return AgentResult("All done.", 0.5, is_error=False)
 

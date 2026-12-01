@@ -10,6 +10,7 @@ from app.extraction import skill
 from app.extraction.skill import (
     SKILL,
     SKILL_LINK,
+    describe,
     prepare,
     reaches_outside,
     run_skill,
@@ -116,6 +117,20 @@ def test_the_session_has_the_options_of_run_sh(tmp_path):
     assert options.env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] == "1"
     assert options.setting_sources == []
     assert options.strict_mcp_config is True
+
+
+@pytest.mark.parametrize(
+    "name, args, text",
+    [
+        ("Bash", {"command": "x", "description": "Render PDFs"}, "Bash Render PDFs"),
+        ("Bash", {"command": "extract.py check"}, "Bash extract.py check"),
+        ("Read", {"file_path": "/runs/r1/work/skill/work/crops/d001/front.png"}, "Read front.png"),
+        ("Agent", {"description": "Finish Rounds 4-5", "prompt": "..."}, "Agent Finish Rounds 4-5"),
+        ("TodoWrite", {"todos": []}, "TodoWrite"),
+    ],
+)
+def test_a_tool_call_is_described_in_a_few_words(name, args, text):
+    assert describe(ToolUseBlock(id="t1", name=name, input=args)) == text
 
 
 EXTRACT = f"{SKILL_LINK}/extract.py"
@@ -258,6 +273,17 @@ def test_a_session_stopped_by_the_usage_limit_keeps_its_cost(uploaded: Workspace
     assert result.is_error
     assert result.cost_usd == 2.5
     assert result.reply == f"the session failed\n\n{limit}"
+
+
+def test_a_session_that_ends_without_a_result_fails(uploaded: Workspace, monkeypatch):
+    async def cut_off_query(prompt, options):
+        yield AssistantMessage(content=[TextBlock(text="Round 1 done.")], model="opus")
+
+    monkeypatch.setattr(skill, "query", cut_off_query)
+    result = run(uploaded)
+    assert result.is_error
+    assert result.cost_usd == 0
+    assert result.reply == "Round 1 done."
 
 
 def test_a_session_that_patched_its_copy_of_the_skill_fails(uploaded: Workspace, monkeypatch):
