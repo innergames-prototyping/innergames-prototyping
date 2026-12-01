@@ -13,5 +13,12 @@ def test_total_cost_counts_every_call_of_the_skill_session_and_the_proposal(ws: 
     assert abs(total_cost(ws) - 0.63) < 1e-9
 
 
+def test_total_cost_skips_a_file_extract_py_is_still_writing(ws: Workspace):
+    work = ws.skill / "work"
+    save_json(work / "reads" / "d001" / "00.json", {"cost_usd": 0.01})
+    (work / "reads" / "d001" / "01.json").write_text('{"cost_usd": 0.0')
+    assert total_cost(ws) == 0.01
+
+
 def test_total_cost_of_an_empty_run_is_zero(ws: Workspace):
     assert total_cost(ws) == 0
