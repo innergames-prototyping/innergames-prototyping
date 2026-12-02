@@ -1,4 +1,6 @@
 import json
+import os
+import shutil
 import stat
 import subprocess
 from dataclasses import fields
@@ -6,10 +8,12 @@ from pathlib import Path
 
 import pytest
 from claude_agent_sdk import AssistantMessage, ResultError, ResultMessage, TextBlock, ToolUseBlock
+from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
 
 from app.claude import SessionExtras, isolated_options
 from app.extraction import skill
 from app.extraction.skill import (
+    PROMPT,
     SKILL,
     SKILL_LINK,
     describe,
@@ -31,22 +35,48 @@ def uploaded(ws: Workspace) -> Workspace:
     return ws
 
 
-def run_sh_prompt(workdir: Path) -> str:
-    """The system prompt as the skill's run.sh builds it."""
-    script = (
-        'skill=.claude/skills/extract-game-components; cd "$1"; '
-        "printf %s \"You extract a tabletop game's rules and components from the PDF files in the "
-        "working directory ($PWD), following the instructions below. Run the script as "
-        "$skill/extract.py <command> from the working directory; components.schema.json is in "
-        "$skill. The machine is NixOS: run other tools through nix-shell -p <package> --run "
-        "\\\"<command>\\\". Don't delete files. Don't change the files in $skill: if the script "
-        "fails, say where in your final reply instead of patching it. The instructions below are "
-        "all of SKILL.md, so don't read that file yourself (the subagent of the handover does).\n\n"
-        '$(awk \'f >= 2 {print} /^---$/ {f++}\' "$skill/SKILL.md")"'
-    )
-    return subprocess.run(
-        ["bash", "-c", script, "bash", str(workdir)], capture_output=True, text=True, check=True
-    ).stdout
+RUN_SH = Path(__file__).parent / "skill_run.sh"
+"""The skill's own `run.sh`, which starts its test runs with the claude CLI: a copy of
+`scripts/run.sh` in the skill's repo (commit 3a3b3dc)."""
+
+
+def run_sh_argv(tmp_path: Path) -> tuple[Path, list[str]]:
+    """Runs `run.sh` in a run folder of the skill's test runs, with a fake claude that records
+    its arguments. Returns the folder and the arguments."""
+    folder = tmp_path / "run"
+    shutil.copytree(SKILL, folder / SKILL_LINK)
+    shutil.copy(RUN_SH, folder / "run.sh")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "claude"
+    fake.write_text(f'#!/bin/sh\nprintf "%s\\0" "$@" > {tmp_path / "argv"}\n')
+    fake.chmod(0o755)
+    try:
+        subprocess.run(
+            ["bash", str(folder / "run.sh")],
+            env={**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"},
+            check=True,
+        )
+    finally:
+        # run.sh makes the skill read-only, which would keep pytest from removing tmp_path.
+        for path in [folder / SKILL_LINK, *(folder / SKILL_LINK).rglob("*")]:
+            path.chmod(path.stat().st_mode | stat.S_IWUSR)
+    return folder, (tmp_path / "argv").read_text().split("\0")[:-1]
+
+
+def cli_flags(argv: list[str]) -> dict[str, str | None]:
+    flags: dict[str, str | None] = {}
+    for i, word in enumerate(argv):
+        if not word.startswith("--"):
+            continue
+        name, _, value = word.partition("=")
+        if value or "=" in word:
+            flags[name] = value
+        elif i + 1 < len(argv) and not argv[i + 1].startswith("--"):
+            flags[name] = argv[i + 1]
+        else:
+            flags[name] = None
+    return flags
 
 
 def result_message(is_error: bool = False, result: str = "Done.") -> ResultMessage:
@@ -100,25 +130,31 @@ def run(ws: Workspace, events: list | None = None):
     return asyncio.run(run_skill(ws, SETTINGS, on_event))
 
 
-def test_the_system_prompt_is_the_one_run_sh_gives(tmp_path):
-    workdir = tmp_path / "skill"
-    (workdir / ".claude" / "skills").mkdir(parents=True)
-    (workdir / SKILL_LINK).symlink_to(SKILL)
-    assert session_options(workdir, "opus").system_prompt == run_sh_prompt(workdir)
+def test_the_session_starts_claude_as_run_sh_does(tmp_path):
+    folder, argv = run_sh_argv(tmp_path)
+    options = session_options(folder, "opus")
+    command = SubprocessCLITransport(prompt=PROMPT, options=options)._build_command()
+    run_sh, sdk = cli_flags(argv), cli_flags(command[1:])
 
+    differs = {
+        flag
+        for flag in run_sh.keys() | sdk.keys()
+        if flag not in run_sh or flag not in sdk or run_sh[flag] != sdk[flag]
+    }
 
-def test_the_session_has_the_options_of_run_sh(tmp_path):
-    options = session_options(tmp_path, "opus")
-    assert options.model == "opus"
-    assert options.effort == "medium"
-    assert options.tools == ["Bash", "Read", "Write", "Edit", "Agent"]
-    assert options.allowed_tools == [f"Bash({SKILL_LINK}/extract.py *)"]
-    assert options.disallowed_tools == ["Edit(.claude/**)"]
-    assert options.permission_mode == "acceptEdits"
-    assert options.max_budget_usd == 12
+    # How the SDK talks to claude, and the isolation of claude.py in place of the run folder's
+    # own settings, which a run folder doesn't have.
+    assert differs == {
+        "--output-format",
+        "--verbose",
+        "--input-format",
+        "--setting-sources",
+        "--max-budget-usd",
+    }
+    assert run_sh["--setting-sources"] == "project,local"
+    assert sdk["--setting-sources"] == ""
+    assert float(sdk["--max-budget-usd"]) == float(run_sh["--max-budget-usd"])
     assert options.env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] == "1"
-    assert options.setting_sources == []
-    assert options.strict_mcp_config is True
 
 
 def test_the_session_starts_from_the_isolated_options(tmp_path):
