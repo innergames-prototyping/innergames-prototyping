@@ -3,7 +3,7 @@
 """Extract a tabletop game's rules text and components from its PDFs.
 
 Layout, cropping, de-duplication, voting and checks are done here in code. Reading is done by
-independent Agent SDK sessions (Haiku by default) that each see one component or one rules region.
+independent `claude -p` calls (Haiku by default) that each see one component or one rules region.
 
     extract.py render <pdf>...      page renders + small previews + text layer
     extract.py stitch <name> <pdf> <grid>
@@ -31,7 +31,7 @@ independent Agent SDK sessions (Haiku by default) that each see one component or
                                     <work>/review.html (rules regions beside their text)
     extract.py audit                the second model checks every rules page, block by block, against
                                     rules.txt (also run at the end of `assemble`)
-    extract.py cost                 total cost of all reading sessions so far
+    extract.py cost                 total cost of all `claude -p` calls so far
     extract.py export [<in> <out>]  <work>/components.json without its paper trail, identical
                                     items merged: what assemble writes to <output>/components.json
 
@@ -522,7 +522,7 @@ def ask(images, prompt, schema=None, model="haiku", tries=3, cache=True):
             pause *= 2
             continue
         failures += 1
-    raise RuntimeError(f"claude failed: {err}")
+    raise RuntimeError(f"claude -p failed: {err}")
 
 
 def reader_options(schema, model, cache):
