@@ -19,12 +19,12 @@ from .proposal import propose_model
 from .reader import Reader, ReaderError
 from .run_models import AnalysisRequest, Checkpoint, RunStatus
 from .run_store import EventLog, RunStore, now
-from .skill import AgentResult, EventSink, run_skill
+from .skill import EventSink, SkillResult, run_skill
 from .workspace import ExtractionError, Workspace
 
 log = logging.getLogger(__name__)
 
-AgentFunction = Callable[[Workspace, Settings, EventSink], Awaitable[AgentResult]]
+SkillFunction = Callable[[Workspace, Settings, EventSink], Awaitable[SkillResult]]
 
 AnalysisFunction = Callable[
     [Path, Path, str, JsonObject | None, JsonObject | None, EventSink, bool],
@@ -40,14 +40,14 @@ class RunPhases(RunStore):
         self,
         settings: Settings,
         reader: Reader,
-        agent: AgentFunction = run_skill,
+        skill: SkillFunction = run_skill,
         propose: Callable[[Workspace, Reader], Awaitable[object]] = propose_model,
         analyse: AnalysisFunction = analyse_results,
         resume: ResumeFunction = resume_analysis,
     ) -> None:
         super().__init__(settings)
         self.reader = reader
-        self.agent = agent
+        self.skill = skill
         self.propose = propose
         self.analyse = analyse
         self.resume = resume
@@ -97,10 +97,10 @@ class RunPhases(RunStore):
     async def _run_extraction(
         self, workspace: Workspace, status: RunStatus, on_event: EventSink
     ) -> None:
-        result = await self.agent(workspace, self.settings, on_event)
+        result = await self.skill(workspace, self.settings, on_event)
         status.reply, status.agent_cost_usd = result.reply, result.cost_usd
         if result.is_error:
-            status.state, status.error = "failed", result.reply or "the agent session failed"
+            status.state, status.error = "failed", result.reply or "the skill session failed"
             return
         if (workspace.results / "components.json").exists():
             on_event("step", "propose_model")

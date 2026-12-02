@@ -9,14 +9,14 @@ from app.analysis.session import AnalysisError, AnalysisResult
 from app.extraction.reader import RecordedReader
 from app.extraction.run_models import AnalysisRequest
 from app.extraction.runs import RunManager
-from app.extraction.skill import AgentResult
+from app.extraction.skill import SkillResult
 from app.main import create_app
 from app.settings import Settings
 
 
-async def agent(ws, settings, on_event):
+async def skill(ws, settings, on_event):
     write_results(ws)
-    return AgentResult("Extracted.", 0.5, is_error=False)
+    return SkillResult("Extracted.", 0.5, is_error=False)
 
 
 def analyser(calls, validator=0, is_error=False):
@@ -30,7 +30,7 @@ def analyser(calls, validator=0, is_error=False):
 
 def manager(tmp_path, analyse):
     settings = Settings(tmp_path / "data", "a", "r")
-    return RunManager(settings, RecordedReader(lambda *_: PROPOSAL), agent, analyse=analyse)
+    return RunManager(settings, RecordedReader(lambda *_: PROPOSAL), skill, analyse=analyse)
 
 
 def run(runs, start):
@@ -83,10 +83,10 @@ def test_analysis_alone_uses_a_copy_of_the_earlier_results(tmp_path):
 
 def test_analysis_alone_needs_extraction_results(tmp_path):
     async def empty(ws, settings, on_event):
-        return AgentResult("Nothing.", 0, is_error=False)
+        return SkillResult("Nothing.", 0, is_error=False)
 
     runs = manager(tmp_path, analyser([]))
-    runs.agent = empty
+    runs.skill = empty
     first = run(runs, lambda: runs.start({"a.png": b"x"}))
     with pytest.raises(AnalysisError, match="rules.md"):
         runs.start_analysis(first.id, AnalysisRequest())

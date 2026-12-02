@@ -7,7 +7,7 @@ from fake_results import PROPOSAL, write_results
 from app.extraction.reader import RecordedReader
 from app.extraction.run_models import RunBusyError, RunNotFoundError, RunStatus
 from app.extraction.runs import RunManager
-from app.extraction.skill import AgentResult
+from app.extraction.skill import SkillResult
 from app.settings import Settings
 
 
@@ -20,16 +20,16 @@ def reader():
     return RecordedReader(lambda *_: PROPOSAL)
 
 
-async def good_agent(ws, settings, on_event):
+async def good_skill(ws, settings, on_event):
     on_event("tool", "Bash Render PDFs to survey sheets")
     on_event("text", "Done.")
     write_results(ws)
-    return AgentResult("All done.", 0.25, is_error=False)
+    return SkillResult("All done.", 0.25, is_error=False)
 
 
 def test_run_goes_through_agent_and_proposal(settings):
     async def scenario():
-        manager = RunManager(settings, reader(), good_agent)
+        manager = RunManager(settings, reader(), good_skill)
         status = manager.start({"rules.pdf": b"%PDF-1.4"})
         assert status.state == "running"
         await manager.wait()
@@ -52,11 +52,11 @@ def test_run_goes_through_agent_and_proposal(settings):
 
 
 def test_no_proposal_without_components(settings):
-    async def agent(ws, settings, on_event):
-        return AgentResult("Nothing to extract.", 0.1, is_error=False)
+    async def skill(ws, settings, on_event):
+        return SkillResult("Nothing to extract.", 0.1, is_error=False)
 
     async def scenario():
-        manager = RunManager(settings, reader(), agent)
+        manager = RunManager(settings, reader(), skill)
         run_id = manager.start({"a.png": b"x"}).id
         await manager.wait()
         return manager.get(run_id)
@@ -71,11 +71,11 @@ def test_second_start_while_running_is_refused(settings):
     async def scenario():
         gate = asyncio.Event()
 
-        async def slow_agent(ws, settings, on_event):
+        async def slow_skill(ws, settings, on_event):
             await gate.wait()
-            return AgentResult("ok", 0, is_error=False)
+            return SkillResult("ok", 0, is_error=False)
 
-        manager = RunManager(settings, reader(), slow_agent)
+        manager = RunManager(settings, reader(), slow_skill)
         manager.start({"a.png": b"x"})
         with pytest.raises(RunBusyError):
             manager.start({"b.png": b"x"})
@@ -89,11 +89,11 @@ def test_second_start_while_running_is_refused(settings):
 
 
 def test_failed_agent_gives_failed_run(settings):
-    async def agent(ws, settings, on_event):
-        return AgentResult("credit balance too low", 0, is_error=True)
+    async def skill(ws, settings, on_event):
+        return SkillResult("credit balance too low", 0, is_error=True)
 
     async def scenario():
-        manager = RunManager(settings, reader(), agent)
+        manager = RunManager(settings, reader(), skill)
         run_id = manager.start({"a.png": b"x"}).id
         await manager.wait()
         return manager.get(run_id)
@@ -105,11 +105,11 @@ def test_failed_agent_gives_failed_run(settings):
 
 
 def test_exception_in_agent_gives_failed_run(settings):
-    async def agent(ws, settings, on_event):
+    async def skill(ws, settings, on_event):
         raise RuntimeError("boom")
 
     async def scenario():
-        manager = RunManager(settings, reader(), agent)
+        manager = RunManager(settings, reader(), skill)
         run_id = manager.start({"a.png": b"x"}).id
         await manager.wait()
         return manager.get(run_id)
@@ -124,11 +124,11 @@ def test_cancel(settings):
     async def scenario():
         started = asyncio.Event()
 
-        async def hanging_agent(ws, settings, on_event):
+        async def hanging_skill(ws, settings, on_event):
             started.set()
             await asyncio.sleep(60)
 
-        manager = RunManager(settings, reader(), hanging_agent)
+        manager = RunManager(settings, reader(), hanging_skill)
         run_id = manager.start({"a.png": b"x"}).id
         await started.wait()
         manager.cancel(run_id)
@@ -142,11 +142,11 @@ def test_run_left_running_by_an_earlier_process_is_interrupted(settings):
     async def scenario():
         gate = asyncio.Event()
 
-        async def agent(ws, settings, on_event):
+        async def skill(ws, settings, on_event):
             await gate.wait()
-            return AgentResult("ok", 0, is_error=False)
+            return SkillResult("ok", 0, is_error=False)
 
-        old = RunManager(settings, reader(), agent)
+        old = RunManager(settings, reader(), skill)
         run_id = old.start({"a.png": b"x"}).id
         assert json.loads((settings.runs_dir / run_id / "run.json").read_text())["state"] == (
             "running"

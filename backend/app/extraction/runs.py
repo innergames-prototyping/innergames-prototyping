@@ -1,7 +1,7 @@
 """Extraction runs: one run is one folder under `settings.runs_dir/<id>`.
 
     <run>/run.json       the `RunStatus`, saved on every change
-    <run>/events.jsonl   one `RunEvent` per line: every tool call and text block of the agent
+    <run>/events.jsonl   one `RunEvent` per line: each tool call and text block of the session
     <run>/input/ work/ results/   see `workspace.py`
 
 A run does the extraction flow: the skill session (`skill.py`), then `propose_model` when the

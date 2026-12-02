@@ -51,7 +51,7 @@ EventSink = Callable[[str, str], None]
 
 
 @dataclass(frozen=True)
-class AgentResult:
+class SkillResult:
     """How the skill session ended: its final reply, its cost, and whether it failed."""
 
     reply: str
@@ -230,21 +230,21 @@ def describe(block: ToolUseBlock) -> str:
     return block.name
 
 
-async def run_skill(workspace: Workspace, settings: Settings, on_event: EventSink) -> AgentResult:
+async def run_skill(workspace: Workspace, settings: Settings, on_event: EventSink) -> SkillResult:
     """Runs the skill session until its final reply and copies its results to the run's
     `results/`. Raises `ExtractionError` when the run folder already has a session."""
     workdir = prepare(workspace)
     reply, result = await _session(workdir, settings.agent_model, on_event)
     if result is None:
-        return AgentResult(reply or "the session ended without a result", None, is_error=True)
+        return SkillResult(reply or "the session ended without a result", None, is_error=True)
     reply = result.result or reply
     cost = result.total_cost_usd
     why = _failure(workdir, result)
     if why is not None:
-        return AgentResult(f"{why}\n\n{reply}".strip(), cost, is_error=True)
+        return SkillResult(f"{why}\n\n{reply}".strip(), cost, is_error=True)
     for name, target in RESULTS.items():
         shutil.copy(workdir / "results" / name, workspace.results / target)
-    return AgentResult(reply, cost, is_error=False)
+    return SkillResult(reply, cost, is_error=False)
 
 
 async def _session(

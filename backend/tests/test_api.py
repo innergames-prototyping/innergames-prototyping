@@ -6,21 +6,21 @@ from fastapi.testclient import TestClient
 
 from app.extraction.reader import RecordedReader
 from app.extraction.runs import RunManager
-from app.extraction.skill import AgentResult
+from app.extraction.skill import SkillResult
 from app.main import create_app
 from app.settings import Settings
 
 
-async def fake_agent(ws, settings, on_event):
+async def fake_skill(ws, settings, on_event):
     on_event("tool", "Bash Render PDFs to survey sheets")
     write_results(ws)
-    return AgentResult("All done.", 0.5, is_error=False)
+    return SkillResult("All done.", 0.5, is_error=False)
 
 
 @pytest.fixture
 def client(tmp_path):
     settings = Settings(tmp_path / "data", "a", "r")
-    runs = RunManager(settings, RecordedReader(lambda *_: PROPOSAL), fake_agent)
+    runs = RunManager(settings, RecordedReader(lambda *_: PROPOSAL), fake_skill)
     with TestClient(create_app(settings, runs)) as client:
         yield client
 
@@ -99,13 +99,13 @@ def test_second_run_while_running_is_409(tmp_path):
     settings = Settings(tmp_path / "data", "a", "r")
     gates = []
 
-    async def slow_agent(ws, settings, on_event):
+    async def slow_skill(ws, settings, on_event):
         gate = asyncio.Event()
         gates.append(gate)
         await gate.wait()
-        return AgentResult("ok", 0, is_error=False)
+        return SkillResult("ok", 0, is_error=False)
 
-    runs = RunManager(settings, RecordedReader(lambda *_: PROPOSAL), slow_agent)
+    runs = RunManager(settings, RecordedReader(lambda *_: PROPOSAL), slow_skill)
     with TestClient(create_app(settings, runs)) as client:
         first = client.post("/api/extractions", files=[("files", ("a.pdf", b"%PDF-x"))])
         second = client.post("/api/extractions", files=[("files", ("b.pdf", b"%PDF-x"))])

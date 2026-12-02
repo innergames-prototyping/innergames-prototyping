@@ -20,14 +20,14 @@ from app.extraction.run_models import (
     RunNotWaitingError,
 )
 from app.extraction.runs import RunManager
-from app.extraction.skill import AgentResult
+from app.extraction.skill import SkillResult
 from app.main import create_app
 from app.settings import Settings
 
 
-async def agent(ws, settings, on_event):
+async def skill(ws, settings, on_event):
     write_results(ws)
-    return AgentResult("Extracted.", 0.5, is_error=False)
+    return SkillResult("Extracted.", 0.5, is_error=False)
 
 
 class FakeAnalysis:
@@ -50,7 +50,7 @@ def manager(tmp_path, fake):
     return RunManager(
         settings,
         RecordedReader(lambda *_: PROPOSAL),
-        agent,
+        skill,
         analyse=fake.analyse,
         resume=fake.resume,
     )
