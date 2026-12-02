@@ -24,6 +24,15 @@ def save_json(path: Path, data: object) -> None:
     path.write_text(json.dumps(data, indent=1, ensure_ascii=False))
 
 
+def refused_files(uploads: list[tuple[str, bytes]]) -> list[str]:
+    """The names of the uploads that are not a PDF (starting with `%PDF-`): the skill reads PDFs."""
+    return [
+        name
+        for name, data in uploads
+        if Path(name).suffix.lower() != ".pdf" or not data.startswith(b"%PDF-")
+    ]
+
+
 class Workspace:
     def __init__(self, root: Path) -> None:
         self.root = root.resolve()

@@ -27,7 +27,7 @@ from .run_models import (
     RunStatus,
 )
 from .runs import RunManager
-from .workspace import ExtractionError
+from .workspace import ExtractionError, refused_files
 
 router = APIRouter(prefix="/api/extractions", tags=["extractions"])
 runs_router = APIRouter(prefix="/api/runs", tags=["runs"])
@@ -39,15 +39,6 @@ def _runs(request: Request) -> RunManager:
 
 def _not_found(run_id: str) -> HTTPException:
     return HTTPException(404, f"no extraction {run_id!r}")
-
-
-def refused_files(uploads: list[tuple[str, bytes]]) -> list[str]:
-    """The names of the uploads that are not a PDF (starting with `%PDF-`): the skill reads PDFs."""
-    return [
-        name
-        for name, data in uploads
-        if Path(name).suffix.lower() != ".pdf" or not data.startswith(b"%PDF-")
-    ]
 
 
 @router.post("", status_code=201)
