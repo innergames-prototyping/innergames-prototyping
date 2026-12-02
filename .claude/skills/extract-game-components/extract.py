@@ -1,9 +1,9 @@
 #!/usr/bin/env nix-shell
-#!nix-shell -i python3 -p "python3.withPackages(p: [p.pillow p.numpy p.scipy p.jsonschema p.pypdfium2])" poppler-utils tesseract
+#!nix-shell -i python3 -p "python3.withPackages(p: [p.pillow p.numpy p.scipy p.jsonschema p.pypdfium2 p.claude-agent-sdk])" poppler-utils tesseract
 """Extract a tabletop game's rules text and components from its PDFs.
 
 Layout, cropping, de-duplication, voting and checks are done here in code. Reading is done by
-independent `claude -p` calls (Haiku by default) that each see one component or one rules region.
+independent Agent SDK sessions (Haiku by default) that each see one component or one rules region.
 
     extract.py render <pdf>...      page renders + small previews + text layer
     extract.py stitch <name> <pdf> <grid>
@@ -31,13 +31,14 @@ independent `claude -p` calls (Haiku by default) that each see one component or 
                                     <work>/review.html (rules regions beside their text)
     extract.py audit                the second model checks every rules page, block by block, against
                                     rules.txt (also run at the end of `assemble`)
-    extract.py cost                 total cost of all `claude -p` calls so far
+    extract.py cost                 total cost of all reading sessions so far
     extract.py export [<in> <out>]  <work>/components.json without its paper trail, identical
                                     items merged: what assemble writes to <output>/components.json
 
 Everything lives in --work (default ./work); the config is <work>/config.json.
 """
 import argparse
+import asyncio
 import base64
 import ctypes
 import difflib
@@ -56,11 +57,14 @@ import time
 import unicodedata
 from collections import Counter, defaultdict, deque
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from contextlib import aclosing
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
+from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKError, ResultMessage, query
 from scipy import ndimage
 from PIL import Image, ImageDraw
 
@@ -68,6 +72,7 @@ SKILL_DIR = Path(__file__).resolve().parent
 MAX_SIDE = 1568  # the API downsizes larger images anyway
 TILE_SIDE = 2000  # a component more than twice MAX_SIDE is also read in tiles of about this size
 PREVIEW_SIDE = 1400
+CALL_TIMEOUT = 600  # seconds for one reading session
 SURVEY_PAGES = 12  # pages per survey sheet: one image instead of twelve previews
 
 OCR_LANGS = "eng+nld"  # in tests as good as each game's own language, so it needn't be set per game
@@ -494,42 +499,68 @@ def png_b64(img):
 
 
 def ask(images, prompt, schema=None, model="haiku", tries=3, cache=True):
-    """One independent, tool-less `claude -p` call. Returns (structured output or text, cost, usage).
+    """One independent, tool-less Agent SDK session. Returns (structured output or text, cost, usage).
     cache=False for a call whose images no later call repeats: a cache write is billed above plain input."""
     content = [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": png_b64(im)}}
                for im in images]
     content.append({"type": "text", "text": prompt})
-    msg = json.dumps({"type": "user", "message": {"role": "user", "content": content}})
-    cmd = ["claude", "-p", "--model", model, "--safe-mode", "--tools", "", "--strict-mcp-config",
-           "--no-session-persistence", "--system-prompt", SYSTEM, "--input-format", "stream-json",
-           "--output-format", "stream-json", "--verbose"]
-    if schema:
-        cmd += ["--json-schema", json.dumps(schema)]
+    options = reader_options(schema, model, cache)
     cost, err, failures, pause = 0.0, None, 0, 30
     while failures < tries:
-        try:
-            p = subprocess.run(cmd, input=msg + "\n", capture_output=True, text=True, timeout=600,
-                               env=None if cache else os.environ | {"DISABLE_PROMPT_CACHING": "1"})
-        except subprocess.TimeoutExpired:
-            err, failures = "timeout", failures + 1
+        r, err = asyncio.run(session(content, options))
+        if r is None:
+            failures += 1
             continue
-        results = [json.loads(l) for l in p.stdout.splitlines() if l.startswith('{"') and '"type":"result"' in l]
-        if not results:
-            err, failures = (p.stderr or p.stdout)[-500:], failures + 1
-            continue
-        r = results[-1]
-        cost += r.get("total_cost_usd") or 0
-        out = r.get("structured_output") if schema else r.get("result")
-        if not r.get("is_error") and out is not None:
-            return out, cost, r.get("usage")
-        err = r.get("result") or r.get("subtype")
-        if r.get("api_error_status") == 429 and pause <= 480:
+        cost += r.total_cost_usd or 0
+        out = r.structured_output if schema else r.result
+        if not r.is_error and out is not None:
+            return out, cost, r.usage
+        err = r.result or r.subtype
+        if r.api_error_status == 429 and pause <= 480:
             # Rate limited even after claude's own retries: wait without using up a try.
             time.sleep(pause)
             pause *= 2
             continue
         failures += 1
-    raise RuntimeError(f"claude -p failed: {err}")
+    raise RuntimeError(f"claude failed: {err}")
+
+
+def reader_options(schema, model, cache):
+    """The options of one reading session: those of the backend's isolated sessions in
+    backend/app/claude.py, which load nothing from the user's Claude Code setup."""
+    env = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "ENABLE_CLAUDEAI_MCP_SERVERS": "false"}
+    if not cache:
+        env["DISABLE_PROMPT_CACHING"] = "1"
+    return ClaudeAgentOptions(
+        # High effort, as the tested claude -p calls got it from the user settings of the machine.
+        system_prompt=SYSTEM, model=model, effort="high", setting_sources=[], strict_mcp_config=True, tools=[],
+        permission_mode="dontAsk", env=env,
+        output_format={"type": "json_schema", "schema": schema} if schema else None,
+        max_buffer_size=2**26, extra_args={"safe-mode": None, "no-session-persistence": None},
+        # The SDK's bundled claude is a generic Linux binary, which NixOS can't run.
+        cli_path=shutil.which("claude"))
+
+
+async def session(content, options):
+    """Runs one session: (its result message or None, why there is none)."""
+    async def prompt():
+        yield {"type": "user", "message": {"role": "user", "content": content}}
+
+    stderr = []
+    result, why = None, "no result"
+    try:
+        async with asyncio.timeout(CALL_TIMEOUT), \
+                aclosing(query(prompt=prompt(), options=replace(options, stderr=stderr.append))) as messages:
+            async for message in messages:
+                if isinstance(message, ResultMessage):
+                    result = message
+    except TimeoutError:
+        why = "timeout"
+    except ClaudeSDKError as e:
+        # A ResultError follows the error result, which is kept for its cost.
+        why = "\n".join([*stderr, str(e)])[-500:]
+    return result, why
+
 
 
 def run_queue(start, jobs):

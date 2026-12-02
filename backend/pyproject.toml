@@ -14,8 +14,12 @@ dependencies = [
 [dependency-groups]
 dev = [
     "httpx>=0.28.1",
+    "numpy>=2.5.5",
+    "pillow>=13.0.0",
+    "pypdfium2>=5.15.2",
     "pytest>=9.2.0",
     "ruff>=0.17.4",
+    "scipy>=1.18.1",
 ]
 
 [tool.pytest.ini_options]

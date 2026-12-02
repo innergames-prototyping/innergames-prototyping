@@ -9,7 +9,7 @@ and game variables).
 
 The extraction is the `extract-game-components` skill in `.claude/skills/` at the repo root, run as it
 is in a Claude Agent SDK session (`app/extraction/skill.py`). Its orchestrator makes the judgments;
-the skill's `extract.py` does the mechanical steps and the bulk reading, with its own `claude -p`
+the skill's `extract.py` does the mechanical steps and the bulk reading, with its own Agent SDK
 calls ([ADR 0014](../docs/decisions/0014-extraction-runs-the-skill-as-it-is.md)). One more model
 call then proposes the game model.
 
@@ -28,7 +28,7 @@ Python 3.13 or newer. The extraction also needs on the PATH:
 ## Claude access
 
 With `ANTHROPIC_API_KEY` set, Claude Code uses that key. Without it, Claude Code uses the login of
-the local Claude Code installation. This holds for the `claude -p` calls of `extract.py` too.
+the local Claude Code installation. This holds for the calls of `extract.py` too.
 
 ## Settings
 

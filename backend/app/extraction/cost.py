@@ -8,7 +8,7 @@ from .workspace import Workspace
 
 
 def _skill_calls(workspace: Workspace) -> list[Path]:
-    """Every `claude -p` call of the skill session, as `extract.py cost` counts them."""
+    """Every reader call of the skill session, as `extract.py cost` counts them."""
     work = workspace.skill / "work"
     patterns = ("reads/*/*.json", "orient/*/*.json", "rules/reads/*.json", "calls/*/*.json")
     return [path for pattern in patterns for path in work.glob(pattern)]
