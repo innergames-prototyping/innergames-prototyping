@@ -7,10 +7,11 @@ From the PDFs of a board game, extraction makes the rules text (`rules.md`), the
 (`components.json`) and a first game model (`game_model_v1.json`: rules, components, action kinds
 and game variables).
 
-The extraction is the `extract-game-components` skill in `.claude/skills/` at the repo root, run as it
-is in a Claude Agent SDK session (`app/extraction/skill.py`). Its orchestrator makes the judgments;
-the skill's `extract.py` does the mechanical steps and the bulk reading, with its own Agent SDK
-calls. One more model call then proposes the game model.
+The extraction is the `extract-game-components` skill in `.claude/skills/` at the repo root, run in a
+Claude Agent SDK session (`app/extraction/skill.py`) set up as the skill's own test runs were. Its
+orchestrator makes the judgments; the skill's `extract.py` does the mechanical steps and the bulk
+reading. The copy of the skill is the skill's own, except that its reader calls go through the
+Agent SDK instead of `claude -p`. One more model call then proposes the game model.
 
 ## Install
 

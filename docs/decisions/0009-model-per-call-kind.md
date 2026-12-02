@@ -18,7 +18,7 @@ Each kind of Claude call that the backend starts itself has its own setting in `
 
 ## Consequences
 
-- The extraction runs the `extract-game-components` skill. The skill picks the models of its own calls: Haiku for the bulk reading, Sonnet for the arbiter, second opinions, rules audit and the handover after Round 3. Opus at medium effort is the orchestrator its test runs used. These models are set in the skill, not in `settings.py`.
+- The extraction runs the `extract-game-components` skill. The skill picks the models of its own calls: Haiku for the bulk reading, Sonnet for the arbiter, second opinions, rules audit and the handover after Round 3. These models are set in the skill, not in `settings.py`. The orchestrator's model is `INNERGAMES_AGENT_MODEL`, `opus` by default because the skill's test runs used Opus at medium effort.
 - Model choice and cost tuning come after the demo (#126).
 - This replaces the first version of this ADR (15 October 2026), which named GLM 5.3 Flash for light steps.
 

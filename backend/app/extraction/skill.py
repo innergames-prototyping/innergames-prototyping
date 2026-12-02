@@ -2,9 +2,10 @@
 
 The session runs in `work/skill/` of the run, laid out as the skill's own test runs have it: a copy
 of the uploaded PDFs and a read-only copy of the skill at `.claude/skills/extract-game-components`.
-Its options and system prompt are those of the skill's `run.sh`: Opus at medium effort as the
-orchestrator, SKILL.md as the whole system prompt, only the tools the extraction needs. The bulk
-reading is done by `extract.py` with its own Agent SDK calls.
+It starts from the isolated options of `claude.py` with the setup of the skill's test runs on top
+(`run.sh`, started by `batch.sh` in auto mode): Opus at medium effort as the orchestrator, SKILL.md
+as the whole system prompt, the prompt of the test runs. The bulk reading is done by `extract.py`,
+whose reader calls go through the Agent SDK instead of `claude -p`.
 
 The skill writes `results/rules.txt` and `results/components.json` in its folder; they are copied
 to the run's `results/` as `rules.md` and `components.json`.
