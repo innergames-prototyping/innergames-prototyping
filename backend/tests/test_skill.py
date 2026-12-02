@@ -79,9 +79,11 @@ def cli_flags(argv: list[str]) -> dict[str, str | None]:
     return flags
 
 
-def result_message(is_error: bool = False, result: str = "Done.") -> ResultMessage:
+def result_message(
+    is_error: bool = False, result: str = "Done.", subtype: str = "success", **more: object
+) -> ResultMessage:
     return ResultMessage(
-        subtype="success",
+        subtype=subtype,
         duration_ms=1,
         duration_api_ms=1,
         is_error=is_error,
@@ -89,6 +91,7 @@ def result_message(is_error: bool = False, result: str = "Done.") -> ResultMessa
         session_id="sid",
         total_cost_usd=2.5,
         result=result,
+        **more,
     )
 
 
@@ -350,6 +353,27 @@ def test_a_session_stopped_by_the_usage_limit_keeps_its_cost(uploaded: Workspace
     assert result.is_error
     assert result.cost_usd == 2.5
     assert result.reply == f"the session failed\n\n{limit}"
+
+
+@pytest.mark.parametrize(
+    "ending, reason",
+    [
+        (
+            {"subtype": "error_max_budget_usd", "errors": ["Reached maximum budget ($12)"]},
+            "the session failed (error_max_budget_usd): Reached maximum budget ($12)",
+        ),
+        ({"subtype": "error_max_turns"}, "the session failed (error_max_turns)"),
+        ({"api_error_status": 529}, "the session failed (API status 529)"),
+    ],
+)
+def test_a_failed_session_says_why(uploaded: Workspace, monkeypatch, ending, reason):
+    async def failed_query(prompt, options):
+        yield result_message(is_error=True, result="", **ending)
+
+    monkeypatch.setattr(skill, "query", failed_query)
+    result = run(uploaded)
+    assert result.is_error
+    assert result.reply == reason
 
 
 def test_a_session_that_ends_without_a_result_fails(uploaded: Workspace, monkeypatch):

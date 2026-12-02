@@ -230,20 +230,31 @@ def describe(block: ToolUseBlock) -> str:
 
 
 async def run_skill(workspace: Workspace, settings: Settings, on_event: EventSink) -> AgentResult:
-    """Runs the skill session until its final reply."""
+    """Runs the skill session until its final reply and copies its results to the run's
+    `results/`. Raises `ExtractionError` when the run folder already has a session."""
     workdir = prepare(workspace)
+    reply, result = await _session(workdir, settings.agent_model, on_event)
+    if result is None:
+        return AgentResult(reply or "the session ended without a result", 0.0, is_error=True)
+    reply = result.result or reply
+    cost = result.total_cost_usd or 0.0
+    why = _failure(workdir, result)
+    if why is not None:
+        return AgentResult(f"{why}\n\n{reply}".strip(), cost, is_error=True)
+    for name, target in RESULTS.items():
+        shutil.copy(workdir / "results" / name, workspace.results / target)
+    return AgentResult(reply, cost, is_error=False)
+
+
+async def _session(
+    workdir: Path, model: str, on_event: EventSink
+) -> tuple[str, ResultMessage | None]:
+    """The session's last text block and its result, which is None when it ended without one."""
     reply, result = "", None
     try:
-        async for message in query(
-            prompt=PROMPT, options=session_options(workdir, settings.agent_model)
-        ):
+        async for message in query(prompt=PROMPT, options=session_options(workdir, model)):
             if isinstance(message, AssistantMessage):
-                for block in message.content:
-                    if isinstance(block, ToolUseBlock):
-                        on_event("tool", describe(block))
-                    elif isinstance(block, TextBlock) and block.text.strip():
-                        reply = block.text.strip()
-                        on_event("text", reply)
+                reply = _show(message, on_event) or reply
             elif isinstance(message, ResultMessage):
                 result = message
     except ResultError:
@@ -251,19 +262,40 @@ async def run_skill(workspace: Workspace, settings: Settings, on_event: EventSin
         # limit; that result has what the session cost.
         if result is None:
             raise
-    if result is None:
-        return AgentResult(reply or "the session ended without a result", 0.0, is_error=True)
-    reply = result.result or reply
-    cost = result.total_cost_usd or 0.0
-    missing = [name for name in RESULTS if not (workdir / "results" / name).is_file()]
+    return reply, result
+
+
+def _show(message: AssistantMessage, on_event: EventSink) -> str:
+    """Sends the message's tool calls and text blocks as events; returns its last text."""
+    text = ""
+    for block in message.content:
+        if isinstance(block, ToolUseBlock):
+            on_event("tool", describe(block))
+        elif isinstance(block, TextBlock) and block.text.strip():
+            text = block.text.strip()
+            on_event("text", text)
+    return text
+
+
+def _failure(workdir: Path, result: ResultMessage) -> str | None:
+    """Why a session that ended with a result failed, or None when it succeeded."""
     if result.is_error:
-        why = "the session failed"
-    elif changed := skill_changes(workdir):
-        why = f"the session changed its copy of the skill: {', '.join(changed)}"
-    elif missing:
-        why = f"no results/{', results/'.join(missing)}"
-    else:
-        for name, target in RESULTS.items():
-            shutil.copy(workdir / "results" / name, workspace.results / target)
-        return AgentResult(reply, cost, is_error=False)
-    return AgentResult(f"{why}\n\n{reply}".strip(), cost, is_error=True)
+        return _error_reason(result)
+    if changed := skill_changes(workdir):
+        return f"the session changed its copy of the skill: {', '.join(changed)}"
+    missing = [name for name in RESULTS if not (workdir / "results" / name).is_file()]
+    if missing:
+        return f"no results/{', results/'.join(missing)}"
+    return None
+
+
+def _error_reason(result: ResultMessage) -> str:
+    """Why an error result ended the session: how it ended, the API status and the errors."""
+    # A failed API call ends as subtype "success" with its status instead.
+    how = [result.subtype] if result.subtype != "success" else []
+    if result.api_error_status is not None:
+        how.append(f"API status {result.api_error_status}")
+    reason = "the session failed" + (f" ({', '.join(how)})" if how else "")
+    if result.errors:
+        reason += ": " + "; ".join(result.errors)
+    return reason
