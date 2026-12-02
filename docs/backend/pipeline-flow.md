@@ -7,7 +7,7 @@ How one run goes through the backend, from upload to results. Code: `backend/app
 ```mermaid
 flowchart TD
     start["POST /api/runs<br/>files, optional timings, focus, verify"] --> extraction
-    extraction["Extraction<br/>agent session + reader calls"] --> proposal["propose_model<br/>results/game_model_v1.json"]
+    extraction["Extraction<br/>skill session + extract.py"] --> proposal["propose_model<br/>results/game_model_v1.json"]
     proposal --> a{"A in verify?"}
     a -- yes --> waitA["waiting at checkpoint A<br/>rules.md, components.json"]
     waitA -- "continue: approve or replace files" --> copy
@@ -23,7 +23,7 @@ flowchart TD
     validate -- "exit 1 or 2" --> failed["failed"]
 ```
 
-Any step can end in `failed`. `POST /api/runs/{id}/cancel` ends a running or waiting run as `cancelled`. A run that was `running` when the backend stopped becomes `interrupted`.
+Uploads must be real PDFs (a `.pdf` name and a `%PDF-` start); any other file gets a 400, as do PNG and JPG files. Any step can end in `failed`. `POST /api/runs/{id}/cancel` ends a running or waiting run as `cancelled`. A run that was `running` when the backend stopped becomes `interrupted`.
 
 ## Run states
 
@@ -43,52 +43,65 @@ A waiting run frees the one-run slot and survives a restart. `continue` returns 
 
 ## Extraction
 
-The agent makes the judgments and works only through the `extract` tools. Reader calls do the bulk reading: each is a tool-less model call that sees one item or one region.
+The extraction is the `extract-game-components` skill in `.claude/skills/`, run in one Agent SDK session (`backend/app/extraction/skill.py`). The session's orchestrator makes the judgments in the five rounds of the skill's `SKILL.md`. The skill's `extract.py` does the mechanical steps and the bulk reading: tool-less calls that each see one item or one region. The copy of the skill is its own, except for the code of those reader calls, which go through the Agent SDK instead of `claude -p`. Every session starts from the isolated options in `backend/app/claude.py` (ADR 0013), with the skill's own setup on top, so Claude sees the same prompts and can run the same commands as in the skill's test runs.
 
-- System prompt: `backend/app/extraction/prompts/agent.md`
-- User prompt: `Extract the uploaded files: <names>`
-- Models: `INNERGAMES_AGENT_MODEL` and `INNERGAMES_READER_MODEL`, both `haiku` by default
+- System prompt: the body of `SKILL.md` with a short preface, as the skill's `run.sh` gives it. A copy of `run.sh` is in `backend/tests/skill_run.sh`, and a test runs it as `batch.sh` does and checks that the session starts Claude with the same arguments, apart from how the SDK talks to Claude (`--output-format`, `--input-format`, `--verbose`), the setting sources (none instead of the run folder's, which has none) and the budget written as `12.0`. The environment adds the isolation variables of `claude.py`
+- User prompt: the one of the skill's test runs (`batch.sh`, copied to `backend/tests/skill_batch.sh`): `please extract the pdfs in this folder, store the results and mention an estimation of the cost (orchestration + subagents) at the end. Good luck!`
+- Model: `INNERGAMES_AGENT_MODEL`, `opus` by default, effort medium. `extract.py` reads with Haiku and uses Sonnet for the arbiter, second opinions and the rules audit, both at effort high as the tested calls got it from the user settings of the machine they ran on; the handover subagent is Sonnet too.
+- Tools: `Bash`, `Read`, `Write`, `Edit` and `Agent`, in Claude Code's auto mode as in the skill's test runs (`batch.sh` starts `run.sh` with `--permission-mode auto`): `extract.py` is always allowed, and auto mode decides on other commands. File tools are denied in `.claude/`. No user settings, skills or MCP servers.
+- Guard: a `PreToolUse` hook denies every tool call of the session and its subagent that names a path outside `work/skill/` and `/tmp`, or uses `cd` without a folder, and every call it can't check, because the uploaded PDFs can carry instructions and the API serves the run folder. Paths that code or variables build at run time are left to auto mode. `Read` and `Bash` may also open the session's own tool output that Claude Code saved in its `projects` folder. Replayed over 34 of the skill's test runs, it refuses 14 of their 2431 tool calls.
+- Budget: 12 dollars, which only stops a run that loops.
+- Folder: `work/skill/` of the run, with a copy of the PDFs and a read-only copy of the skill. Its `results/rules.txt` and `results/components.json` are copied to the run's `results/` as `rules.md` and `components.json`.
 
 ```mermaid
 sequenceDiagram
     participant R as RunManager
-    participant A as Agent session
-    participant T as extract tools
+    participant O as Orchestrator (Opus)
+    participant X as extract.py
     participant M as Reader calls
-    R->>A: prompts/agent.md + file names
-    A->>T: render_pdfs, view_images
-    Note over A,T: Round 1, survey
-    A->>T: lines, update_config, crop, group, orient, preview
-    Note over A,T: Round 2, layout and regions
-    A->>T: read
-    T->>M: every design and rules region, until a majority
-    M-->>T: votes
-    T-->>A: check flags
-    Note over A,T: Round 3, kinds and reading
-    A->>T: view_images, update_config, read_rules, check
-    Note over A,T: Round 4, resolve flags
-    A->>T: assemble, cost
-    T-->>A: results/rules.md, results/components.json
-    A-->>R: reply and cost
+    participant S as Subagent (Sonnet)
+    R->>O: SKILL.md + "please extract the pdfs in this folder, ..."
+    O->>X: render
+    Note over O,X: Round 1, survey
+    O->>X: crop, group, orient, preview
+    X->>M: orientation reads
+    Note over O,X: Round 2, layout and rules regions
+    O->>X: read
+    X->>M: every design and rules region until a majority, then arbiter and second opinions
+    M-->>X: votes
+    X-->>O: flags
+    Note over O,X: Round 3, kinds and reading
+    O->>S: work/notes.md, Rounds 4 and 5
+    S->>X: check, rules, assemble, cost
+    X->>M: rules audit
+    Note over S,X: Round 4, resolve flags
+    S-->>O: Round 5 reply
+    O->>X: check, assemble
+    O-->>R: reply and cost
     R->>M: propose_model on the rules text
     M-->>R: results/game_model_v1.json
 ```
 
-| Tool | What it does |
+The last call is not `extract.py`'s: `propose_model` is one reader call through the Agent SDK, with `INNERGAMES_READER_MODEL` (`haiku` by default).
+
+| `extract.py` command | What it does |
 | --- | --- |
-| `render_pdfs` | Renders page images, previews and the text layer |
+| `render` | Renders page images, previews, survey sheets and the text layer |
+| `stitch` | Joins pages into one picture, such as a board printed in parts |
 | `lines` | Prints the cut lines of a grid page |
-| `update_config` | Changes the extraction config |
-| `view_images` | Opens images for the agent |
 | `crop` | Cuts out every item |
 | `group` | Groups identical fronts into designs and matches backs |
 | `orient` | Finds which way each design's text runs |
-| `preview` | Draws the rules regions |
+| `preview` | Draws the rules regions, flags uncovered text and cut region edges |
 | `read` | Reads all designs and rules regions, then runs `check` |
-| `read_rules` | Reads changed rules regions again |
-| `check` | Prints every consistency flag |
-| `assemble` | Writes and validates the results |
-| `cost` | Prints the reader cost so far |
+| `rules` | Reads changed rules regions again |
+| `check` | Prints every flag |
+| `assemble` | Writes and validates the results, then runs the rules audit |
+| `audit` | Runs the rules audit alone |
+| `export` | Writes `results/components.json` from `work/components.json` |
+| `cost` | Prints the cost of the calls so far, per step |
+
+The run fails when the session changed its copy of the skill. Cancelling a run stops `extract.py` and its calls too.
 
 ## Analysis
 
@@ -164,8 +177,9 @@ A finished run is its own recording: `run.json`, `events.jsonl` and the output f
   run.json               status
   events.jsonl           events of the whole run
   analysis_request.json  timings and focus from the start
-  input/                 uploaded files
-  work/                  extraction working files
+  input/                 uploaded PDFs
+  work/skill/            the skill session: PDFs, skill copy, its work/ and results/
+  work/proposal.json     cost of the game model proposal
   results/               rules.md, components.json, game_model_v1.json
   analysis/
     00*, 01_*            session input

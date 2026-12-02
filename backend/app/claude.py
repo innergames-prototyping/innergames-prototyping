@@ -1,9 +1,11 @@
 """Options for every Claude Agent SDK session the app starts.
 
 A session uses only what the app gives it. It loads nothing from the user's own Claude
-Code setup: no CLAUDE.md, settings, skills, hooks, memory or MCP servers, and no built-in tools.
+Code setup: no CLAUDE.md, settings, skills, hooks, memory or MCP servers. It has no built-in tools
+unless the caller adds them to these options, as the extraction skill's session does.
 """
 
+import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -56,4 +58,6 @@ def isolated_options(
         ),
         max_turns=extras.max_turns,
         max_buffer_size=MAX_MESSAGE_BYTES,
+        # The SDK's bundled claude is a generic Linux binary, which NixOS can't run.
+        cli_path=shutil.which("claude"),
     )

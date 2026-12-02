@@ -12,7 +12,6 @@ from app.analysis.session import (
     apply_steering,
     is_at_checkpoint,
 )
-from app.extraction.agent import AgentResult
 from app.extraction.reader import RecordedReader
 from app.extraction.run_models import (
     AnalysisRequest,
@@ -21,13 +20,14 @@ from app.extraction.run_models import (
     RunNotWaitingError,
 )
 from app.extraction.runs import RunManager
+from app.extraction.skill import SkillResult
 from app.main import create_app
 from app.settings import Settings
 
 
-async def agent(ws, settings, reader, limits, on_event):
+async def skill(ws, settings, on_event):
     write_results(ws)
-    return AgentResult("Extracted.", 0.5, is_error=False)
+    return SkillResult("Extracted.", 0.5, is_error=False)
 
 
 class FakeAnalysis:
@@ -46,11 +46,11 @@ class FakeAnalysis:
 
 
 def manager(tmp_path, fake):
-    settings = Settings(tmp_path / "data", "a", "r", 2)
+    settings = Settings(tmp_path / "data", "a", "r")
     return RunManager(
         settings,
         RecordedReader(lambda *_: PROPOSAL),
-        agent,
+        skill,
         analyse=fake.analyse,
         resume=fake.resume,
     )
@@ -208,7 +208,7 @@ def test_api_continue_at_each_checkpoint(tmp_path):
     with TestClient(create_app(runs.settings, runs)) as client:
         response = client.post(
             "/api/runs",
-            files=[("files", ("a.png", b"x"))],
+            files=[("files", ("a.pdf", b"%PDF-x"))],
             data={"verify": ["A", "B"]},
         )
         run_id = response.json()["id"]

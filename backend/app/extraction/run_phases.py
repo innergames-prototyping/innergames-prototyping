@@ -15,19 +15,16 @@ from ..analysis.session import (
 )
 from ..json_types import JsonObject
 from ..settings import Settings
-from .agent import AgentResult, EventSink, run_agent
 from .proposal import propose_model
-from .queue import ReadLimits
 from .reader import Reader, ReaderError
 from .run_models import AnalysisRequest, Checkpoint, RunStatus
 from .run_store import EventLog, RunStore, now
+from .skill import EventSink, SkillResult, run_skill
 from .workspace import ExtractionError, Workspace
 
 log = logging.getLogger(__name__)
 
-AgentFunction = Callable[
-    [Workspace, Settings, Reader, ReadLimits, EventSink], Awaitable[AgentResult]
-]
+SkillFunction = Callable[[Workspace, Settings, EventSink], Awaitable[SkillResult]]
 
 AnalysisFunction = Callable[
     [Path, Path, str, JsonObject | None, JsonObject | None, EventSink, bool],
@@ -43,18 +40,17 @@ class RunPhases(RunStore):
         self,
         settings: Settings,
         reader: Reader,
-        agent: AgentFunction = run_agent,
+        skill: SkillFunction = run_skill,
         propose: Callable[[Workspace, Reader], Awaitable[object]] = propose_model,
         analyse: AnalysisFunction = analyse_results,
         resume: ResumeFunction = resume_analysis,
     ) -> None:
         super().__init__(settings)
         self.reader = reader
-        self.agent = agent
+        self.skill = skill
         self.propose = propose
         self.analyse = analyse
         self.resume = resume
-        self.limits = ReadLimits(parallel=settings.parallel_reads)
         self._task: asyncio.Task | None = None
 
     def _wait(
@@ -101,10 +97,10 @@ class RunPhases(RunStore):
     async def _run_extraction(
         self, workspace: Workspace, status: RunStatus, on_event: EventSink
     ) -> None:
-        result = await self.agent(workspace, self.settings, self.reader, self.limits, on_event)
+        result = await self.skill(workspace, self.settings, on_event)
         status.reply, status.agent_cost_usd = result.reply, result.cost_usd
         if result.is_error:
-            status.state, status.error = "failed", result.reply or "the agent session failed"
+            status.state, status.error = "failed", result.reply or "the skill session failed"
             return
         if (workspace.results / "components.json").exists():
             on_event("step", "propose_model")

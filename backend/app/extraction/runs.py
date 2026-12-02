@@ -1,14 +1,14 @@
 """Extraction runs: one run is one folder under `settings.runs_dir/<id>`.
 
     <run>/run.json       the `RunStatus`, saved on every change
-    <run>/events.jsonl   one `RunEvent` per line: every tool call and text block of the agent
+    <run>/events.jsonl   one `RunEvent` per line: each tool call and text block of the session
     <run>/input/ work/ results/   see `workspace.py`
 
-A run does the extraction flow: the agent session, then `propose_model` when the agent made
-`results/components.json`. When asked, the analysis follows in `<run>/analysis/`, or starts alone
-on a copy of an earlier run's results. A run can wait at checkpoint A (after extraction) or B
-(before the simulation). A waiting run frees the slot and survives a restart. One run at a time:
-the machine is busy with reader calls during a run.
+A run does the extraction flow: the skill session (`skill.py`), then `propose_model` when the
+session made `results/components.json`. When asked, the analysis follows in `<run>/analysis/`, or
+starts alone on a copy of an earlier run's results. A run can wait at checkpoint A (after
+extraction) or B (before the simulation). A waiting run frees the slot and survives a restart. One
+run at a time: the machine is busy with reader calls during a run.
 
 This module starts, continues and cancels runs. The data of a run is in `run_models.py`, reading
 and saving runs on disk in `run_store.py`, and the phases of a running run in `run_phases.py`.
@@ -23,7 +23,6 @@ from pathlib import Path
 
 from ..analysis.kit import UPSTREAM, AnalysisError, check_designer_numbers
 from ..analysis.session import Steering
-from .agent import EventSink
 from .run_models import (
     AnalysisRequest,
     Checkpoint,
@@ -34,6 +33,7 @@ from .run_models import (
 )
 from .run_phases import RunPhases
 from .run_store import EventLog, now
+from .skill import EventSink
 from .work_files import load_analysis_request
 from .workspace import ExtractionError, Workspace, save_json
 
