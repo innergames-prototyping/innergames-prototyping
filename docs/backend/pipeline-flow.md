@@ -23,7 +23,7 @@ flowchart TD
     validate -- "exit 1 or 2" --> failed["failed"]
 ```
 
-Any step can end in `failed`. `POST /api/runs/{id}/cancel` ends a running or waiting run as `cancelled`. A run that was `running` when the backend stopped becomes `interrupted`.
+Uploads must be real PDFs (a `.pdf` name and a `%PDF-` start); any other file gets a 400, as do PNG and JPG files. Any step can end in `failed`. `POST /api/runs/{id}/cancel` ends a running or waiting run as `cancelled`. A run that was `running` when the backend stopped becomes `interrupted`.
 
 ## Run states
 
@@ -43,13 +43,13 @@ A waiting run frees the one-run slot and survives a restart. `continue` returns 
 
 ## Extraction
 
-The extraction is the `extract-game-components` skill in `.claude/skills/`, run as it is in one Agent SDK session (`backend/app/extraction/skill.py`). The session's orchestrator makes the judgments in the five rounds of the skill's `SKILL.md`. The skill's `extract.py` does the mechanical steps and the bulk reading: tool-less `claude -p` calls that each see one item or one region ([ADR 0014](../decisions/0014-extraction-runs-the-skill-as-it-is.md)).
+The extraction is the `extract-game-components` skill in `.claude/skills/`, run as it is in one Agent SDK session (`backend/app/extraction/skill.py`). The session's orchestrator makes the judgments in the five rounds of the skill's `SKILL.md`. The skill's `extract.py` does the mechanical steps and the bulk reading: tool-less Agent SDK calls that each see one item or one region. Every session starts from the isolated options in `backend/app/claude.py` (ADR 0013), with the skill's own setup on top, so Claude sees the same prompts and can run the same commands as in the skill's test runs.
 
-- System prompt: the body of `SKILL.md` with a short preface, as the skill's `run.sh` gives it
+- System prompt: the body of `SKILL.md` with a short preface, as the skill's `run.sh` gives it. A copy of `run.sh` is in `backend/tests/skill_run.sh`, and a test checks that the session starts Claude with the same arguments, apart from the setting sources
 - User prompt: `Extract the PDFs in this folder.`
 - Model: `INNERGAMES_AGENT_MODEL`, `opus` by default, effort medium. `extract.py` reads with Haiku and uses Sonnet for the arbiter, second opinions and the rules audit; the handover subagent is Sonnet too.
 - Tools: `Bash` only for `extract.py`, `Read`, `Write`, `Edit` and `Agent`. File tools are denied in `.claude/`. No user settings, skills or MCP servers.
-- Guard: a `PreToolUse` hook denies every tool call of the session and its subagent that names a path outside `work/skill/`, because the uploaded PDFs can carry instructions and the API serves the run folder. Only `Read` may also open the session's own tool output that Claude Code saved in its `projects` folder.
+- Guard: a `PreToolUse` hook denies every tool call of the session and its subagent that names a path outside `work/skill/`, uses `cd` without a folder, or gives inline code to a shell or interpreter, because the uploaded PDFs can carry instructions and the API serves the run folder. Only `Read` may also open the session's own tool output that Claude Code saved in its `projects` folder.
 - Budget: 12 dollars, which only stops a run that loops.
 - Folder: `work/skill/` of the run, with a copy of the PDFs and a read-only copy of the skill. Its `results/rules.txt` and `results/components.json` are copied to the run's `results/` as `rules.md` and `components.json`.
 
@@ -58,7 +58,7 @@ sequenceDiagram
     participant R as RunManager
     participant O as Orchestrator (Opus)
     participant X as extract.py
-    participant M as claude -p calls
+    participant M as Reader calls
     participant S as Subagent (Sonnet)
     R->>O: SKILL.md + "Extract the PDFs in this folder."
     O->>X: render

@@ -16,7 +16,6 @@ Every Claude call in the backend goes through the Claude Agent SDK. Every `claud
 - With `ANTHROPIC_API_KEY` set, the same code uses the key. An end user may later choose between an API key and their own subscription.
 - The Agent SDK terms need an API key when we host the pipeline for others. Before we offer subscription use to end users, we must check that this is allowed.
 - The SDK runs only Claude, so the backend uses only Anthropic models.
-- [ADR 0014](./0014-extraction-runs-the-skill-as-it-is.md) (proposed) makes an exception for the `claude -p` calls of the extraction skill's `extract.py`.
 
 ## Sources
 

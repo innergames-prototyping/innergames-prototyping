@@ -4,7 +4,7 @@ The session runs in `work/skill/` of the run, laid out as the skill's own test r
 of the uploaded PDFs and a read-only copy of the skill at `.claude/skills/extract-game-components`.
 Its options and system prompt are those of the skill's `run.sh`: Opus at medium effort as the
 orchestrator, SKILL.md as the whole system prompt, only the tools the extraction needs. The bulk
-reading is done by `extract.py` with its own `claude -p` calls (ADR 0014).
+reading is done by `extract.py` with its own Agent SDK calls.
 
 The skill writes `results/rules.txt` and `results/components.json` in its folder; they are copied
 to the run's `results/` as `rules.md` and `components.json`.

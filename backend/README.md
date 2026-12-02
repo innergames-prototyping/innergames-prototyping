@@ -10,8 +10,7 @@ and game variables).
 The extraction is the `extract-game-components` skill in `.claude/skills/` at the repo root, run as it
 is in a Claude Agent SDK session (`app/extraction/skill.py`). Its orchestrator makes the judgments;
 the skill's `extract.py` does the mechanical steps and the bulk reading, with its own Agent SDK
-calls ([ADR 0014](../docs/decisions/0014-extraction-runs-the-skill-as-it-is.md)). One more model
-call then proposes the game model.
+calls. One more model call then proposes the game model.
 
 ## Install
 
@@ -21,7 +20,8 @@ uv sync
 
 Python 3.13 or newer. The extraction also needs on the PATH:
 
-- `claude`, the Claude Code CLI. The skill session and `extract.py` both run it.
+- `claude`, the Claude Code CLI. The Agent SDK runs it for the skill session and for the calls of
+  `extract.py`.
 - `nix-shell`. `extract.py` starts its own nix-shell with its Python packages, poppler and
   Tesseract, so the first run takes a while.
 
