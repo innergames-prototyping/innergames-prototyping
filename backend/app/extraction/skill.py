@@ -41,7 +41,11 @@ SKILL = Path(__file__).resolve().parents[3] / ".claude" / "skills" / "extract-ga
 # The session runs the script through this relative path, as the test runs did: with an absolute
 # path the model starts aliasing it, and the aliased command no longer matches the allowed tool.
 SKILL_LINK = ".claude/skills/extract-game-components"
-PROMPT = "Extract the PDFs in this folder."
+PROMPT = (
+    "please extract the pdfs in this folder, store the results and mention an estimation of the "
+    "cost (orchestration + subagents) at the end. Good luck!"
+)
+"""The prompt of the skill's test runs, as its `batch.sh` gives it."""
 RESULTS = {"rules.txt": "rules.md", "components.json": "components.json"}
 MAX_BUDGET_USD = 12.0
 """Only stops a run that loops; a normal run's orchestrator costs a few dollars."""

@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -131,6 +132,16 @@ def run(ws: Workspace, events: list | None = None):
             events.append((kind, text))
 
     return asyncio.run(run_skill(ws, SETTINGS, on_event))
+
+
+BATCH_SH = Path(__file__).parent / "skill_batch.sh"
+"""The skill's own `batch.sh`, which starts its test runs through `run.sh`: a copy of
+`scripts/batch.sh` in the skill's repo (commit 3a3b3dc)."""
+
+
+def test_the_session_gets_the_prompt_of_the_skills_test_runs():
+    [prompt] = re.findall(r"^prompt='(.*)'$", BATCH_SH.read_text(), re.MULTILINE)
+    assert PROMPT == prompt
 
 
 def test_the_session_starts_claude_as_run_sh_does(tmp_path):
@@ -319,7 +330,7 @@ def test_a_finished_session_puts_its_results_in_the_run(uploaded: Workspace, mon
     assert not result.is_error
     assert result.reply == "Done."
     assert result.cost_usd == 2.5
-    assert seen["prompt"] == "Extract the PDFs in this folder."
+    assert seen["prompt"] == PROMPT
     assert Path(seen["options"].cwd) == uploaded.skill
     assert (uploaded.results / "rules.md").read_text() == "On your turn, play one card.\n"
     assert json.loads((uploaded.results / "components.json").read_text()) == {"components": []}
