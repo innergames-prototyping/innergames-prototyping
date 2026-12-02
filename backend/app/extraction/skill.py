@@ -18,7 +18,6 @@ import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
 
 from claude_agent_sdk import (
     AssistantMessage,
@@ -85,36 +84,56 @@ def _inside(path: str, folder: Path) -> bool:
     return (folder / Path(path).expanduser()).resolve().is_relative_to(folder)
 
 
+SEPARATORS = {"&&", "||", ";", "|", "&"}
+INTERPRETER = re.compile(r"(sh|bash|zsh|dash|python[0-9.]*|node|perl|ruby|nix-shell)")
+INLINE_CODE = {"-c", "-e", "--eval", "--run", "--command"}
+EMBEDDED_PATH = re.compile(r"""(?:^|[\s'"(=,;\[{])([/~][^\s'"(),;\]}]*)""")
+"""A path inside a word, such as in a string of code."""
+
+
 def _bash_words(command: str) -> list[str]:
-    """The words of a command, and the parts of each word between spaces and `=`. A lone `/` in
-    a quoted word is no path: the grid of `extract.py stitch` separates its rows with it."""
+    """The words of a command as the shell splits them. Raises `ValueError` when it can't."""
     lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
-    words = []
-    for token in lexer:
-        words.append(token)
-        words += [part for part in re.split(r"[\s=]+", token) if part not in ("", "/", token)]
-    return words
+    return list(lexer)
 
 
-def reaches_outside(workdir: Path, tool: str, args: dict[str, Any]) -> str | None:
+def _paths(word: str) -> list[str]:
+    """What in a word could be a path: the word, its parts between spaces and `=`, and every
+    path inside it. A lone `/` is no path: the grid of `extract.py stitch` separates its rows
+    with it."""
+    parts = re.split(r"[\s=]+", word) + EMBEDDED_PATH.findall(word)
+    return [word] + [part for part in parts if part not in ("", "/", word)]
+
+
+def _bash_reaches_outside(workdir: Path, words: list[str]) -> str | None:
+    for i, word in enumerate(words):
+        if word == "cd" and (i + 1 == len(words) or words[i + 1] in SEPARATORS | {"-"}):
+            return "cd without a folder goes to the home folder"
+        if word in INLINE_CODE and any(INTERPRETER.fullmatch(Path(w).name) for w in words[:i]):
+            return f"{word} runs code the guard can't check"
+        for path in _paths(word):
+            if re.search(r"\$[\w{(]", path) or "`" in path:
+                return "the command expands a variable or a command"
+            if path != "/dev/null" and not _inside(path, workdir):
+                return f"{path} is outside the working directory"
+    return None
+
+
+def reaches_outside(workdir: Path, tool: str, args: dict[str, object]) -> str | None:
     """Why a tool call would reach outside `workdir`, or None when it stays inside."""
     if tool in ("Read", "Write", "Edit"):
         path = str(args.get("file_path", ""))
         if _inside(path, workdir) or (tool == "Read" and _inside(path, _claude_projects(workdir))):
             return None
         return f"{path} is outside the working directory"
-    if tool == "Bash":
-        try:
-            words = _bash_words(str(args.get("command", "")))
-        except ValueError:
-            return "the command can't be parsed"
-        for word in words:
-            if re.search(r"\$[\w{(]", word) or "`" in word:
-                return "the command expands a variable or a command"
-            if word != "/dev/null" and not _inside(word, workdir):
-                return f"{word} is outside the working directory"
-    return None
+    if tool != "Bash":
+        return None
+    try:
+        words = _bash_words(str(args.get("command", "")))
+    except ValueError:
+        return "the command can't be parsed"
+    return _bash_reaches_outside(workdir, words)
 
 
 def guard(workdir: Path) -> HookMatcher:
