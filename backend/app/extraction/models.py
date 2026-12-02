@@ -2,12 +2,16 @@
 
 - `ComponentsFile` is `results/components.json`, in the format of the skill's
   `export.schema.json`: every kind of component, and each different piece once with its count.
+  It is generated from that schema into `components_file.py`; `tests/test_components_file.py`
+  has the command and fails when the file is out of date.
 - `GameModel` is `results/game_model_v1.json`: rules, components, action kinds and game variables.
 """
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+from .components_file import ComponentsFile, Game
 
 Id = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_.-]*$")]
 
@@ -16,51 +20,6 @@ class Strict(BaseModel):
     """Refuses unknown keys, so a file that doesn't follow its format is an error."""
 
     model_config = ConfigDict(extra="forbid")
-
-
-class Game(Strict):
-    title: str
-    credits: list[str] = []
-
-
-class KindField(Strict):
-    name: Id
-    type: Literal["integer", "string", "enum", "list"]
-    enum_values: list[str] | None = None
-    description: str
-
-    @model_validator(mode="after")
-    def _enum_has_values(self) -> "KindField":
-        if self.type == "enum" and not self.enum_values:
-            raise ValueError(f"field {self.name}: type enum needs `enum_values`")
-        return self
-
-
-# ---------------------------------------------------------------- results/components.json
-
-
-class ExportedKind(Strict):
-    id: Id
-    name: str
-    fields: list[KindField] | None = None
-    back: str | None = None
-
-
-class Component(Strict):
-    """One different piece, with how many the game has."""
-
-    kind: str
-    count: int = Field(ge=1)
-    title: str | None = None
-    fields: dict[str, object] | None = None
-    text: str | None = None
-    back: str | None = None
-
-
-class ComponentsFile(Strict):
-    game: Game
-    component_kinds: list[ExportedKind] = Field(min_length=1)
-    components: list[Component]
 
 
 # ---------------------------------------------------------------- results/game_model_v1.json
