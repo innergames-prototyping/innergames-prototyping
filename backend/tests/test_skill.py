@@ -53,8 +53,10 @@ def run_sh_argv(tmp_path: Path) -> tuple[Path, list[str]]:
     fake.write_text(f'#!/bin/sh\nprintf "%s\\0" "$@" > {tmp_path / "argv"}\n')
     fake.chmod(0o755)
     try:
+        # As batch.sh starts it.
         subprocess.run(
-            ["bash", str(folder / "run.sh")],
+            ["bash", str(folder / "run.sh"), "-p", PROMPT, "--permission-mode", "auto"]
+            + ["--output-format", "json"],
             env={**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"},
             check=True,
         )
@@ -212,6 +214,8 @@ def test_a_tool_call_is_described_in_a_few_words(name, args, text):
 
 
 EXTRACT = f"{SKILL_LINK}/extract.py"
+RUN_FOLDER = Path("/srv/innergames/runs/20261202-190000-ab12/work/skill")
+"""A run folder outside /tmp, as under the data folder, which the guard allows."""
 
 
 @pytest.mark.parametrize(
@@ -225,14 +229,35 @@ EXTRACT = f"{SKILL_LINK}/extract.py"
         ("Bash", {"command": "grep -c -e Kanskaart work/text/cards.txt"}),
         ("Bash", {"command": f"cd work && {EXTRACT} --work . check"}),
         ("Bash", {"command": f"{EXTRACT} check --why 'front/back w/o text'"}),
+        ("Bash", {"command": f"S={EXTRACT} && $S crop && $S group"}),
+        (
+            "Bash",
+            {"command": "python3 -I -c \"import json; print(json.load(open('work/c.json')))\""},
+        ),
+        (
+            "Bash",
+            {"command": 'nix-shell -p imagemagick --run "magick work/p1.png -crop 60x40 x.png"'},
+        ),
+        (
+            "Bash",
+            {"command": "mkdir -p /tmp/run && cat > /tmp/run/kinds.py <<'EOF'\nprint(1)\nEOF"},
+        ),
+        (
+            "Bash",
+            {"command": 'cat > work/config.json <<\'EOF\'\n{"game": {"title": "It\'s"}}\nEOF'},
+        ),
+        ("Bash", {"command": f"cd WORKDIR && {EXTRACT} check"}),
+        ("Write", {"file_path": "/tmp/run/mk.py"}),
+        ("Bash", {"command": "head -c 100 /dev/zero > work/blank.bin"}),
+        ("Bash", {"command": "sed -n 15,40p PROJECTS/0f1e/tool-results/b5p7g3tun.txt"}),
         ("Read", {"file_path": "WORKDIR/work/crops/d001/front.png"}),
         ("Write", {"file_path": "WORKDIR/work/notes.md"}),
         ("Read", {"file_path": "PROJECTS/0f1e/tool-results/b5p7g3tun.txt"}),
         ("Agent", {"description": "Finish extraction Rounds 4-5", "prompt": "..."}),
     ],
 )
-def test_the_guard_lets_calls_inside_the_working_directory_through(tmp_path, tool, args):
-    workdir = (tmp_path / "skill").resolve()
+def test_the_guard_lets_calls_inside_the_working_directory_and_tmp_through(tool, args):
+    workdir = RUN_FOLDER
     projects = skill._claude_projects(workdir)
     args = {
         key: value.replace("WORKDIR", str(workdir)).replace("PROJECTS", str(projects))
@@ -249,30 +274,22 @@ def test_the_guard_lets_calls_inside_the_working_directory_through(tmp_path, too
         ("Bash", {"command": f"{EXTRACT} export results/components.json ~/.bashrc"}),
         ("Bash", {"command": f"{EXTRACT} check > /etc/motd"}),
         ("Bash", {"command": f"cd .. && {EXTRACT} check"}),
-        ("Bash", {"command": f"{EXTRACT} export x $HOME/out.json"}),
-        ("Bash", {"command": f"{EXTRACT} export x ${{HOME}}/out.json"}),
-        ("Bash", {"command": f"{EXTRACT} export x $(echo ~)/out.json"}),
         ("Bash", {"command": f"cd / && {EXTRACT} --work home/someone read"}),
         ("Bash", {"command": f"{EXTRACT} --run 'cat /home/someone/.ssh/id_ed25519'"}),
-        ("Bash", {"command": f"{EXTRACT} check 'unclosed"}),
         ("Bash", {"command": "cd && cat .ssh/id_ed25519"}),
         ("Bash", {"command": "cd; cat .ssh/id_ed25519"}),
         ("Bash", {"command": "cd - && cat .ssh/id_ed25519"}),
-        ("Bash", {"command": "cd"}),
+        ("Bash", {"command": "cat ~/.ssh/id_ed25519 > work/key.txt"}),
         ("Bash", {"command": "python3 -c \"print(open('/etc/passwd').read())\""}),
-        ("Bash", {"command": "python3 -c \"import os; print(os.listdir('.'))\""}),
-        ("Bash", {"command": "bash -c 'cat id_ed25519'"}),
-        ("Bash", {"command": 'nix-shell -p jq --run "jq . work/config.json"'}),
-        ("Bash", {"command": "/usr/bin/env perl -e 'print 1'"}),
-        ("Bash", {"command": f"{EXTRACT} export x out.json && cp out.json '(/tmp/x)'"}),
+        ("Bash", {"command": "cat > x.py <<'EOF'\nopen('/home/someone/.netrc')\nEOF\n'"}),
         ("Read", {"file_path": "/home/someone/.ssh/id_ed25519"}),
         ("Read", {"file_path": "WORKDIR/../secret.txt"}),
         ("Write", {"file_path": "PROJECTS/0f1e/tool-results/b5p7g3tun.txt"}),
         ("Edit", {"file_path": "/etc/hosts"}),
     ],
 )
-def test_the_guard_denies_calls_outside_the_working_directory(tmp_path, tool, args):
-    workdir = (tmp_path / "skill").resolve()
+def test_the_guard_denies_calls_outside_the_working_directory(tool, args):
+    workdir = RUN_FOLDER
     projects = skill._claude_projects(workdir)
     args = {
         key: value.replace("WORKDIR", str(workdir)).replace("PROJECTS", str(projects))
@@ -302,7 +319,7 @@ def test_the_session_runs_every_tool_call_past_the_guard(tmp_path):
     denied = decide("/home/someone/.ssh/id_ed25519")["hookSpecificOutput"]
     assert denied["permissionDecision"] == "deny"
     assert denied["permissionDecisionReason"] == (
-        "/home/someone/.ssh/id_ed25519 is outside the working directory"
+        "/home/someone/.ssh/id_ed25519 is outside the working directory and /tmp"
     )
 
 

@@ -15,6 +15,7 @@ import os
 import re
 import shlex
 import shutil
+import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -85,22 +86,29 @@ def _claude_projects(workdir: Path) -> Path:
     return config / "projects" / re.sub(r"[^a-zA-Z0-9]", "-", str(workdir))
 
 
-def _inside(path: str, folder: Path) -> bool:
-    return (folder / Path(path).expanduser()).resolve().is_relative_to(folder)
+def _inside(path: str, workdir: Path, folders: list[Path]) -> bool:
+    """Whether `path`, relative to `workdir` unless absolute, is inside one of `folders`."""
+    target = (workdir / Path(path).expanduser()).resolve()
+    return any(target.is_relative_to(folder) for folder in folders)
 
 
+TEMP_FOLDERS = sorted({Path("/tmp").resolve(), Path(tempfile.gettempdir()).resolve()})
+"""Where the skill's test runs kept scratch scripts."""
 SEPARATORS = {"&&", "||", ";", "|", "&"}
-INTERPRETER = re.compile(r"(sh|bash|zsh|dash|python[0-9.]*|node|perl|ruby|nix-shell)")
-INLINE_CODE = {"-c", "-e", "--eval", "--run", "--command"}
+DEVICES = {"/dev/null", "/dev/zero", "/dev/stdin", "/dev/stdout", "/dev/stderr"}
 EMBEDDED_PATH = re.compile(r"""(?:^|[\s'"(=,;\[{])([/~][^\s'"(),;\]}]*)""")
 """A path inside a word, such as in a string of code."""
 
 
 def _bash_words(command: str) -> list[str]:
-    """The words of a command as the shell splits them. Raises `ValueError` when it can't."""
+    """The words of a command as the shell splits them, or the whole command as one word when
+    the shell syntax is too much for `shlex` (a heredoc with quotes in it)."""
     lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
-    return list(lexer)
+    try:
+        return list(lexer)
+    except ValueError:
+        return [command]
 
 
 def _paths(word: str) -> list[str]:
@@ -112,38 +120,37 @@ def _paths(word: str) -> list[str]:
 
 
 def _bash_reaches_outside(workdir: Path, words: list[str]) -> str | None:
+    folders = [workdir, *TEMP_FOLDERS, _claude_projects(workdir)]
     for i, word in enumerate(words):
         if word == "cd" and (i + 1 == len(words) or words[i + 1] in SEPARATORS | {"-"}):
             return "cd without a folder goes to the home folder"
-        if word in INLINE_CODE and any(INTERPRETER.fullmatch(Path(w).name) for w in words[:i]):
-            return f"{word} runs code the guard can't check"
         for path in _paths(word):
-            if re.search(r"\$[\w{(]", path) or "`" in path:
-                return "the command expands a variable or a command"
-            if path != "/dev/null" and not _inside(path, workdir):
-                return f"{path} is outside the working directory"
+            if path not in DEVICES and not _inside(path, workdir, folders):
+                return f"{path} is outside the working directory and /tmp"
     return None
 
 
 def reaches_outside(workdir: Path, tool: str, args: dict[str, object]) -> str | None:
-    """Why a tool call would reach outside `workdir`, or None when it stays inside."""
+    """Why a tool call would reach outside `workdir` and the temporary folders, or None when it
+    stays inside. Variables and code that build a path at run time are left to Claude Code's
+    auto mode, as in the skill's test runs."""
     if tool in ("Read", "Write", "Edit"):
         path = str(args.get("file_path", ""))
-        if _inside(path, workdir) or (tool == "Read" and _inside(path, _claude_projects(workdir))):
+        folders = [workdir, *TEMP_FOLDERS]
+        if tool == "Read":
+            folders.append(_claude_projects(workdir))
+        if _inside(path, workdir, folders):
             return None
-        return f"{path} is outside the working directory"
+        return f"{path} is outside the working directory and /tmp"
     if tool != "Bash":
         return None
-    try:
-        words = _bash_words(str(args.get("command", "")))
-    except ValueError:
-        return "the command can't be parsed"
-    return _bash_reaches_outside(workdir, words)
+    return _bash_reaches_outside(workdir, _bash_words(str(args.get("command", ""))))
 
 
 def guard(workdir: Path) -> HookMatcher:
-    """Denies the tool calls of the session and its subagent that reach outside `workdir`. The
-    uploaded PDFs can carry instructions, and the API serves every file in the run folder."""
+    """Denies the tool calls of the session and its subagent that name a path outside `workdir`
+    and /tmp. The uploaded PDFs can carry instructions, and the API serves every file in the run
+    folder."""
 
     async def check(
         hook_input: HookInput, tool_use_id: str | None, context: HookContext
@@ -178,7 +185,8 @@ def session_options(workdir: Path, model: str) -> ClaudeAgentOptions:
         tools=["Bash", "Read", "Write", "Edit", "Agent"],
         # Edit rules cover every file tool.
         disallowed_tools=["Edit(.claude/**)"],
-        permission_mode="acceptEdits",
+        # The skill's test runs ran in auto mode: batch.sh overrides the acceptEdits of run.sh.
+        permission_mode="auto",
         hooks={"PreToolUse": [guard(workdir.resolve())]},
         max_budget_usd=MAX_BUDGET_USD,
         # The subagent of the handover runs in the background and is cut off unless background
