@@ -55,7 +55,8 @@ class AgentResult:
     """How the skill session ended: its final reply, its cost, and whether it failed."""
 
     reply: str
-    cost_usd: float
+    cost_usd: float | None
+    """None when the session ended without saying what it cost."""
     is_error: bool
 
 
@@ -235,9 +236,9 @@ async def run_skill(workspace: Workspace, settings: Settings, on_event: EventSin
     workdir = prepare(workspace)
     reply, result = await _session(workdir, settings.agent_model, on_event)
     if result is None:
-        return AgentResult(reply or "the session ended without a result", 0.0, is_error=True)
+        return AgentResult(reply or "the session ended without a result", None, is_error=True)
     reply = result.result or reply
-    cost = result.total_cost_usd or 0.0
+    cost = result.total_cost_usd
     why = _failure(workdir, result)
     if why is not None:
         return AgentResult(f"{why}\n\n{reply}".strip(), cost, is_error=True)

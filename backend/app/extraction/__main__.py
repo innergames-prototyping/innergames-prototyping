@@ -59,7 +59,8 @@ async def run_all(args: argparse.Namespace, settings: Settings) -> None:
     print(f"run folder: {workspace.root}")
 
     result = await run_skill(workspace, settings, _print_event)
-    print(f"\n{result.reply}\n\nsession cost: ${result.cost_usd:.4f}")
+    cost = "unknown" if result.cost_usd is None else f"${result.cost_usd:.4f}"
+    print(f"\n{result.reply}\n\nsession cost: {cost}")
     if result.is_error:
         raise SystemExit("the skill session failed")
     await propose_and_print(workspace, _reader(settings, workspace))

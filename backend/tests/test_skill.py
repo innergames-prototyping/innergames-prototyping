@@ -383,7 +383,7 @@ def test_a_session_that_ends_without_a_result_fails(uploaded: Workspace, monkeyp
     monkeypatch.setattr(skill, "query", cut_off_query)
     result = run(uploaded)
     assert result.is_error
-    assert result.cost_usd == 0
+    assert result.cost_usd is None
     assert result.reply == "Round 1 done."
 
 

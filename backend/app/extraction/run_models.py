@@ -34,8 +34,10 @@ class RunStatus(BaseModel):
     started: datetime
     finished: datetime | None = None
     activity: str = ""
-    agent_cost_usd: float = 0.0
-    reads_cost_usd: float = 0.0
+    agent_cost_usd: float | None = None
+    """What the skill session cost; None until it ends, or when it ended without saying."""
+    reads_cost_usd: float | None = 0.0
+    """What the reader calls cost; None while a call's cost is unknown."""
     reply: str = ""
     error: str = ""
     results: list[str] = []
