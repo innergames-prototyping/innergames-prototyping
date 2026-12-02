@@ -13,13 +13,13 @@ from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITra
 
 from app.claude import SessionExtras, isolated_options
 from app.extraction import skill
+from app.extraction.guard import claude_projects, reaches_outside
 from app.extraction.skill import (
     PROMPT,
     SKILL,
     SKILL_LINK,
     describe,
     prepare,
-    reaches_outside,
     run_skill,
     session_options,
 )
@@ -258,7 +258,7 @@ RUN_FOLDER = Path("/srv/innergames/runs/20261202-190000-ab12/work/skill")
 )
 def test_the_guard_lets_calls_inside_the_working_directory_and_tmp_through(tool, args):
     workdir = RUN_FOLDER
-    projects = skill._claude_projects(workdir)
+    projects = claude_projects(workdir)
     args = {
         key: value.replace("WORKDIR", str(workdir)).replace("PROJECTS", str(projects))
         for key, value in args.items()
@@ -280,6 +280,8 @@ def test_the_guard_lets_calls_inside_the_working_directory_and_tmp_through(tool,
         ("Bash", {"command": "cd; cat .ssh/id_ed25519"}),
         ("Bash", {"command": "cd - && cat .ssh/id_ed25519"}),
         ("Bash", {"command": "cat ~/.ssh/id_ed25519 > work/key.txt"}),
+        ("Bash", {"command": "grep ~nosuchuserxyz work/a.txt"}),
+        ("Bash", {"command": "cat ~x ~/.ssh/id_ed25519 > work/k.txt"}),
         ("Bash", {"command": "python3 -c \"print(open('/etc/passwd').read())\""}),
         ("Bash", {"command": "cat > x.py <<'EOF'\nopen('/home/someone/.netrc')\nEOF\n'"}),
         ("Read", {"file_path": "/home/someone/.ssh/id_ed25519"}),
@@ -290,7 +292,7 @@ def test_the_guard_lets_calls_inside_the_working_directory_and_tmp_through(tool,
 )
 def test_the_guard_denies_calls_outside_the_working_directory(tool, args):
     workdir = RUN_FOLDER
-    projects = skill._claude_projects(workdir)
+    projects = claude_projects(workdir)
     args = {
         key: value.replace("WORKDIR", str(workdir)).replace("PROJECTS", str(projects))
         for key, value in args.items()
@@ -300,7 +302,7 @@ def test_the_guard_denies_calls_outside_the_working_directory(tool, args):
 
 def test_the_guard_finds_the_session_files_where_claude_code_keeps_them(monkeypatch):
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/srv/claude")
-    assert skill._claude_projects(Path("/srv/runs/20261201-083000_a.b/work/skill")) == Path(
+    assert claude_projects(Path("/srv/runs/20261201-083000_a.b/work/skill")) == Path(
         "/srv/claude/projects/-srv-runs-20261201-083000-a-b-work-skill"
     )
 
@@ -310,6 +312,7 @@ def test_the_session_runs_every_tool_call_past_the_guard(tmp_path):
 
     [matcher] = session_options(tmp_path, "opus").hooks["PreToolUse"]
     assert matcher.matcher is None
+    assert matcher.on_failure == "block"
 
     def decide(path):
         hook_input = {"tool_name": "Read", "tool_input": {"file_path": path}}
