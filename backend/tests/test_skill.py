@@ -1,11 +1,13 @@
 import json
 import stat
 import subprocess
+from dataclasses import fields
 from pathlib import Path
 
 import pytest
 from claude_agent_sdk import AssistantMessage, ResultError, ResultMessage, TextBlock, ToolUseBlock
 
+from app.claude import SessionExtras, isolated_options
 from app.extraction import skill
 from app.extraction.skill import (
     SKILL,
@@ -117,6 +119,32 @@ def test_the_session_has_the_options_of_run_sh(tmp_path):
     assert options.env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] == "1"
     assert options.setting_sources == []
     assert options.strict_mcp_config is True
+
+
+def test_the_session_starts_from_the_isolated_options(tmp_path):
+    options = session_options(tmp_path, "opus")
+    isolated = isolated_options(
+        system_prompt=options.system_prompt,
+        model="opus",
+        cwd=tmp_path,
+        extras=SessionExtras(allowed_tools=options.allowed_tools),
+    )
+
+    differs = {
+        f.name for f in fields(options) if getattr(options, f.name) != getattr(isolated, f.name)
+    }
+
+    assert differs == {
+        "effort",
+        "tools",
+        "disallowed_tools",
+        "permission_mode",
+        "hooks",
+        "max_budget_usd",
+        "env",
+        "extra_args",
+    }
+    assert options.env == {**isolated.env, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}
 
 
 @pytest.mark.parametrize(

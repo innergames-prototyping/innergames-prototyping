@@ -16,7 +16,7 @@ import re
 import shlex
 import shutil
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +34,7 @@ from claude_agent_sdk import (
     query,
 )
 
-from ..claude import ISOLATED_ENV, MAX_MESSAGE_BYTES
+from ..claude import SessionExtras, isolated_options
 from ..settings import Settings
 from .workspace import ExtractionError, Workspace
 
@@ -141,15 +141,17 @@ def guard(workdir: Path) -> HookMatcher:
 
 
 def session_options(workdir: Path, model: str) -> ClaudeAgentOptions:
-    return ClaudeAgentOptions(
+    """The isolated options of `claude.py` with the setup of the skill's `run.sh` on top."""
+    options = isolated_options(
         system_prompt=system_prompt(workdir),
         model=model,
-        effort="medium",
         cwd=workdir,
-        setting_sources=[],
-        strict_mcp_config=True,
+        extras=SessionExtras(allowed_tools=[f"Bash({SKILL_LINK}/extract.py *)"]),
+    )
+    return replace(
+        options,
+        effort="medium",
         tools=["Bash", "Read", "Write", "Edit", "Agent"],
-        allowed_tools=[f"Bash({SKILL_LINK}/extract.py *)"],
         # Edit rules cover every file tool.
         disallowed_tools=["Edit(.claude/**)"],
         permission_mode="acceptEdits",
@@ -157,10 +159,8 @@ def session_options(workdir: Path, model: str) -> ClaudeAgentOptions:
         max_budget_usd=MAX_BUDGET_USD,
         # The subagent of the handover runs in the background and is cut off unless background
         # tasks are disabled.
-        env={**ISOLATED_ENV, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"},
+        env={**options.env, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"},
         extra_args={"safe-mode": None, "no-chrome": None},
-        max_buffer_size=MAX_MESSAGE_BYTES,
-        cli_path=shutil.which("claude"),
     )
 
 

@@ -1,7 +1,8 @@
 """Options for every Claude Agent SDK session the app starts.
 
 A session uses only what the app gives it. It loads nothing from the user's own Claude
-Code setup: no CLAUDE.md, settings, skills, hooks, memory or MCP servers, and no built-in tools.
+Code setup: no CLAUDE.md, settings, skills, hooks, memory or MCP servers. It has no built-in tools
+unless the caller adds them to these options, as the extraction skill's session does.
 """
 
 import shutil
