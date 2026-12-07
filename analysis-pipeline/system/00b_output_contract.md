@@ -1,5 +1,5 @@
 # Output contract
-Output contract v2.3.
+Output contract v2.4.
 
 This file fixes which files you write, what they are called, how they are packaged, which
 names are used inside them, and how you check and deliver them. It works together with
@@ -101,7 +101,7 @@ below, with exactly these names (upper/lower case included), and no other output
 | `outcome_mode` | `competitive` (players win or lose against each other), `cooperative` (all players win or lose together), `no_winner` (the game has no winner or loser) |
 | `team_result` (cooperative only) | `win`, `loss` |
 | `level` | `G`, `P`, `R`, `T`, `E`, `agg` |
-| `verdict` (headline) | `short` (median below target − tolerance), `on_target`, `long` (median above target + tolerance) |
+| `verdict` (headline) | `short` (median below target − tolerance), `on_target`, `long` (median above target + tolerance); `null` without a target or tolerance |
 | `d1_source` (manifest) | `extraction` (built from `01_rules.txt` and `01_components.json`), `raw` (built from the game material) |
 | `duration_category` | `setup`, `teardown`, `turn_admin`, `move`, `draw_card`, `resolve_card`, `decide`, `random_device`, `token_handling`, `board_change`, `round_end`, `scoring`, `other` (definitions in §7.1) |
 | `per` (duration rows) | `event` (once per event), `step` (per step or tile of a move), `player` (per player at the table), `item` (per card, token or piece handled) |

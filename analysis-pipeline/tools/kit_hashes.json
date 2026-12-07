@@ -1,13 +1,13 @@
 {
-  "kit": "v5.2",
+  "kit": "v5.3",
   "system": {
     "00a_START_HERE.md": {
-      "bytes": 9667,
-      "sha256": "7a290d1ae43c41a3fecc7571abde7a60511ba736c84f35642cb950dd7a722f5f"
+      "bytes": 10157,
+      "sha256": "2b966daa319f018f9311966bdf4c1149af51a6f7fe51511f5d6fb743f7ee893c"
     },
     "00b_output_contract.md": {
-      "bytes": 20193,
-      "sha256": "70778af7a07667ae85bb0636446d468c9fd34dc6a45174181c96d45f596a8add"
+      "bytes": 20231,
+      "sha256": "5b85168f3c0ad54252c396bedec88232b25cfbe24b66b275139f5ea68741d2ee"
     },
     "00c_reporting_standard.md": {
       "bytes": 4338,
@@ -34,5 +34,5 @@
       "sha256": "bab86335bc4ced9a90082e96dff43ad11e5ac12b01630db508714234ea43e423"
     }
   },
-  "note": "system/ is byte-identical to kit v5.1: v5.2 changes tools, operator procedure and documentation only"
+  "note": "v5.3: player counts and targets come from the rules, not from 00a"
 }

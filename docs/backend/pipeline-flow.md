@@ -128,7 +128,7 @@ flowchart LR
     out --> check["check_outputs.py<br/>analysis/check.json"]
 ```
 
-`game_model_v1.json` and the original uploads do not go to the analysis. The target play time and player counts are fixed in `00a`.
+`game_model_v1.json` and the original uploads do not go to the analysis. The player counts and any target play time come from the rules text.
 
 | Deliverable | Output | Written |
 | --- | --- | --- |

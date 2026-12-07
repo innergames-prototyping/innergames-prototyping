@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""check_outputs.py: check one run's output folder against output contract v2.3 (00b_output_contract.md).
+"""check_outputs.py: check one run's output folder against output contract v2.4 (00b_output_contract.md).
 
-Project Pipeline / InnerGames, 2026-10-24; v1.3 2026-10-26 (brief v5); v1.4 2026-11-19 (brief v5.1); v1.4.1 2026-11-19 (kit v5.2, F3 hint only). Standard library only (Python 3.8+). Read-only:
+Project Pipeline / InnerGames, 2026-10-24; v1.3 2026-10-26 (brief v5); v1.4 2026-11-19 (brief v5.1); v1.4.1 2026-11-19 (kit v5.2, F3 hint only); v1.5 2026-12-07 (kit v5.3, player counts and targets from the manifest only). Standard library only (Python 3.8+). Read-only:
 it never changes, moves or creates anything in the folder it checks.
 
     py check_outputs.py "E:\\...\\runs\\Run11_Single\\out"
@@ -26,7 +26,7 @@ import zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import timings as T  # noqa: E402  (shared with playtime_recompute.py)
 
-VERSION = "1.4.1 (contract v2.3, brief v5.1)"
+VERSION = "1.5 (contract v2.4, brief v5.3)"
 
 # ---------------------------------------------------------------- contract constants
 FIXED_FILES = [
@@ -633,16 +633,17 @@ def check_sample_sizes(games, man, R):
     for g in games.values():
         cnt[(g["purpose"], g["pc"], g["arm"])] += 1
     msgs = []
-    if cnt[("D4_logged", 4, None)] != 1:
-        msgs.append(f"D4_logged at 4p: {cnt[('D4_logged', 4, None)]} (want 1)")
-    if cnt[("D4_batch", 4, None)] != 1000:
-        msgs.append(f"D4_batch at 4p: {cnt[('D4_batch', 4, None)]} (want 1,000)")
+    top = max(pcs) if pcs else None
+    if cnt[("D4_logged", top, None)] != 1:
+        msgs.append(f"D4_logged at {top}p: {cnt[('D4_logged', top, None)]} (want 1)")
+    if cnt[("D4_batch", top, None)] != 1000:
+        msgs.append(f"D4_batch at {top}p: {cnt[('D4_batch', top, None)]} (want 1,000)")
     for pc in pcs:
         if cnt[("D5", pc, None)] != 1000:
             msgs.append(f"D5 at {pc}p: {cnt[('D5', pc, None)]} (want 1,000)")
-    d7 = cnt[("D7_rerun", 4, None)]
+    d7 = cnt[("D7_rerun", top, None)]
     if d7 not in (1000, 1001):
-        msgs.append(f"D7_rerun at 4p: {d7} (want 1,000)")
+        msgs.append(f"D7_rerun at {top}p: {d7} (want 1,000)")
     elif d7 == 1001:
         R.warn(S, "S1", "D7_rerun has 1,001 games (the logged game was re-run too); brief asks for 1,000")
     base = collections.defaultdict(list)
@@ -742,11 +743,14 @@ def recompute_d5(games, pc, target, tol_pct):
                        "mean": statistics.mean(smp) if smp else None}}
     out["rounds"] = percentile([g["rounds"] for g in gl if g["rounds"] is not None], .5)
     out["turns"] = percentile([g["turns"] for g in gl if g["turns"] is not None], .5)
+    if target is not None:
+        for clk, xs in (("typical", typ), ("sampled", smp)):
+            if xs:
+                out.setdefault("exceeds", {})[clk] = sum(x > target for x in xs) / len(xs)
     if target is not None and tol_pct is not None:
         lo, hi = target * (1 - tol_pct / 100), target * (1 + tol_pct / 100)
         for clk, xs in (("typical", typ), ("sampled", smp)):
             if xs:
-                out.setdefault("exceeds", {})[clk] = sum(x > target for x in xs) / len(xs)
                 out.setdefault("within", {})[clk] = sum(lo <= x <= hi for x in xs) / len(xs)
                 out.setdefault("below", {})[clk] = sum(x < lo for x in xs) / len(xs)
         med = out["typical"]["median"]
