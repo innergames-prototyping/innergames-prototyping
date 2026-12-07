@@ -13,6 +13,21 @@ orchestrator makes the judgments; the skill's `extract.py` does the mechanical s
 reading. The copy of the skill is the skill's own, except that its reader calls go through the
 Agent SDK instead of `claude -p`. One more model call then proposes the game model.
 
+## Only with files you trust
+
+The backend has a model write and run code on this machine, as your user, steered by the files you
+give it: the uploaded PDFs, the files you replace at checkpoint A, and the answers and note at
+checkpoint B. That code can read and change any file your user can, and reach the network. This holds
+for the server and for `python -m app.extraction` and `python -m app.analysis` alike. A guard
+(`app/extraction/guard.py`) checks only the paths a tool call names, not the ones code builds at run
+time, so it limits this but does not stop it. The analysis session has no cost cap.
+
+Binding the server to `127.0.0.1` keeps other machines out, but not other processes on this machine or
+a page open in your browser: the API has no login and no Origin check, so either can start a run. An
+upload has no size limit.
+
+Run the backend only on your own machine, and only with files you trust.
+
 ## Install
 
 ```
@@ -51,10 +66,7 @@ second opinions, rules audit and the handover after Round 3.
 uv run uvicorn app.main:app --host 127.0.0.1
 ```
 
-Run it only on your own machine, and only with PDFs you trust. The analysis session runs Python
-that the model wrote, on this machine, with Bash, Read, Write and Edit and no guard like the
-extraction session's (#156). What the model writes comes from the uploaded PDFs. The API has no
-login and no limit on the size of an upload, so keep it bound to `127.0.0.1`.
+Read [Only with files you trust](#only-with-files-you-trust) first.
 
 ## Test it
 
