@@ -26,8 +26,8 @@ user's computer) are listed in contamination_calls and raise a warning.
 v4.1: skills_listed counts the skills the run could load (from the skill listing it was shown);
 skills_flagged names any listed skill matching SKILL_WATCH (game-analysis skills that carry
 study knowledge) and raises a warning; models_list names every model that wrote a message.
-v4.2: the cut-off is the LAST human message containing "RUN-END" (Run13 had RUN-END.md in its
-start upload, which made v4.1 stop before any work); extra RUN-END mentions raise a warning.
+v4.2: the cut-off is the LAST human message containing "RUN-END" (a run with RUN-END.md in its
+start upload made v4.1 stop before any work); extra RUN-END mentions raise a warning.
 
 Cache writes are split by lifetime (5-minute vs 1-hour), because they are priced differently.
 
@@ -52,7 +52,7 @@ CONTAMINATION = re.compile(r"Skill|memory|Projects|conversation_search|recent_ch
 
 
 # Skills whose presence in a run's skill listing makes the run non-sterile, even if never called.
-SKILL_WATCH = re.compile(r"boardgame|playtest|lethal|dungeon|critical-advisor", re.I)
+SKILL_WATCH = re.compile(r"boardgame|playtest|critical-advisor", re.I)
 
 
 def load(path):

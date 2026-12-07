@@ -14,7 +14,7 @@ DUR = {"set_up": (300, 480, 720, "setup", False, "event"), "move": (10, 20, 40, 
 STEPS = 2
 os.makedirs(out, exist_ok=True)
 rng = random.Random(7)
-ROLES = ["shovel", "torch", "teleporter", "backpack"]
+ROLES = ["role_a", "role_b", "role_c", "role_d"]
 TARGET = {"2": 30, "3": 45, "4": 60}
 TOL = 20
 
@@ -181,10 +181,10 @@ for aid, recs in arms.items():
                "significant": not (ci[0] <= 0 <= ci[1])})
 
 if path == "extraction":
-    run = {"game": "Lethal Dungeon", "d1_source": "extraction", "rulebook_file": "01_rules.txt",
+    run = {"game": "Test Game", "d1_source": "extraction", "rulebook_file": "01_rules.txt",
            "upstream_files": ["01_rules.txt", "01_components.json"], "user_input_files": [], "game_material_files": []}
 else:
-    run = {"game": "Lethal Dungeon", "d1_source": "raw", "rulebook_file": "rulebook.pdf",
+    run = {"game": "Test Game", "d1_source": "raw", "rulebook_file": "rulebook.pdf",
            "upstream_files": [], "user_input_files": [], "game_material_files": ["rulebook.pdf", "preview.webp"]}
 table_rows = [{"id": rid, "category": cat, "per": per, "in_play": inplay, "low_s": lo, "typical_s": ty, "high_s": hi,
                "value_source": "assumed", "assumed": {"low_s": lo, "typical_s": ty, "high_s": hi}, "note": None}
@@ -193,7 +193,7 @@ dtable = {"schema": "duration_table_v1", "timings_file": None, "rows": table_row
           "scale_factors": {"low": 1.0, "typical": 1.0, "high": 1.0}}
 
 d4typ = [r["time"]["play_min"]["typical"] for r in d4]
-headline = {"schema": "headline_v2", "game": "Lethal Dungeon", "rulebook_file": run["rulebook_file"],
+headline = {"schema": "headline_v2", "game": "Test Game", "rulebook_file": run["rulebook_file"],
             "player_counts": [2, 3, 4], "targets": {"basis": "play", "tolerance_pct": TOL, "min_by_player_count": TARGET},
             "headline_clock": "typical", "engine_version_final": "v2", "games_executed": sum(e["games"] for e in ledger),
             "duration_table": [{"event_type": r["id"], "category": r["category"], "low_s": r["low_s"], "typical_s": r["typical_s"],
@@ -211,7 +211,7 @@ headline = {"schema": "headline_v2", "game": "Lethal Dungeon", "rulebook_file": 
                          "rerun_play_min_typical_median": {"before": P(d4typ, 50), "after": P([r["time"]["play_min"]["typical"] for r in d7], 50)}},
             "interpretations": [{"id": "I3", "topic": "bonus", "reading": "once", "tag": "L", "tested_arm_ids": ["R-I3a"]}],
             "d8_arms": d8,
-            "designer_questions": [{"rank": 1, "question": "Once or per exit?", "measured_difference": "+x", "source_arm_ids": ["R-I3a"]}],
+            "designer_questions": [{"rank": 1, "question": "Once or every time?", "measured_difference": "+x", "source_arm_ids": ["R-I3a"]}],
             "untested": []}
 summary = {"schema_version": "0.6", "groups": groups, "strategies": [{"id": a["arm_id"]} for a in d8], "unmatched": [], "flags": []}
 
@@ -235,7 +235,7 @@ manifest = {"schema_version": "0.8", "run": run,
             "flags": [],
             "vocabulary": {"roles": {r: "item" for r in ROLES}, "action_types": {"move": "a move", "move_step": "one step of a move"},
                            "phases": {"set_up": "preparing the game"}, "cards": {"player_card": "the card each player holds"},
-                           "readings": {"I3": "exit bonus once per game", "R-I3a": "exit bonus on every exit"},
+                           "readings": {"I3": "bonus once per game", "R-I3a": "bonus every time"},
                            "strategies": {"S1": "test strategy one", "S2": "test strategy two"}}}
 files = []
 for name in sorted(os.listdir(out)):

@@ -16,17 +16,17 @@ checks and how to run it by hand if you need to.
 
 **What changed in v1.4:**
 - **F2** now requires 26 fixed files: `D03_duration_table.json` and `D11_data_needed.md` are new.
-  **F3** names PDFs and Office files as extras (Run13's folder held a `README.pdf` guide saved there after the run).
+  **F3** names PDFs and Office files as extras (a guide saved in the run folder after the run).
 - **M1c** also checks `run.user_input_files` (the optional `01_timings.json`, `01_focus.json`).
 - **M1b** fails when RUN-END or RESEND was uploaded as game material, or when game material
-  arrived inside a zip or a folder (both happened in Run13).
-- **P1** allows repeated test ids in `per_game_other` only (Run12 re-ran test seeds), and checks
+  arrived inside a zip or a folder.
+- **P1** allows repeated test ids in `per_game_other` only (a run may re-run test seeds), and checks
   `outcome.mode` on every record, with `team_result` for cooperative games.
-- **P2** still compares the ledger with the records. Run13's 801 re-run test games had no records
+- **P2** still compares the ledger with the records. Re-run test games used to have no records
   of their own because v2.2 also demanded unique ids; v5.1 allows the repeats, so P2 and P1 no longer
   contradict each other.
 - **S1 / H7:** one D8 baseline **per engine version**; arms are paired by seed *and* engine version
-  (Run12 ran arms on two versions).
+  (a run may run arms on two versions).
 - **H1b:** `schema` must be `headline_v2`. **H4** handles cooperative and no-winner games.
   **H8** accepts any declared vocabulary name in the duration table and checks its category and
   value source. **H9 (new):** focus items.
@@ -73,8 +73,8 @@ To check a different run, add its number: `python3 kit.py after 13`.
 | Quick check, skipping the large event logs | `python3 kit.py after --skip-events` |
 | The validator alone on any folder | `python3 tools/check_outputs.py <folder>` (add `--runlog "<line>"`, `--json <file outside the folder>`, `--skip-events`) |
 
-**Run time:** the fake run (6,621 records, 271,136 events) takes about 2 s; Run13 (14,249
-records, events included) takes under a minute [C].
+**Run time:** the fake run (6,621 records, 271,136 events) takes about 2 s; a real run of
+about 14,000 records, events included, takes under a minute [C].
 
 **Exit codes:** 0 = no failures (warnings allowed); 1 = at least one failure; 2 = the checker
 couldn't run (it says why and that the result is incomplete).
@@ -178,18 +178,18 @@ tolerances are rounding only (minutes ±0.011, shares ±0.0025, points ±0.011, 
 | **L3** | `files_failed` is present; `none` passes; any listed file fails, because it never reached you |
 
 ## 7. What it does **not** check
-- **Whether the analysis is right.** A wrong tile mix or a missed exploit passes. Grading stays
+- **Whether the analysis is right.** A wrong game model or a missed exploit passes. Grading stays
   with you.
-- **Whether delivery reached you.** The validator sees only the folder you made. In Run11 the
-  run's delivery tool reported five files as sent that never appeared in the chat. Count the
+- **Whether delivery reached you.** The validator sees only the folder you made. A run's delivery
+  tool can report files as sent that never appear in the chat. Count the
   downloaded files against `files_written` yourself (instruments §3, step D2).
 - The text of the Markdown deliverables (D11 included), `summary.json` beyond the D5 playtime and
   the strategy list, statistic labels, event content beyond `game`, `type` and `dur`, and the CI
   values themselves.
 - Whether the duration values are realistic. D4 proves the clocks follow from the table, not that
-  the table is right. That is what Arjen's timings and `playtime_recompute.py` are for.
+  the table is right. That is what measured timings and `playtime_recompute.py` are for.
 - Whether the engines and `D02_run.py` run. It never executes code from a run, by design.
-- **Runs before v5.1.** Run12 and Run13 fail F2, M1c, P1 (`outcome.mode`), H1/H1b, H8 and H9
+- **Runs before v5.1** fail F2, M1c, P1 (`outcome.mode`), H1/H1b, H8 and H9
   because those files and fields didn't exist yet. That shows the contract changed, not that the
   runs broke it.
 
@@ -203,10 +203,10 @@ tolerances are rounding only (minutes ±0.011, shares ±0.0025, points ±0.011, 
   engine without its own baseline, `outcome.mode` missing, four focus items, a wrong spread,
   RUN-END or a zip listed as game material, and three cooperative-game errors. **All 58 caught**
   with the expected ID; one allowed case (repeated test ids in `per_game_other`) passes.
-- **Real runs:** Run12's v1.3 failures from instrument ambiguity (duplicate test ids, dual
-  baselines, vocabulary category) are gone. Run12 and Run13 fail only on the new v2.3 items, and
-  Run13 also on its real problems (engine files missing from the folder, a README.pdf added to the folder, RUN-END uploaded at the start,
-  test games without records).
+- **Real runs:** the v1.3 failures from instrument ambiguity (duplicate test ids, dual
+  baselines, vocabulary category) are gone. Earlier real runs fail only on the new v2.3 items and
+  on their real problems (engine files missing from the folder, a README.pdf added to the folder,
+  RUN-END uploaded at the start, test games without records).
 
 ## 9. Troubleshooting
 | Symptom | Likely cause and fix |

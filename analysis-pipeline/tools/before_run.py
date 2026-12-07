@@ -1,7 +1,7 @@
 """before_run.py: check the upload set before a run is started. Changes nothing.
 
     python tools/before_run.py                    # every game folder in the kit's games folder
-    python tools/before_run.py lethal_dungeon     # one game (name or part of it)
+    python tools/before_run.py <game>             # one game (name or part of it)
 
 Checks:
   - system/ holds exactly the 8 instruction files, byte-identical to tools/kit_hashes.json;

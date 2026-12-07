@@ -9,8 +9,8 @@ Run it from anywhere; it finds the kit folder, the runs folder and the newest ru
     python3 kit.py                     menu: pick one of the above
 
 Anything after the command goes to the tool unchanged, for example
-    python3 kit.py after 14            Run14_...
-    python3 kit.py before lethal       one game folder
+    python3 kit.py after 14            Run14_<label>
+    python3 kit.py before <game>       one game folder
     python3 kit.py import 12 --force
 
 On Windows use `py kit.py ...` or the .bat files; on macOS/Linux `python3 kit.py ...` or the

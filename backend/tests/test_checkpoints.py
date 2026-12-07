@@ -172,14 +172,14 @@ def test_steering_merges_timings_and_builds_the_message(tmp_path):
             "categories": {"setup": {"min_s": 60}},
             "sessions": [{"b": 2}],
         },
-        answers=("Doors stay open",),
-        note="Check the boss",
+        answers=("Yes, every round",),
+        note="Check the final round",
     )
     message = apply_steering(tmp_path, steering)
     merged = json.loads((tmp_path / "01_timings.json").read_text())
     assert set(merged["categories"]) == {"move", "setup"}
     assert len(merged["sessions"]) == 2
-    assert "Doors stay open" in message and "Check the boss" in message
+    assert "Yes, every round" in message and "Check the final round" in message
 
 
 def test_checkpoint_needs_the_marker_and_the_files(tmp_path):

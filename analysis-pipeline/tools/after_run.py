@@ -1,8 +1,8 @@
 """after_run.py: everything the operator does after a run, in one step, with no paths to type.
 
     python tools/after_run.py            # the newest run folder in ../runs
-    python tools/after_run.py 14         # Run14_..., by number
-    python tools/after_run.py Run15_KK   # by name, or part of it, or a full path
+    python tools/after_run.py 14         # Run14_<label>, by number
+    python tools/after_run.py Run15_abc  # by name, or part of it, or a full path
 
 It never changes the files you downloaded. It writes <run>/_check/:
     out/                 clean copy of the outputs, browser renames (" (1)", "_2") undone
