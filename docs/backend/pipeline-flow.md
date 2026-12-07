@@ -50,9 +50,10 @@ A run with an analysis does no extraction when an earlier run already extracted 
 
 - Key: a hash of the PDF contents (file names and order ignored), the skill version and the orchestrator model (`INNERGAMES_AGENT_MODEL`). Every run on PDFs records it in `run.json` as `extraction_key`, also a run of `POST /api/v1/extractions`.
 - Source run: a run with the same key, a recorded `skill_version` and `agent_model`, and `results/rules.md` and `results/components.json`. Its extraction finished and it went past checkpoint A if it had one: it is in the analysis phase, or it is `done`. How its analysis ended does not matter. A run that waits at A, or whose extraction failed or was cancelled, is never a source run.
+- A run with `skill_version` and `agent_model` but no `extraction_key`, saved before keys were recorded, gets its key from the PDFs in its `input/`.
 - Choice: a run whose files a person replaced at checkpoint A first (`corrected_at_a` in `run.json`), then the newest.
 - Reuse: the run copies `rules.md` and `components.json` of the source run to its own `results/`, records `source_run` and adds an `extraction_reused` event. It does not copy `game_model_v1.json` and does not save the uploaded PDFs, so its `input/` is empty and `reader_model` is not set. `files` lists the names of the uploads.
-- Checkpoint A: a run that reuses and has `A` in `verify` waits at A with the copied files. Replaced files change only its own copy. Such a run is a source run only when its files were corrected at A.
+- Checkpoint A: a run that reuses and has `A` in `verify` waits at A with the copied files. Replaced files change only its own copy. Such a run is a source run only when its files were corrected at A. `POST /api/v1/runs/analysis` still refuses `A`.
 - `new_extraction=true` on `POST /api/v1/runs` starts a new extraction although a source run matches. `POST /api/v1/extractions` always extracts.
 
 The lookup reads the `run.json` of every run folder. There is no index.
