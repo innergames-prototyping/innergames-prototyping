@@ -172,6 +172,28 @@ The run API is under `/api/v1`. `/openapi.json` describes every call and respons
 
 The last four return typed JSON with a `schema_version` and the `run_id`. They give 404 while the run has not written the file yet, and 500 when the file does not match its model, which can also happen for a moment while the session writes it. The Markdown files (`D10_designer_questions.md`, `D11_data_needed.md`, `REPORT.md`) stay available through the files call.
 
+## Events
+
+Every event has `index`, `at`, `kind` and `text`. `kind` is one of the kinds below; `/openapi.json` lists them under `RunEvent`. `text` is a line for people.
+
+| Kind | When | `text` | Typed field |
+| --- | --- | --- | --- |
+| `phase_started` | The extraction or the analysis starts | The phase | `phase`: `extraction` or `analysis` |
+| `step_started` | The game model proposal starts after the skill session | `propose_model` | |
+| `checkpoint_reached` | The run waits at a checkpoint | The checkpoint | `checkpoint`: `A` or `B` |
+| `checkpoint_continued` | A person approved or steered the run | The checkpoint | `checkpoint`: `A` or `B` |
+| `tool_call` | A session calls a tool | The tool and its input | |
+| `text` | A session writes a text block | The text | |
+| `run_finished` | The run is done | `done` | |
+| `run_failed` | The run failed | The error | |
+| `run_cancelled` | The run was cancelled | `cancelled` | |
+
+A run that the backend stopped by a restart has no end event; its status is `interrupted`.
+
+Runs recorded before the kinds were fixed have free-string kinds. The backend reads them as the kinds above: `tool` as `tool_call`, `step` as `step_started`, `phase` as `phase_started`, `phase` with `analysis continues` as `checkpoint_continued` B, `checkpoint` as `checkpoint_reached`, `error` as `run_failed`, `end` as `run_cancelled`, and `warning` as `text`.
+
+`analysis/events.jsonl` is the log of the analysis session only, with `tool_call` and `text` lines. The API does not serve it.
+
 ## Replay
 
 A finished run is its own recording: `run.json`, `events.jsonl` and the output files. The client keeps the clock and asks for frames at any speed. Replay calls no model and runs nothing again.
