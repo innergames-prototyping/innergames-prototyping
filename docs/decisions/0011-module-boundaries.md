@@ -23,7 +23,7 @@ main.py  ->  run/  ->  extraction/, analysis/  ->  shared modules
 | `analysis/` | Analysis kit, analysis session | Shared modules |
 | Shared modules | `claude.py`, `settings.py`, `json_types.py`, `workspace.py`, `events.py` (`EventKind`) | Other shared modules |
 
-`extraction/` and `analysis/` do not import each other and do not import `run/`. The Run API imports only `run/` and the shared modules. `import-linter` checks the rules, so a wrong import fails CI and not only review.
+`extraction/` and `analysis/` do not import each other and do not import `run/`. `main.py` and the Run API import only `run/` and the shared modules. For those two, the rule covers direct imports only: the Run API reaches `analysis/` through `RunManager`, and that is allowed. Once #112 adds the check to CI, `import-linter` checks the rules, so a wrong import fails CI and not only review.
 
 ## Options
 
@@ -37,7 +37,8 @@ main.py  ->  run/  ->  extraction/, analysis/  ->  shared modules
 
 - The code does not follow these rules yet. One refactor moves 11 files from `extraction/` to `run/`, and `workspace.py` and `EventKind` to the shared modules. Behaviour does not change.
 - `run/` gets its own steering and error types, or passes on those of `analysis/`, so the Run API no longer imports `analysis/`.
-- `import-linter` is a new development dependency of `backend/`. Its contracts are in `backend/pyproject.toml`, and CI runs it (#112).
+- `RunManager` creates its default `ClaudeReader` itself, so `main.py` no longer imports `extraction/`. Today `main.py` imports `extraction.reader.ClaudeReader` to build the `RunManager`.
+- `import-linter` is a new development dependency of `backend/`. Its contracts are in `backend/pyproject.toml`. The contracts for `main.py` and the Run API set `allow_indirect_imports = true`, because by default a `forbidden` contract also counts indirect imports. CI runs it from #112 on. Until then, review checks the rules.
 - The review in #162 can still change the parts. A change to a boundary needs a new ADR.
 
 ## Sources
