@@ -2,7 +2,7 @@ name: Base branch
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, staging]
     types: [opened, edited, reopened, synchronize]
 
 jobs:
@@ -12,10 +12,11 @@ jobs:
     steps:
       - name: Only staging may merge into main
         env:
+          BASE_REF: ${{ github.base_ref }}
           HEAD_REF: ${{ github.head_ref }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
-          if [ "$HEAD_REF" != "staging" ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+          if [ "$BASE_REF" = "main" ] && { [ "$HEAD_REF" != "staging" ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; }; then
             echo "::error::Pull requests into main must come from staging. Retarget this pull request to staging."
             exit 1
           fi
