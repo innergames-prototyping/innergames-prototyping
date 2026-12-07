@@ -20,7 +20,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.dirname(HERE)
 SYSTEM = os.path.join(KIT, "system")
-GAMES = os.path.join(os.path.dirname(KIT), "games")
+GAMES = os.path.join(KIT, "games")
 USER_INPUTS = {"01_rules.txt", "01_components.json", "01_timings.json", "01_focus.json"}
 OK_EXT = {".pdf", ".txt", ".md", ".csv", ".json", ".jpg", ".jpeg", ".png", ".gif", ".webp"}
 ARCHIVE = {".zip", ".rar", ".7z", ".tar", ".gz", ".tgz"}

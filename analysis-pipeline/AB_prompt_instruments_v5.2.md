@@ -86,29 +86,29 @@ isolation rules; model and effort.
    `contamination_calls`.
 6. No time cap. Runs go to completion.
 
-## 2. The kit: `analysis-pipeline\`
-In this repository the kit is `analysis-pipeline\`. The game material sits next to it in
-`games\`, at the repository root. Earlier versions are in git history.
+## 2. The kit: `tokens\v5.2\`
 ```
-analysis-pipeline\
-  AB_prompt_instruments_v5.2.md     this file (never uploaded)
-  kit.py                            one launcher for all tools, every OS (§2.5)
-  BEFORE_RUN  .bat / .sh            check the upload set          (tools\before_run.py)
-  AFTER_RUN  .bat / .sh             check a finished run          (tools\after_run.py)
-  PLAYTIME_RECOMPUTE  .bat / .sh    apply measured timings        (tools\playtime_recompute.py)
-  IMPORT_SQLITE  .bat / .sh         copy a run into SQLite        (tools\import_sqlite.py)
-  system\                           the 8 instruction files: the same in every run
-  templates\                        01_timings / 01_focus forms for the client (never uploaded as is)
-  operator\                         RUN-END.md, CONTINUE.md, RESEND.md (the template; AFTER_RUN fills it in)
-  tools\                            the scripts, kit_hashes.json, check_outputs_explained.md
-  tests\                            fake runs and mutation tests for the validator
-games\
-  LethalDungeon\                    upload set for Lethal Dungeon (extraction path)
-  kansen_keren_senior\              upload set for Kansen Keren-Senior (raw path): make it, §2.2
-runs\                               outside the repository
-  Run14_<label>\                    one folder per run; every download goes straight in
-    mine\                          your own files for that run (guides, notes): never checked
-    _check\                        written by the tools; keep it
+tokens\
+  v5.1\                              previous snapshot; leave it as it is
+  v5.2\
+    AB_prompt_instruments_v5.2.md     this file (never uploaded)
+    kit.py                             one launcher for all tools, every OS (§2.5)
+    BEFORE_RUN  .bat / .sh             check the upload set          (tools\before_run.py)
+    AFTER_RUN  .bat / .sh              check a finished run          (tools\after_run.py)
+    PLAYTIME_RECOMPUTE  .bat / .sh     apply measured timings        (tools\playtime_recompute.py)
+    IMPORT_SQLITE  .bat / .sh          copy a run into SQLite        (tools\import_sqlite.py)
+    system\                            the 8 instruction files: the same in every run
+    games\lethal_dungeon\              upload set for Lethal Dungeon (extraction path)
+    games\kansen_keren_senior\         upload set for Kansen Keren-Senior (raw path): make it, §2.2
+    templates\                         01_timings / 01_focus forms for the client (never uploaded as is)
+    operator\                          RUN-END.md, CONTINUE.md, RESEND.md (the template; AFTER_RUN fills it in)
+    tools\                             the scripts, kit_hashes.json, check_outputs_explained.md
+    tests\                             fake runs and mutation tests for the validator
+    docs\backend_spec.md               what the backend must carry (for the backend developer)
+  runs\
+    Run14_<label>\                     one folder per run; every download goes straight in
+      mine\                           your own files for that run (guides, notes): never checked
+      _check\                         written by the tools; keep it
 ```
 **Upload = everything in `system\` + everything in `games\<game>\`.** Nothing else, ever.
 The tools need Python 3.8+ and nothing else; how to start them on each OS is in §2.5.
@@ -198,7 +198,7 @@ Commands: `before`, `after`, `recompute`, `import`. macOS without Python 3: run
 - [ ] Model picker shows **Opus 5.5**; effort `high`.
 - [ ] Run **BEFORE_RUN** (§2.5). It must say `READY` for your game. Copy its upload list
       (names, bytes, hashes) into the run log.
-- [ ] Make the run folder in `runs\` (outside the repository): `Run<number>_<label>` (e.g. `Run14_LD`,
+- [ ] Make the run folder in `tokens\runs\`: `Run<number>_<label>` (e.g. `Run14_LD`,
       `Run15_KK`). The number must be new; the tools find a run by it.
 
 ### B. Start the run
