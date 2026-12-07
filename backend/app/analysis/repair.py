@@ -55,6 +55,10 @@ def repair_prompt(failed: list[CheckItem]) -> str:
             "The output check of out/ failed on these items:",
             "\n".join(lines),
             "Change only what these items need. Leave all other output in out/ as it is. "
+            # The output check (M10) compares each file with its manifest entry, so a fixed
+            # file with an old entry fails the next check.
+            "For every file you change, update its entry in run_manifest.json (bytes, sha256 "
+            "and records) so the manifest matches the files again. "
             "Then end your turn with a new RUNLOG line.",
         ]
     )

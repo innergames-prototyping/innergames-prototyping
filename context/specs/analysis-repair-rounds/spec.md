@@ -8,7 +8,7 @@ Status: ready
 
 - Behaviour: when the output check of an analysis fails, the run does not end yet. The same analysis session gets the failed items and fixes them. Then the output check runs again. This is a repair round. A run gets at most 2 repair rounds, without a person, also when the run has `verify` on.
 - A repair round starts only when the output check fails (exit 1). A pass ends the run as `done`. A check that could not finish (exit 2), a session that ended with an error, or a session that stopped at checkpoint B never start a repair round. WARN items never start one.
-- The repair message lists only the FAIL items, each with its id, message and fix (when it has one). It tells the session to change only what those items need, to leave all other output as it is, and to end with a new RUNLOG line.
+- The repair message lists only the FAIL items, each with its id, message and fix (when it has one). It tells the session to change only what those items need, to leave all other output as it is, to update the `run_manifest.json` entry (bytes, sha256, records) of every file it changes, and to end with a new RUNLOG line. The output check compares each file with its manifest entry (M10), so a fixed file with an old entry would fail again.
 - Each round adds an event `repair n/2: <ids>`. The run status counts the repair rounds. The cost of each round is added to the analysis cost.
 - When items still fail after the last round, the run ends `failed` and the error names the failed item ids.
 - Cancelling during a repair round cancels the run, as during the session.

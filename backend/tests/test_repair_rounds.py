@@ -54,6 +54,16 @@ def test_repair_prompt_lists_the_fail_items_and_no_pass_or_warn_items(tmp_path):
     assert "Fix:" not in prompt
 
 
+def test_repair_prompt_asks_to_update_the_manifest_entry_of_each_changed_file():
+    prompt = repair_prompt([CheckItem("M7", "not snake_case")])
+
+    assert "Change only what these items need. Leave all other output in out/ as it is." in prompt
+    assert (
+        "For every file you change, update its entry in run_manifest.json (bytes, sha256 and "
+        "records) so the manifest matches the files again." in prompt
+    )
+
+
 def test_repair_prompt_gives_the_fix_when_the_item_has_one():
     prompt = repair_prompt([CheckItem("M9", "manifest has no 'files' list", "Add the list.")])
 

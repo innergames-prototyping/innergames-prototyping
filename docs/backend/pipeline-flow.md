@@ -130,7 +130,7 @@ flowchart LR
     out --> check["check_outputs.py<br/>analysis/check.json"]
 ```
 
-When the output check (`check_outputs.py`) gives exit 1, the run starts a repair round: it resumes the same session with the FAIL items of `analysis/check.json`, each with its `id`, `message` and `fix`, and runs the check again. A run gets at most 2 repair rounds, also with `verify` on and after checkpoint B. Exit 2, a session error or a stop at checkpoint B never start one, and neither do WARN items. When items still fail after the second round, the run fails with their ids. `analysis_repair_rounds` in the status counts the rounds, and `analysis_cost_usd` includes their cost.
+When the output check (`check_outputs.py`) gives exit 1, the run starts a repair round: it resumes the same session with the FAIL items of `analysis/check.json`, each with its `id`, `message` and `fix`, and runs the check again. The session changes only what those items need and updates the `run_manifest.json` entry of every file it changes. A run gets at most 2 repair rounds, also with `verify` on and after checkpoint B. Exit 2, a session error or a stop at checkpoint B never start one, and neither do WARN items. When items still fail after the second round, the run fails with their ids. `analysis_repair_rounds` in the status counts the rounds, and `analysis_cost_usd` includes their cost.
 
 `game_model_v1.json` and the original uploads do not go to the analysis. The target play time and player counts are fixed in `00a`.
 
