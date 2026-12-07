@@ -34,6 +34,14 @@ _Avoid_: Pause, gate, review step
 What a person gives at a checkpoint to change how the run continues. At the checkpoint after extraction it is a corrected rules text or component list. At the checkpoint before the simulation it is extra designer numbers, answers to designer questions and a note.
 _Avoid_: Feedback, correction, override
 
+**Output check**:
+The kit's check of the analysis output, run by the backend after the analysis session ends its turn.
+_Avoid_: Final check (the session's own check in the kit's brief)
+
+**Repair round**:
+A resumed analysis session that fixes the items that failed the output check, by fixing the code that writes the output and running it again, never by editing run output by hand. A run gets at most two.
+_Avoid_: Retry
+
 ### Game knowledge
 
 **Designer numbers**:
