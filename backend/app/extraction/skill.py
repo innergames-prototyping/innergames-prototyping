@@ -12,6 +12,7 @@ to the run's `results/` as `rules.md` and `components.json`.
 """
 
 import filecmp
+import hashlib
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -30,6 +31,7 @@ from claude_agent_sdk import (
 from ..claude import SessionExtras, isolated_options
 from ..guard import guard
 from ..settings import Settings
+from .run_models import EventKind
 from .workspace import ExtractionError, Workspace
 
 SKILL = Path(__file__).resolve().parents[3] / ".claude" / "skills" / "extract-game-components"
@@ -45,8 +47,8 @@ RESULTS = {"rules.txt": "rules.md", "components.json": "components.json"}
 MAX_BUDGET_USD = 12.0
 """Only stops a run that loops; a normal run's orchestrator costs a few dollars."""
 
-EventSink = Callable[[str, str], None]
-"""`on_event(kind, text)`: kind is `tool` (a tool call) or `text` (a text block)."""
+EventSink = Callable[[EventKind, str], None]
+"""`on_event(kind, text)`: the session sends `tool_call` and `text` events."""
 
 
 @dataclass(frozen=True)
@@ -97,6 +99,16 @@ def session_options(workdir: Path, model: str) -> ClaudeAgentOptions:
         env={**options.env, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"},
         extra_args={"safe-mode": None, "no-chrome": None},
     )
+
+
+def skill_version(skill: Path = SKILL) -> str:
+    """A hash of the skill's files. SKILL.md has no version; the hash changes with every edit."""
+    manifest = hashlib.sha256()
+    for path in sorted(skill.rglob("*")):
+        if path.is_file() and "__pycache__" not in path.parts:
+            file_hash = hashlib.sha256(path.read_bytes()).hexdigest()
+            manifest.update(f"{path.relative_to(skill).as_posix()} {file_hash}\n".encode())
+    return manifest.hexdigest()[:12]
 
 
 def prepare(workspace: Workspace) -> Path:
@@ -186,7 +198,7 @@ def _show(message: AssistantMessage, on_event: EventSink) -> str:
     text = ""
     for block in message.content:
         if isinstance(block, ToolUseBlock):
-            on_event("tool", describe(block))
+            on_event("tool_call", describe(block))
         elif isinstance(block, TextBlock) and block.text.strip():
             text = block.text.strip()
             on_event("text", text)

@@ -1,0 +1,59 @@
+{
+ "schema": "duration_table_v1",
+ "timings_file": null,
+ "rows": [
+  {
+   "id": "set_up",
+   "category": "setup",
+   "per": "event",
+   "in_play": false,
+   "low_s": 300,
+   "typical_s": 480,
+   "high_s": 720,
+   "value_source": "assumed",
+   "assumed": {
+    "low_s": 300,
+    "typical_s": 480,
+    "high_s": 720
+   },
+   "note": null
+  },
+  {
+   "id": "move",
+   "category": "move",
+   "per": "event",
+   "in_play": true,
+   "low_s": 10,
+   "typical_s": 20,
+   "high_s": 40,
+   "value_source": "assumed",
+   "assumed": {
+    "low_s": 10,
+    "typical_s": 20,
+    "high_s": 40
+   },
+   "note": null
+  },
+  {
+   "id": "move_step",
+   "category": "move",
+   "per": "step",
+   "in_play": true,
+   "low_s": 10,
+   "typical_s": 20,
+   "high_s": 40,
+   "value_source": "assumed",
+   "assumed": {
+    "low_s": 10,
+    "typical_s": 20,
+    "high_s": 40
+   },
+   "note": null
+  }
+ ],
+ "scale_factors": {
+  "low": 1.0,
+  "typical": 1.0,
+  "high": 1.0
+ }
+}

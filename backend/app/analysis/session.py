@@ -15,6 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 from claude_agent_sdk import (
     AssistantMessage,
@@ -60,7 +61,8 @@ CHECKPOINT_NOTE = (
 CHECKPOINT_FILES = ["D01_rules_dossier.md", "D03_duration_table.json"]
 TOOLS = ["Bash", "Read", "Write", "Edit"]
 
-EventSink = Callable[[str, str], None]
+SessionEventKind = Literal["tool_call", "text"]
+EventSink = Callable[[SessionEventKind, str], None]
 
 
 @dataclass(frozen=True)
@@ -148,7 +150,7 @@ class _SessionLog:
         self.path = folder / "events.jsonl"
         self.on_event = on_event
 
-    def add(self, kind: str, text: str) -> None:
+    def add(self, kind: SessionEventKind, text: str) -> None:
         line = {"at": datetime.now(UTC).isoformat(), "kind": kind, "text": text}
         with self.path.open("a") as file:
             file.write(json.dumps(line, ensure_ascii=False) + "\n")
@@ -209,7 +211,7 @@ def _log_blocks(message: AssistantMessage, session_log: _SessionLog) -> str:
     reply = ""
     for block in message.content:
         if isinstance(block, ToolUseBlock):
-            session_log.add("tool", f"{block.name} {json.dumps(block.input)[:300]}")
+            session_log.add("tool_call", f"{block.name} {json.dumps(block.input)[:300]}")
         elif isinstance(block, TextBlock) and block.text.strip():
             reply = block.text.strip()
             session_log.add("text", reply)

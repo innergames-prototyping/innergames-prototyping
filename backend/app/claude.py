@@ -14,7 +14,11 @@ from claude_agent_sdk.types import McpServerConfig, SystemPromptPreset
 
 from .json_types import JsonObject
 
+# The SDK starts the CLI with the backend's own environment plus these. "0" overrides an inherited
+# "1" (set by a developer's Claude Code settings), which would remove the built-in agents and
+# break the skill's handover subagent.
 ISOLATED_ENV = {
+    "CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS": "0",
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
     "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
 }

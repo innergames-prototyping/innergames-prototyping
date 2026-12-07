@@ -7,7 +7,7 @@ from fake_results import PROPOSAL, write_results
 from app.extraction.reader import RecordedReader
 from app.extraction.run_models import RunBusyError, RunNotFoundError, RunStatus
 from app.extraction.runs import RunManager
-from app.extraction.skill import SkillResult
+from app.extraction.skill import SkillResult, skill_version
 from app.settings import Settings
 
 
@@ -21,7 +21,7 @@ def reader():
 
 
 async def good_skill(ws, settings, on_event):
-    on_event("tool", "Bash Render PDFs to survey sheets")
+    on_event("tool_call", "Bash Render PDFs to survey sheets")
     on_event("text", "Done.")
     write_results(ws)
     return SkillResult("All done.", 0.25, is_error=False)
@@ -46,8 +46,14 @@ def test_run_goes_through_agent_and_proposal(settings):
     assert "results/game_model_v1.json" in status.results
     assert "results/rules.md" in status.results
     assert (settings.runs_dir / run_id / "input" / "rules.pdf").exists()
-    assert [e.kind for e in manager.events(run_id)] == ["tool", "text", "step"]
-    assert [e.index for e in manager.events(run_id, after=1)] == [2, 3]
+    assert [e.kind for e in manager.events(run_id)] == [
+        "phase_started",
+        "tool_call",
+        "text",
+        "step_started",
+        "run_finished",
+    ]
+    assert [e.index for e in manager.events(run_id, after=1)] == [2, 3, 4, 5]
     assert manager.list_runs()[0].id == run_id
 
 
@@ -176,3 +182,52 @@ def test_status_roundtrip():
     assert RunStatus.model_validate_json(
         RunStatus(id="x", state="done", files=[], started="2026-01-01T00:00:00Z").model_dump_json()
     )
+
+
+def test_extraction_run_records_its_skill_version_and_models(settings):
+    async def scenario():
+        manager = RunManager(settings, reader(), good_skill)
+        run_id = manager.start({"rules.pdf": b"%PDF-1.4"}).id
+        await manager.wait()
+        return run_id
+
+    run_id = asyncio.run(scenario())
+
+    saved = json.loads((settings.runs_dir / run_id / "run.json").read_text())
+    assert saved["skill_version"] == skill_version()
+    assert saved["agent_model"] == "a"
+    assert saved["reader_model"] == "r"
+    assert saved["kit_version"] is None
+    assert saved["analysis_model"] is None
+
+
+OLD_RUN_JSON = """{
+ "id": "20261101-120000-abcd",
+ "state": "running",
+ "files": ["rules.pdf"],
+ "started": "2026-11-01T12:00:00Z",
+ "activity": "tool: Bash",
+ "agent_cost_usd": 1.5,
+ "reads_cost_usd": 0.2,
+ "results": ["results/rules.md"]
+}"""
+"""A `run.json` saved before the versions and models were recorded."""
+
+
+def test_run_saved_before_versions_were_recorded_still_loads(settings):
+    folder = settings.runs_dir / "20261101-120000-abcd"
+    folder.mkdir(parents=True)
+    (folder / "run.json").write_text(OLD_RUN_JSON)
+    manager = RunManager(settings, reader())
+
+    status = manager.get("20261101-120000-abcd")
+    reloaded = manager.get("20261101-120000-abcd")
+
+    assert status.state == "interrupted"
+    assert status.agent_cost_usd == 1.5
+    for loaded in (status, reloaded):
+        assert loaded.skill_version is None
+        assert loaded.kit_version is None
+        assert loaded.agent_model is None
+        assert loaded.reader_model is None
+        assert loaded.analysis_model is None

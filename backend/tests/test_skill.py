@@ -21,6 +21,7 @@ from app.extraction.skill import (
     prepare,
     run_skill,
     session_options,
+    skill_version,
 )
 from app.extraction.workspace import ExtractionError, Workspace
 from app.guard import claude_projects, reaches_outside
@@ -354,7 +355,7 @@ def test_a_finished_session_puts_its_results_in_the_run(uploaded: Workspace, mon
     assert Path(seen["options"].cwd) == uploaded.skill
     assert (uploaded.results / "rules.md").read_text() == "On your turn, play one card.\n"
     assert json.loads((uploaded.results / "components.json").read_text()) == {"components": []}
-    assert events == [("tool", "Bash x"), ("text", "Round 1 done.")]
+    assert events == [("tool_call", "Bash x"), ("text", "Round 1 done.")]
 
 
 def test_a_session_without_results_fails(uploaded: Workspace, monkeypatch):
@@ -434,3 +435,14 @@ def test_a_session_that_patched_its_copy_of_the_skill_fails(uploaded: Workspace,
     assert result.is_error
     assert result.reply.startswith("the session changed its copy of the skill: extract.py")
     assert not (uploaded.results / "components.json").exists()
+
+
+def test_skill_version_changes_with_any_file_of_the_skill(tmp_path):
+    copy = tmp_path / "skill"
+    shutil.copytree(SKILL, copy, ignore=shutil.ignore_patterns("__pycache__"))
+    (copy / "__pycache__").mkdir()
+    (copy / "__pycache__" / "extract.cpython-313.pyc").write_bytes(b"compiled")
+
+    assert skill_version(copy) == skill_version()
+    (copy / "extract.py").write_text((copy / "extract.py").read_text() + "\n")
+    assert skill_version(copy) != skill_version()
