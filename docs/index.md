@@ -21,6 +21,10 @@ Documentation for the InnerGames Prototyping project.
 - [How It Works](./backend/how-it-works.md)
 - [Pipeline Flow](./backend/pipeline-flow.md)
 
+## Extraction
+
+- [Extraction Dev Log](./extraction/extraction-dev-log.md)
+
 ## Team
 
 - [Collaboration Agreement](./team/CollaborationAgreement.md)
