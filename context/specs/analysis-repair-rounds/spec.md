@@ -34,7 +34,7 @@ Success criteria:
 
 ## Tasks
 
-1. [ ] Task: read the FAIL items from `check.json` and build the repair message; resume the same session with it.
+1. [x] Task: read the FAIL items from `check.json` and build the repair message; resume the same session with it.
    Check: `uv run pytest tests/test_repair_rounds.py -k "prompt or resumes or check_json"`.
 2. [ ] Task: repair loop in the run, event kind, repair round count, cost.
    Check: `uv run pytest tests/test_repair_rounds.py tests/test_run_events.py`.
