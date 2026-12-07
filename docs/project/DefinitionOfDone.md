@@ -4,7 +4,7 @@ A task is done when every item below is true. This applies to every task, also w
 
 ## Before you open the pull request
 
-These come from [section 6 of the workflow](DevelopmentWorkflow.md#6-run-the-checks) and the Done part of the [spec template](https://github.com/innergames-prototyping/innergames-prototyping/blob/staging/context/specs/template.md).
+These come from [section 6 of the workflow](DevelopmentWorkflow.md#6-run-the-checks), except two that come from the reviewer list in [section 8](DevelopmentWorkflow.md#8-review) (new behaviour has a test, a new decision has its own ADR) and one from [section 5](DevelopmentWorkflow.md#5-build-task-by-task) (the spec matches the code).
 
 - [ ] Every task in the spec is ticked and its check passes.
 - [ ] Every success criterion in the spec is met.
