@@ -55,6 +55,8 @@ class RunStatus(BaseModel):
     analysis_runlog: str | None = None
     analysis_validator: int | None = None
     """Exit code of the kit's validator: 0 passed, 1 failed, 2 could not finish."""
+    analysis_repair_rounds: int = 0
+    """Repair rounds after a failed output check: resumed sessions that fix the failed items."""
     # What made the run's results. None when the run did not use it, and in runs saved before
     # these were recorded.
     skill_version: str | None = None
@@ -93,6 +95,7 @@ EventKind = Literal[
     "checkpoint_continued",
     "tool_call",
     "text",
+    "repair_started",
     "run_finished",
     "run_failed",
     "run_cancelled",

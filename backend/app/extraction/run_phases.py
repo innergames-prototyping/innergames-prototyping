@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from ..analysis.kit import AnalysisError
+from ..analysis.repair import MAX_REPAIR_ROUNDS, CheckItem, failed_check_items, repair_analysis
 from ..analysis.session import (
     CHECKPOINT_FILES,
     AnalysisResult,
@@ -31,6 +32,7 @@ AnalysisFunction = Callable[
     Awaitable[AnalysisResult],
 ]
 ResumeFunction = Callable[[Path, str, str, Steering, EventSink], Awaitable[AnalysisResult]]
+RepairFunction = Callable[[Path, str, str, list[CheckItem], EventSink], Awaitable[AnalysisResult]]
 
 
 class RunPhases(RunStore):
@@ -44,6 +46,7 @@ class RunPhases(RunStore):
         propose: Callable[[Workspace, Reader], Awaitable[object]] = propose_model,
         analyse: AnalysisFunction = analyse_results,
         resume: ResumeFunction = resume_analysis,
+        repair: RepairFunction = repair_analysis,
     ) -> None:
         super().__init__(settings)
         self.reader = reader
@@ -51,6 +54,7 @@ class RunPhases(RunStore):
         self.propose = propose
         self.analyse = analyse
         self.resume = resume
+        self.repair = repair
         self._task: asyncio.Task | None = None
 
     def _wait(
@@ -128,7 +132,7 @@ class RunPhases(RunStore):
             on_event,
             "B" in status.verify,
         )
-        self._after_session(workspace, status, result, on_event)
+        await self._after_session(workspace, status, result, on_event)
 
     async def _resume_analysis(
         self, workspace: Workspace, status: RunStatus, steering: Steering, on_event: EventSink
@@ -142,16 +146,16 @@ class RunPhases(RunStore):
             steering,
             on_event,
         )
-        self._after_session(workspace, status, result, on_event)
+        await self._after_session(workspace, status, result, on_event)
 
-    def _after_session(
+    async def _after_session(
         self, workspace: Workspace, status: RunStatus, result: AnalysisResult, on_event: EventSink
     ) -> None:
-        status.reply = result.reply
-        status.analysis_session_id = result.session_id
-        status.analysis_cost_usd += result.cost_usd
-        status.analysis_runlog = result.runlog
-        status.analysis_validator = result.validator_exit
+        """Records the session, repairs a failed output check, and waits at B or ends the run."""
+        _record_session(status, result)
+        while _needs_repair(status, result):
+            result = await self._repair_round(workspace, status, result.session_id, on_event)
+            _record_session(status, result)
         if result.at_checkpoint:
             self._wait(
                 workspace, status, "B", [f"analysis/out/{name}" for name in CHECKPOINT_FILES]
@@ -160,5 +164,41 @@ class RunPhases(RunStore):
             return
         if result.is_error:
             raise AnalysisError(result.reply or "the analysis session failed")
+        if result.validator_exit == 1:
+            failed = failed_check_items(workspace.root / "analysis")
+            ids = ", ".join(item.id for item in failed)
+            raise AnalysisError(
+                f"the kit's validator still fails after {MAX_REPAIR_ROUNDS} repair rounds: {ids}"
+            )
         if result.validator_exit != 0:
             raise AnalysisError(f"the kit's validator gave exit {result.validator_exit}")
+
+    async def _repair_round(
+        self, workspace: Workspace, status: RunStatus, session_id: str, on_event: EventSink
+    ) -> AnalysisResult:
+        """Resumes the session with the items that failed the output check."""
+        folder = workspace.root / "analysis"
+        failed = failed_check_items(folder)
+        status.analysis_repair_rounds += 1
+        ids = ", ".join(item.id for item in failed)
+        on_event(
+            "repair_started", f"repair {status.analysis_repair_rounds}/{MAX_REPAIR_ROUNDS}: {ids}"
+        )
+        return await self.repair(folder, self.settings.analysis_model, session_id, failed, on_event)
+
+
+def _record_session(status: RunStatus, result: AnalysisResult) -> None:
+    status.reply = result.reply
+    status.analysis_session_id = result.session_id
+    status.analysis_cost_usd += result.cost_usd
+    status.analysis_runlog = result.runlog
+    status.analysis_validator = result.validator_exit
+
+
+def _needs_repair(status: RunStatus, result: AnalysisResult) -> bool:
+    """Only a failed output check starts a repair round; exit 2 or a session error do not."""
+    return (
+        result.validator_exit == 1
+        and not result.is_error
+        and status.analysis_repair_rounds < MAX_REPAIR_ROUNDS
+    )
