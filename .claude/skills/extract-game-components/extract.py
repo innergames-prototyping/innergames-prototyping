@@ -528,7 +528,8 @@ def ask(images, prompt, schema=None, model="haiku", tries=3, cache=True):
 def reader_options(schema, model, cache):
     """The options of one reading session: those of the backend's isolated sessions in
     backend/app/claude.py, which load nothing from the user's Claude Code setup."""
-    env = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "ENABLE_CLAUDEAI_MCP_SERVERS": "false"}
+    env = {"CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS": "0", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+           "ENABLE_CLAUDEAI_MCP_SERVERS": "false"}
     if not cache:
         env["DISABLE_PROMPT_CACHING"] = "1"
     return ClaudeAgentOptions(
