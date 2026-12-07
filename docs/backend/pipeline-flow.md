@@ -223,10 +223,10 @@ A finished run is its own recording: `run.json`, `events.jsonl` and the output f
   run.json               status
   events.jsonl           events of the whole run
   analysis_request.json  timings and focus from the start
-  input/                 uploaded PDFs, empty when the run reuses an extraction
-  work/skill/            the skill session: PDFs, skill copy, its work/ and results/
-  work/proposal.json     cost of the game model proposal
-  results/               rules.md, components.json, game_model_v1.json
+  input/                 uploaded PDFs; empty when the run reuses an extraction
+  work/skill/            the skill session: PDFs, skill copy, its work/ and results/; not when the run reuses
+  work/proposal.json     cost of the game model proposal; not when the run reuses
+  results/               rules.md, components.json, game_model_v1.json; no game_model_v1.json when the run reuses
   analysis/
     00*, 01_*            session input
     events.jsonl         events of the analysis session
