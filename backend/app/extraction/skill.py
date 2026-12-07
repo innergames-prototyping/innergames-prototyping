@@ -28,8 +28,8 @@ from claude_agent_sdk import (
 )
 
 from ..claude import SessionExtras, isolated_options
+from ..guard import guard
 from ..settings import Settings
-from .guard import guard
 from .workspace import ExtractionError, Workspace
 
 SKILL = Path(__file__).resolve().parents[3] / ".claude" / "skills" / "extract-game-components"

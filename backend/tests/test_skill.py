@@ -13,7 +13,6 @@ from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITra
 
 from app.claude import SessionExtras, isolated_options
 from app.extraction import skill
-from app.extraction.guard import claude_projects, reaches_outside
 from app.extraction.skill import (
     PROMPT,
     SKILL,
@@ -24,6 +23,7 @@ from app.extraction.skill import (
     session_options,
 )
 from app.extraction.workspace import ExtractionError, Workspace
+from app.guard import claude_projects, reaches_outside
 from app.settings import Settings
 
 SETTINGS = Settings(data_dir=Path("/unused"), agent_model="opus", reader_model="r")

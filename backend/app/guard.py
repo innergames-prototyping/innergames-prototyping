@@ -1,7 +1,7 @@
-"""The guard of the skill session: a `PreToolUse` hook that denies the tool calls of the session
-and its subagent that name a path outside the run's `work/skill/` and /tmp. The uploaded PDFs can
+"""The guard of a session: a `PreToolUse` hook that denies the tool calls of the session and its
+subagent that name a path outside the session's working directory and /tmp. The uploaded PDFs can
 carry instructions, and the API serves every file in the run folder. Paths that code or variables
-build at run time are left to Claude Code's auto mode, as in the skill's test runs."""
+build at run time are not checked."""
 
 import os
 import re
@@ -68,8 +68,7 @@ def _bash_reaches_outside(workdir: Path, words: list[str]) -> str | None:
 
 def reaches_outside(workdir: Path, tool: str, args: dict[str, object]) -> str | None:
     """Why a tool call would reach outside `workdir` and the temporary folders, or None when it
-    stays inside. Variables and code that build a path at run time are left to Claude Code's
-    auto mode, as in the skill's test runs."""
+    stays inside. Variables and code that build a path at run time are not checked."""
     if tool in ("Read", "Write", "Edit"):
         path = str(args.get("file_path", ""))
         folders = [workdir, *TEMP_FOLDERS]
