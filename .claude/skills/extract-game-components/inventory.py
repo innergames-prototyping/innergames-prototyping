@@ -8,7 +8,8 @@ that hold the documents, the config and the output to it. Imported by extract.py
 - makes the pieces it fully describes (`expand`): designs printed only in the rules, pieces no file
   shows, and the copies a printing note or a count per design asks for;
 - holds the output to it (`output_flags`).
-Each flag has an id, so one can be waived in the config with a reason (`inventory_waive`).
+Each flag has an id, so one can be waived in the config with a reason (`inventory_waive`), except
+a line about a quote or a file name.
 """
 import difflib
 import hashlib
@@ -81,7 +82,7 @@ HELP = (
     "make a line go away. `assemble` refuses while a line is open. A line the files really leave open (they "
     "contradict each other, a piece is covered on the only picture of it) is closed with "
     "`\"inventory_waive\": [{\"flag\": \"<the id in brackets>\", \"reason\": \"<what the files show>\"}]`; "
-    "it is then written into the output's notes.")
+    "it is then written into the output's notes. A quote: or file: line can't be waived.")
 
 
 def load(work):
@@ -700,13 +701,23 @@ def output_flags(cfg, inv, items, designs_read=None):
     return flags
 
 
+UNWAIVABLE = ("quote:", "file:")
+
+
 def open_flags(cfg, flags):
-    """(open, waived) given the config's `inventory_waive`."""
+    """(open, waived) given the config's `inventory_waive`. A quote or file line stays open whatever
+    the waiver says: the counts rest on the quotes, so they are corrected from the page instead."""
     waive = {w["flag"]: w.get("reason", "") for w in cfg.get("inventory_waive", []) if w.get("reason")}
     seen, opened, waived = set(), [], []
     for fid, msg in flags:
         if fid in seen:
             fid = f"{fid}#{sum(1 for s in seen if s.split('#')[0] == fid) + 1}"
         seen.add(fid)
-        (waived if fid in waive else opened).append((fid, msg) if fid not in waive else (fid, msg, waive[fid]))
+        if fid in waive and not fid.startswith(UNWAIVABLE):
+            waived.append((fid, msg, waive[fid]))
+        elif fid in waive:
+            opened.append((fid, f"{msg} (A quote or file line can't be waived: correct the inventory from the "
+                                "page, or give the count as null with `count_from`.)"))
+        else:
+            opened.append((fid, msg))
     return opened, waived

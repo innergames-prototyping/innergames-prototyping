@@ -477,7 +477,7 @@ doesn't cover, a property no field reads, a name a board should carry. Each line
 has an id in brackets. Close every one: fix the config where the output is wrong, or correct the
 inventory from the page where the inventory is wrong. A line the files themselves leave open is
 closed with `"inventory_waive": [{"flag": "<id>", "reason": "<what the files show>"}]`, which goes
-into the output's notes. `assemble` writes the files but ends with NOT FINISHED while a line is open:
+into the output's notes. A `quote:` or `file:` line can't be waived: correct the inventory. `assemble` writes the files but ends with NOT FINISHED while a line is open:
 the run is not done until `assemble` ends without it.
 
 Decide every reading flag from the image alone. An override or rules fix records only what the image

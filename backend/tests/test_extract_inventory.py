@@ -212,6 +212,15 @@ def test_a_repeated_line_gets_its_own_id_to_waive():
     assert waived == [("names:0#2", "second", "covered on the photo")]
 
 
+def test_a_quote_or_file_line_cannot_be_waived():
+    flags = [("quote:elements", "not on page 1"), ("file:rulez_pdf", "was not rendered")]
+    cfg = {"inventory_waive": [{"flag": fid, "reason": "close enough"} for fid, _ in flags]}
+    opened, waived = inventory.open_flags(cfg, flags)
+    assert waived == []
+    assert ids(opened) == ["quote:elements", "file:rulez_pdf"]
+    assert all("can't be waived" in msg for _, msg in opened)
+
+
 def test_join_parts_merges_the_parts_into_the_first():
     left = {"title": "Board", "text": "Start", "fields": {"spaces": [1, 2], "colour": None}}
     right = {"title": "Market", "text": "Buy here", "fields": {"spaces": [3], "colour": "red"}}
