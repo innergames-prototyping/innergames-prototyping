@@ -95,6 +95,12 @@ def test_session_loads_nothing_from_the_user_setup(tmp_path):
     assert options.system_prompt["preset"] == "claude_code"
 
 
+def test_the_session_is_told_its_input_is_read_only_and_where_it_may_go(tmp_path):
+    told = session_options(tmp_path, "claude-opus-5-5").system_prompt["append"]
+    assert "The 00 and 01 files are read-only" in told
+    assert "outside the working directory and /tmp are refused" in told
+
+
 def test_the_session_starts_from_the_isolated_options(tmp_path, monkeypatch):
     claude = tmp_path / "claude"
     claude.write_text("#!/bin/sh\n")

@@ -48,7 +48,9 @@ ENVIRONMENT = (
     "the working directory. There is no delivery tool: a file is delivered once it is in out/. "
     "Do the final check of the output contract's §3.1, skip §3.2 and §3.3, and in the RUNLOG "
     "report files_failed=none unless a file is missing and files_written as §3.4 says. python3 "
-    "is on the PATH, with the standard library only."
+    "is on the PATH, with the standard library only. The 00 and 01 files are read-only: don't "
+    "change their permissions, move or delete them, or the run fails. Tool calls that name a path "
+    "outside the working directory and /tmp are refused."
 )
 CHECKPOINT_LINE = "CHECKPOINT B"
 CHECKPOINT_NOTE = (
