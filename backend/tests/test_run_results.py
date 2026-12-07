@@ -1,4 +1,4 @@
-"""The typed result endpoints, on the recorded Lethal Dungeon run in `recorded/lethal-dungeon/`."""
+"""The typed result endpoints, on the Lethal Dungeon run folder in `recorded/lethal-dungeon/`."""
 
 import json
 import shutil
@@ -50,6 +50,7 @@ def test_headline_is_typed_json(client):
     assert body["schema_version"] == 1
     assert body["run_id"] == RUN_ID
     headline = body["headline"]
+    assert headline["schema"] == "headline_v2"
     assert headline["game"] == "Lethal Dungeon"
     assert headline["targets"]["min_by_player_count"] == {"2": 30, "3": 45, "4": 60}
     assert [entry["player_count"] for entry in headline["playtime"]] == [2, 3, 4]
