@@ -18,7 +18,7 @@ This is the route every task takes, from issue to merged pull request. It is the
 
 Every change starts from a GitHub issue. Assign yourself before you start, so the team knows who works on it. Work on one story at a time (see the [Collaboration Agreement](../team/CollaborationAgreement.md)).
 
-If the issue is unclear, ask in the issue before you write a spec.
+The issue templates ask for a goal, acceptance criteria and what is out of scope. If the issue is unclear, ask in the issue before you write a spec.
 
 ## 2. Spec
 
@@ -70,6 +70,8 @@ Before you open a pull request:
 - The formatter, linter, type checker and full test suite pass.
 - Every item under Done in the spec is met.
 
+The full list is in the [Definition of Done](DefinitionOfDone.md).
+
 ## 7. Pull request
 
 Open a pull request into `staging`. Only `staging` merges into `main`; the `Base branch` check blocks a pull request into `main` from any other branch.
@@ -77,6 +79,8 @@ Open a pull request into `staging`. Only `staging` merges into `main`; the `Base
 - Title: a Conventional Commit line, e.g. `feat: add pdf upload`.
 - Body: what changed and why, the link to the spec, and anything the reviewer should look at.
 - Link the issue with `Closes #NNN`, or `Part of #NNN` if the issue stays open.
+
+The pull request template in `.github/pull_request_template.md` has these parts.
 
 ## 8. Review
 
