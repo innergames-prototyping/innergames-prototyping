@@ -351,3 +351,4 @@ for name, expect, fn, extra, base in cases:
     fails = sorted({i for i, l in items if l == "FAIL"})
     print(f"{status:7} {name:52} expected {expect:4} exit={rc} fails={fails}")
 print(f"\n{len(cases)} breakages. " + ("ALL CAUGHT" if ok_all else "SOME MISSED"))
+sys.exit(0 if ok_all else 1)
