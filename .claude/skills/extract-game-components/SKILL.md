@@ -214,7 +214,7 @@ Fix problems through the layout:
 - Junk (logos, page furniture): add its `r<row>c<col>` to `skip`. Every separate printed piece is a
   component, including filler or marker cards. A piece whose text reads like rules, such as a
   reference or summary card, is still a component. A card cut out like its neighbours is a component
-  even when it looks like a placeholder (a grey card printed OUT, a blank, a spare): give it a kind and
+  even when it looks like a placeholder (a grey card with one printed word, a blank, a spare): give it a kind and
   record it. Only print that isn't cut out (logos, page furniture) is skipped.
 - A component the files show only as a picture in the rules (a box-contents page, cards or tiles
   pictured in an overview), with no component sheet of its own: its picture is the only print of it,
@@ -327,16 +327,16 @@ only some designs print, or print in another place.
 - Describe every position (the left edge, a top corner, the strip along the bottom) on the crop as
   readers see it, `work/items/<key>/front.png`, never on the sheet. Positions turn with the item: a
   strip on the left of a sideways card runs along the top of the upright one.
-- Name a field after where its value is printed (`wreath_number`, `token_numbers`), not after what
-  it means (`victory_points`): readers fill a meaning-named field with whatever printed number seems
+- Name a field after where its value is printed (`corner_number`, `banner_numbers`), not after what
+  it means (`points`): readers fill a meaning-named field with whatever printed number seems
   to fit. When the same sort of mark (a number, a colour) appears in more than one place, say which
   place the field reads and which to ignore. For a colour, say which shape carries it (the fill of
   the small card symbol, not its frame or border). A value that isn't printed is null, never 0.
 - A component whose content is pictures (symbols on a card, icons on a tile) needs a `list` field
-  naming each picture, e.g. "one short name for each separate picture on the disc". A count of them
+  naming each picture, e.g. "one short name for each separate picture on the card". A count of them
   alone loses what tells the designs apart.
 - A field that names a symbol or picture is an `enum` of the names you give the ones the contact
-  sheets show (leaf, coins, wheel), never free text: free names differ from reader to reader and from
+  sheets show (circle, triangle, square), never free text: free names differ from reader to reader and from
   card to card for the same symbol, and each difference costs a second-opinion decision. Where the
   files print a name for the picture (a legend, a key, a rules sheet that shows the same figure with
   its name), the enum values are those printed names, and the field's description says which
@@ -349,11 +349,11 @@ only some designs print, or print in another place.
   `text` as well, labels included, so a field never takes words out of the transcription.
 - A board: give it fields for what play needs from it, not only its labels: how many spaces its
   track has, and a `list` field of the special spaces, each with its number and what is printed in it,
-  a picture included ("6: bridge picture, Bridge, go to 12", "5: goose"). Where the spaces are
+  a picture included ("9: arrow picture, Shortcut, go to 15", "4: star picture"). Where the spaces are
   numbered, every numbered space goes in that list, whatever its colour or shape: a space that differs
   from the rest (a dark space next to a card deck, a corner) is the one most easily left out. A space
   without words of its own is described by what is printed beside it, such as the name of the card
-  deck placed there ("6: card space, Chance card"), never as "no label". Describe the field so that a
+  deck placed there ("8: card space, Event"), never as "no label". Describe the field so that a
   part's reader lists only spaces whose number is printed whole in that part.
 
 **Meeting the inventory.** The inventory holds the counts and names; the config says how the printed
@@ -507,7 +507,7 @@ confidence, identical items merged with a count, for the steps after extraction)
   "output": "results",
   "sources": [
     {"file": "<file>.pdf", "pages": 2, "content": "component sheet: fronts on page 1, backs on page 2",
-     "layout": "10 x 11 cards, backs mirrored left to right"}
+     "layout": "3 x 3 cards, backs mirrored left to right"}
   ],
   "layouts": [
     {"file": "<file>.pdf", "page": 1, "back_page": 2, "back_mirror": "horizontal",

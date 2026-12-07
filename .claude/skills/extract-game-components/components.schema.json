@@ -117,7 +117,7 @@
                 },
                 "description": {
                   "type": "string",
-                  "description": "Where on the item this is printed and how it was read, e.g. 'number of filled gold circles along the right edge'."
+                  "description": "Where on the item this is printed and how it was read, e.g. 'number of filled circles along the right edge'."
                 }
               }
             }

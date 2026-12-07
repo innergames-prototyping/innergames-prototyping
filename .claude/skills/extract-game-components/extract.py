@@ -95,7 +95,7 @@ ONLY_THE_IMAGE = ("Decide only from the image: never guess, and never set a valu
                   "check. If the image doesn't settle it, leave it.")
 HELP = {
     "conflict": "CONFLICT is a value without a majority. Record what the image shows in `overrides`: "
-                "`\"d042\": {\"set\": {\"fields.gold\": 3}, \"reason\": \"counted 3 filled circles at full size\"}`. "
+                "`\"d042\": {\"set\": {\"fields.circles\": 3}, \"reason\": \"counted 3 filled circles at full size\"}`. "
                 "Keys are `kind`, `title`, `text`, `fields.<name>`; use an item key (`work/items/<key>`) instead of a "
                 "design id when only one copy differs. Override `kind` only for a design or two that readers misjudge, "
                 "and then also set its fields that stay in CONFLICT. " + ONLY_THE_IMAGE +
@@ -230,7 +230,7 @@ def layer_text(pdf, page, box):
     out = subprocess.run(["pdftotext", *crop, str(pdf), "-"], capture_output=True, text=True)
     text = unicodedata.normalize("NFKC", out.stdout).replace("\xad", "").strip()
     # pdftotext joins a word broken at a line end and drops its hyphen, also the hyphen of a compound
-    # ("privacy-/by-design" becomes "privacyby-design"); its raw mode keeps the break. Put each break
+    # ("state-/of-the-art" becomes "stateof-the-art"); its raw mode keeps the break. Put each break
     # back and let `layer_join` decide which hyphens stay.
     raw = subprocess.run(["pdftotext", "-raw", *crop, str(pdf), "-"], capture_output=True, text=True).stdout
     for a, b in re.findall(r"(\w+)-\n(\w+)", unicodedata.normalize("NFKC", raw).replace("\xad", "")):
@@ -321,12 +321,12 @@ def plain_words():
 
 def layer_join(layer):
     """The text layer with words broken at a line end joined: a hyphen at the end of a line before a
-    lower-case letter splits a word, unless it is the shortened half of a pair (meso- en macroniveau,
-    in- en uitstappen): the next word a conjunction, followed by a word of five letters or more, and the
-    halves together no word the files print elsewhere ("buit- en de boot" is "buiten de boot"). The
+    lower-case letter splits a word, unless it is the shortened half of a pair (voor- en nadelen,
+    in- and outbound): the next word a conjunction, followed by a word of five letters or more, and the
+    halves together no word the files print elsewhere ("teg- en de muur" is "tegen de muur"). The
     hyphen of a compound stays, on one line: one the files print with its hyphen elsewhere
-    (proto-languages), or one whose next part is hyphenated itself (privacy-/by-design), unless the
-    files print the joined word elsewhere (re-/gio-overleg is "regio-overleg")."""
+    (self-made), or one whose next part is hyphenated itself (state-/of-the-art), unless the
+    files print the joined word elsewhere (re-/gion-wide is "region-wide")."""
     def join(m):
         a, b, tail, after = m.group(1), m.group(2), m.group(3) or "", m.group(4) or ""
         if not b[0].islower():
@@ -352,7 +352,7 @@ def word_core(t):
 
 def ocr_wordset(*texts):
     """The words of Tesseract's readings (or of model reads) as a set, case folded, with words broken
-    at a line-end hyphen also joined ("di-\\nmensies", "me- / vrouw")."""
+    at a line-end hyphen also joined ("exam-\\nple", "exam- / ple")."""
     text = "\n".join(t for t in texts if t)
     return frozenset(re.findall(r"[^\W_]+", (text + "\n" + re.sub(r"(\w)-\s*(?:/\s*)?(?=\w)", r"\1", text)).casefold()))
 
@@ -399,7 +399,7 @@ def layer_fit(text, layer, seen, exclude=frozenset()):
             continue
         new = L[j1:j2]
         plain = [word_core(t) for t in new if not GLYPH_TOKEN.match(t)]
-        # Words the layer runs together ("fiches.Wanneer") are no better than the transcription's.
+        # Words the layer runs together ("tokens.When") are no better than the transcription's.
         if not all(seen_word(w, seen) for w in plain) or any(re.search(r"\w[.,;:!?]\w", w) for w in plain):
             continue
         if op == "replace":
@@ -412,8 +412,8 @@ def layer_fit(text, layer, seen, exclude=frozenset()):
                 continue
             if not extra(fa[i1:i2]) or not any(cb[w] > ca[w] for w in fb[j1:j2]):
                 continue
-            # Only spacing differs: a layer that runs two words together ("aRound") is wrong there,
-            # unless the transcription keeps a line-end hyphen in the word ("me- vrouw").
+            # Only spacing differs: a layer that runs two words together ("aTurn") is wrong there,
+            # unless the transcription keeps a line-end hyphen in the word ("exam- ple").
             if (re.sub(r"\W", "", "".join(fa[i1:i2])) == re.sub(r"\W", "", "".join(fb[j1:j2]))
                     and i2 - i1 > j2 - j1 and not any(o.endswith(("-", "‐")) for o in old[:-1])):
                 continue
@@ -462,7 +462,7 @@ def layer_tokens(text):
 
 def missing_from(layer, reading):
     """Words of the text layer that the reading lacks. A word counts as there when it is part of a
-    read word, so letters the layer splits off a ligature (dol / fi / jn for dolfijn) don't count."""
+    read word, so letters the layer splits off a ligature (of / fi / ce for office) don't count."""
     have = layer_tokens(reading)
     seen = set(have)
     return list(dict.fromkeys(t for t in layer_tokens(layer)
@@ -2111,7 +2111,7 @@ def similar_word(x, y):
         return False
     short, long = sorted((x, y), key=len)
     if len(long) - len(short) >= 3 and (long.startswith(short) or long.endswith(short)):
-        return False  # half of a word split at a line end ("kracht" of "veer-kracht"), or two words run together
+        return False  # half of a word split at a line end ("ample" of "ex-ample"), or two words run together
     return difflib.SequenceMatcher(None, x, y).ratio() >= 0.75
 
 
@@ -2124,7 +2124,7 @@ def spell_candidates(text, words, proofs=()):
     idx = [i for i, (_, _, t) in enumerate(spans) if bare(t).isalpha() and len(bare(t)) >= 4]
     a = [bare(spans[i][2]) for i in idx]
     # Neither half of a word broken at a line-end hyphen is a word of its own: its second half
-    # ("mensies" of "di-mensies") would look like a misspelling of the whole word. Tesseract can put
+    # ("ample" of "ex-ample") would look like a misspelling of the whole word. Tesseract can put
     # a stray mark between the halves, so the last word with letters before it decides.
     def after_break(k):
         prev = next((p[0] for p in reversed(words[max(0, k - 3):k]) if re.search(r"[^\W\d_]", p[0])), "")
@@ -2234,7 +2234,7 @@ QUOTE_SWAPS = [("'", "’"), ("’", "'"), ("‘", "'"), ('"', "“"), ('"', "�
 def layer_forms(text, layer, ocr=""):
     """Apostrophes, quotation marks and words broken at a line end as the PDF's text layer has them.
     Readers straighten curly quotes and keep the hyphen of a word they join across a line end
-    ("beleids-makers"), and neither changes the words that let Tesseract settle a read. Where the
+    ("rule-book"), and neither changes the words that let Tesseract settle a read. Where the
     text layer lacks the word (no layer, or one in scattered letters), Tesseract's reading gives the
     quotes only: it doesn't straighten them, but it keeps line-end hyphens, so it can't say which
     words are joined."""
@@ -2476,7 +2476,7 @@ def passage_disputes(side, mine, theirs, most=6, whole=40):
     words = lambda seq: [t for t in seq if t not in ("/", "\n")]
     spans = []
     for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
-        # A word broken at a line end ("me- vrouw", "me- / vrouw") against the same word whole is no
+        # A word broken at a line end ("exam- ple", "exam- / ple") against the same word whole is no
         # difference in what is printed.
         joined = lambda seq: re.sub(r"(\w)- (?=\w)", r"\1", " ".join(words(seq)))
         if op == "equal" or words(a[i1:i2]) == words(b[j1:j2]) or joined(a[max(i1 - 1, 0):i2 + 1]) == joined(b[max(j1 - 1, 0):j2 + 1]):
@@ -3550,10 +3550,10 @@ printed, in reading order: headings, paragraphs, list items, tables and captions
 - Copy every symbol exactly: + - – — × = % / ( ) and the like. Do not drop or add any. Apostrophes and
   quotation marks as printed: curly (’ ‘ “ ”) or straight (' ").
 - Join the lines of a paragraph with spaces. A word split over two lines with a hyphen at the line end
-  is written whole, without that hyphen; a hyphen that belongs to the word stays (Keren-Senior).
+  is written whole, without that hyphen; a hyphen that belongs to the word stays (well-known).
 - A fraction, printed as one expression above a line and another below it, goes on one line as
   top / bottom. Put a side in brackets when it has more than one term and isn't bracketed already:
-  (a + b) / (c + d), Total FCF / (10 × WACC), D / 3.
+  (a + b) / (c + d), x / (10 × y), d / 3.
 - Coloured dots or pips set in a line of text, which score or count something, are text: write each
   one where it stands as ● with its colour in brackets, e.g. ●(green) ●(red), one per dot, in printed
   order. Name colours with the closest of: red, orange, yellow, green, blue, purple, pink, brown,
@@ -3562,7 +3562,7 @@ printed, in reading order: headings, paragraphs, list items, tables and captions
   [image], and do not transcribe text printed inside it.
 - Leave out page numbers, headers and footers.
 - Write each box or line meant for writing in as [box], and leave out whatever is written in it. Write
-  the signs and labels around such boxes as printed: 'D = [box]', 'G = [box] Gold',
+  the signs and labels around such boxes as printed: 'A = [box]', 'B = [box] points',
   '[box] + [box] = [box]'. A later step removes the boxes.
 - Plain text only: no bold or italics markup. Start heading lines with '# '. Start list items with their
   number ('1. ') or with '- '. Write table rows with ' | ' between cells.
@@ -3811,8 +3811,8 @@ BOX = r"\[box\](?:\s*%)?"
 
 def drop_boxes(text):
     """Writing boxes go, with the signs that only join them; a label printed before a box stays
-    ('D = [box]' is 'D =', as printed on the form), and so does a caption of up to three words after
-    a box ('G = [box] Gold' is G = Gold)."""
+    ('A = [box]' is 'A =', as printed on the form), and so does a caption of up to three words after
+    a box ('B = [box] points' is B = points)."""
     out = []
     for line in text.split("\n"):
         if "[box]" not in line:
