@@ -267,6 +267,37 @@ def test_an_unsure_whole_page_value_fills_a_field_the_readers_left_empty():
     assert vals["fields"] == {"path": "straight"}
 
 
+@pytest.fixture
+def page_read(tmp_path, monkeypatch):
+    """Runs one whole-page read of three tiles, with the model's answer given as its pieces."""
+    its = [{"key": f"k{n}", "box": [0, 0, 9, 9], "file": "sheet.pdf", "page": 1} for n in (1, 2, 3)]
+    kind = {"id": "tile", "name": "Tile"}
+    fields = [{"name": "path", "type": "enum", "enum_values": ["bend", "straight"]}]
+    job = (tmp_path / "calls" / "pageread" / "tile_sheet_p1.json", kind, fields, its)
+    monkeypatch.setattr(extract, "build_resolved", lambda work, cfg: (None, {}))
+    monkeypatch.setattr(extract, "page_read_jobs", lambda work, cfg, designs: [job])
+    monkeypatch.setattr(extract, "page_read_images", lambda work, its: ([], 1))
+
+    def run(pieces):
+        monkeypatch.setattr(extract, "ask", lambda *a, **k: ({"pieces": pieces}, 0.1, {}))
+        extract.page_reads(None, tmp_path, {})
+
+    return run
+
+
+def test_a_whole_page_read_that_numbers_each_piece_once_raises_no_warning(page_read, capsys):
+    page_read([{"n": n, "path": "bend"} for n in (1, 2, 3)])
+    assert "WARNING" not in capsys.readouterr().out
+
+
+def test_a_whole_page_read_that_misnumbers_the_pieces_is_warned_about(page_read, capsys):
+    page_read([{"n": n, "path": "bend"} for n in (1, 1, 4)])
+    (warning,) = [line for line in capsys.readouterr().out.splitlines() if "WARNING" in line]
+    assert "missing 2, 3" in warning
+    assert "more than once 1" in warning
+    assert "not a piece 4" in warning
+
+
 def test_join_parts_merges_the_parts_into_the_first():
     left = {"title": "Board", "text": "Start", "fields": {"spaces": [1, 2], "colour": None}}
     right = {"title": "Market", "text": "Buy here", "fields": {"spaces": [3], "colour": "red"}}

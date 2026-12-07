@@ -3039,6 +3039,15 @@ def page_reads(a, work, cfg):
         except RuntimeError as e:
             print(f"whole-page read of {kind['id']} failed ({e}); the item readers' values stand", file=sys.stderr)
             return 0
+        numbers, wanted = Counter(p.get("n") for p in out.get("pieces", [])), range(1, len(its) + 1)
+        wrong = [f"{what} {', '.join(map(str, ns))}" for what, ns in (
+            ("missing", [n for n in wanted if not numbers[n]]),
+            ("more than once", sorted(n for n, c in numbers.items() if c > 1 and n in wanted)),
+            ("not a piece", [n for n in numbers if n not in wanted])) if ns]
+        if wrong:
+            print(f"WARNING: the whole-page read of {kind['id']} on {its[0]['file']} page {its[0]['page']} didn't give "
+                  f"each number from 1 to {len(its)} once ({'; '.join(wrong)}), so some of its values may belong to "
+                  "another piece: compare its PAGE READ lines with the page", flush=True)
         values, unsure = {}, {}
         for p in out.get("pieces", []):
             if isinstance(p.get("n"), int) and 1 <= p["n"] <= len(its):
