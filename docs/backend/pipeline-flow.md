@@ -64,7 +64,7 @@ The extraction is the `extract-game-components` skill in `.claude/skills/`, run 
 
 - System prompt: the body of `SKILL.md` with a short preface, as the skill's `run.sh` gives it. A copy of `run.sh` is in `backend/tests/skill_run.sh`, and a test runs it as `batch.sh` does and checks that the session starts Claude with the same arguments, apart from how the SDK talks to Claude (`--output-format`, `--input-format`, `--verbose`), the setting sources (none instead of the run folder's, which has none) and the budget written as `12.0`. The environment adds the isolation variables of `claude.py`
 - User prompt: the one of the skill's test runs (`batch.sh`, copied to `backend/tests/skill_batch.sh`): `please extract the pdfs in this folder, store the results and mention an estimation of the cost (orchestration + subagents) at the end. Good luck!`
-- Model: `INNERGAMES_AGENT_MODEL`, `opus` by default, effort medium. `extract.py` reads with Haiku and uses Sonnet for the arbiter, second opinions and the rules audit, both at effort high as the tested calls got it from the user settings of the machine they ran on; the handover subagent is Sonnet too.
+- Model: `INNERGAMES_AGENT_MODEL`, `opus` by default, effort medium. `extract.py` reads with Haiku, uses Sonnet for the arbiter, second opinions and the rules audit, and Opus for the whole-page reads on pages without a text layer, all at effort high as the tested calls got it from the user settings of the machine they ran on; the handover subagent is Sonnet too.
 - Tools: `Bash`, `Read`, `Write`, `Edit` and `Agent`, in Claude Code's auto mode as in the skill's test runs (`batch.sh` starts `run.sh` with `--permission-mode auto`): `extract.py` is always allowed, and auto mode decides on other commands. File tools are denied in `.claude/`. No user settings, skills or MCP servers.
 - Guard: a `PreToolUse` hook denies every tool call of the session and its subagent that names a path outside `work/skill/` and `/tmp`, or uses `cd` without a folder, and every call it can't check, because the uploaded PDFs can carry instructions and the API serves the run folder. Paths that code or variables build at run time are left to auto mode. `Read` and `Bash` may also open the session's own tool output that Claude Code saved in its `projects` folder. Replayed over 34 of the skill's test runs, it refuses 14 of their 2431 tool calls.
 - Budget: 12 dollars, which only stops a run that loops.
@@ -79,7 +79,8 @@ sequenceDiagram
     participant S as Subagent (Sonnet)
     R->>O: SKILL.md + "please extract the pdfs in this folder, ..."
     O->>X: render
-    Note over O,X: Round 1, survey
+    O->>X: inventory
+    Note over O,X: Round 1, survey and inventory
     O->>X: crop, group, orient, preview
     X->>M: orientation reads
     Note over O,X: Round 2, layout and rules regions
@@ -104,13 +105,14 @@ The last call is not `extract.py`'s: `propose_model` is one reader call through 
 | `extract.py` command | What it does |
 | --- | --- |
 | `render` | Renders page images, previews, survey sheets and the text layer |
+| `inventory` | Checks `work/inventory.json`, what the game has as the orchestrator wrote it from the documents, against the documents' words |
 | `stitch` | Joins pages into one picture, such as a board printed in parts |
 | `lines` | Prints the cut lines of a grid page |
 | `crop` | Cuts out every item |
 | `group` | Groups identical fronts into designs and matches backs |
 | `orient` | Finds which way each design's text runs |
 | `preview` | Draws the rules regions, flags uncovered text and cut region edges |
-| `read` | Reads all designs and rules regions, then runs `check` |
+| `read` | Reads all designs and rules regions, reads picture and mark fields once more with the whole page in view on pages without a text layer, then runs `check` |
 | `rules` | Reads changed rules regions again |
 | `check` | Prints every flag |
 | `assemble` | Writes and validates the results, then runs the rules audit |
