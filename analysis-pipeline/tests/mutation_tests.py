@@ -2,7 +2,8 @@
 v1.3 (contract v2.2): adds d1_source, the id exemption in readings/strategies, and RUNLOG files_failed.
 v1.4 (contract v2.3): duration table and event durations, D11, outcome modes, focus items, test-id repeats,
 per-engine D8 baselines, operator files and archives as game material.
-v1.5 (contract v2.4): D4 and D7 at the largest player count, a target without tolerance, no target.
+Player counts and targets from the rules: D4 and D7 at the largest player count, a target without
+tolerance, no target.
 usage: python mutation_tests.py <good_competitive_out> <check_outputs.py> <good_cooperative_out>
        <good_no_tolerance_out> <good_no_target_out>"""
 import json, os, shutil, subprocess, sys, tempfile, zipfile
@@ -292,7 +293,7 @@ def _(o): edit_json(os.path.join(o, "headline.json"), lambda d: d["outcome"][0].
 @case("cooperative: team success wrong", "H4", base="coop")
 def _(o): edit_json(os.path.join(o, "headline.json"), lambda d: d["outcome"][1]["team_success_share"].__setitem__("share", 0.99))
 
-# ---- new in v1.5
+# ---- player counts and targets from the rules
 def move_to_4p(r):
     r["player_count"] = 4; r["game_id"] = r["game_id"].replace("/7p/", "/4p/")
     return r

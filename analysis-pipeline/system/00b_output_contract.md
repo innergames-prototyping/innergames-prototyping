@@ -1,5 +1,5 @@
 # Output contract
-Output contract v2.4.
+Output contract v2.3.
 
 This file fixes which files you write, what they are called, how they are packaged, which
 names are used inside them, and how you check and deliver them. It works together with

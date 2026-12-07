@@ -1,13 +1,13 @@
 {
-  "kit": "v5.3",
+  "kit": "v5.2",
   "system": {
     "00a_START_HERE.md": {
       "bytes": 10046,
-      "sha256": "96592e3fffb62f7b47afccb2bcf1516f0227f876e4f288539127519f9b1a8e77"
+      "sha256": "fe21c2ae1cc2231bc6de2a3a54982d1b7a665b95c08e60d7834ae61e85c5a42e"
     },
     "00b_output_contract.md": {
       "bytes": 20227,
-      "sha256": "b5b0bc11c6059b57609d15b8acb688f425e9e5edd9d900a5fe5e5c0413fa157f"
+      "sha256": "f64272f905e9c29f0e130f94f299a253f4f970b4a2398c44fa70340cf2b8001f"
     },
     "00c_reporting_standard.md": {
       "bytes": 4338,
@@ -34,5 +34,5 @@
       "sha256": "bab86335bc4ced9a90082e96dff43ad11e5ac12b01630db508714234ea43e423"
     }
   },
-  "note": "v5.3: player counts and targets come from the rules, and 00a, 00b and 00d hold no names or examples from a specific game"
+  "note": "system/ is kit v5.1's, changed so that player counts and targets come from the rules and 00a, 00b and 00d hold no names or examples from a specific game"
 }

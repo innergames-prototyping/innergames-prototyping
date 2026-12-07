@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""check_outputs.py: check one run's output folder against output contract v2.4 (00b_output_contract.md).
+"""check_outputs.py: check one run's output folder against output contract v2.3 (00b_output_contract.md).
 
-Project Pipeline / InnerGames, 2026-10-24; v1.3 2026-10-26 (brief v5); v1.4 2026-11-19 (brief v5.1); v1.4.1 2026-11-19 (kit v5.2, F3 hint only); v1.5 2026-12-07 (kit v5.3, player counts and targets from the manifest only). Standard library only (Python 3.8+). Read-only:
+Project Pipeline / InnerGames, 2026-10-24; v1.3 2026-10-26 (brief v5); v1.4 2026-11-19 (brief v5.1); v1.4.1 2026-11-19 (kit v5.2, F3 hint only); player counts and targets from the manifest only (2026-12-07). Standard library only (Python 3.8+). Read-only:
 it never changes, moves or creates anything in the folder it checks.
 
     py check_outputs.py "E:\\...\\runs\\Run14_<label>\\out"
@@ -26,7 +26,7 @@ import zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import timings as T  # noqa: E402  (shared with playtime_recompute.py)
 
-VERSION = "1.5 (contract v2.4, brief v5.3)"
+VERSION = "1.4.1 (contract v2.3, brief v5.1)"
 
 # ---------------------------------------------------------------- contract constants
 FIXED_FILES = [
@@ -1170,7 +1170,7 @@ def main(argv=None):
             _s.reconfigure(errors="replace")
         except (AttributeError, ValueError):
             pass
-    ap = argparse.ArgumentParser(description="Check a run's output folder against output contract v2.4 (00b_output_contract.md).")
+    ap = argparse.ArgumentParser(description="Check a run's output folder against output contract v2.3 (00b_output_contract.md).")
     ap.add_argument("folder", help="the run's output folder (the one holding REPORT.md)")
     ap.add_argument("--runlog", help="the RUNLOG line from the run's last message, in quotes")
     ap.add_argument("--json", help="also write the results to this JSON file (must be outside the folder)")
