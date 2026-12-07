@@ -1,8 +1,9 @@
 # check_outputs.py: what it does and how to use it
-Project Pipeline / InnerGames. Validator version 1.5 (2026-12-07), for output contract v2.4
-(`00b_output_contract.md` in the kit's `system\` folder) and brief v5.3 (kit v5.3).
+Project Pipeline / InnerGames. Validator version 1.4.1 (2026-11-19; 1.4 plus a clearer F3 hint), for output contract v2.3
+(`00b_output_contract.md` in the kit's `system\` folder) and brief v5.1. Kit v5.2 uses the instruction files of v5.1,
+with player counts and targets taken from the rules and no names or examples from a specific game.
 
-**What changed in v1.5:** the validator no longer assumes a player count. D4 and D7 are checked
+**Player counts and targets (2026-12-07):** the validator no longer assumes a player count. D4 and D7 are checked
 at the largest player count in `run_manifest.json → config.player_counts`, and
 `p_play_exceeds_target` needs only a target; the tolerance shares and the verdict need a
 tolerance too. Without a target, all of them are `null`.
@@ -55,7 +56,7 @@ It does **not** mean the analysis is correct. That stays your grading job (§7).
 - Nothing else. The script uses only Python's built-in modules.
 
 ## 3. Setting it up (once)
-Nothing to set up beyond the kit folder layout: `tokens\v5.3\` next to `tokens\runs\`, one
+Nothing to set up beyond the kit folder layout: `tokens\v5.2\` next to `tokens\runs\`, one
 folder per run in `runs\`, every download straight into it. `after_run.py` builds the clean
 `_check\out\` copy the validator needs, so you never sort files by hand.
 
@@ -194,12 +195,12 @@ tolerances are rounding only (minutes ±0.011, shares ±0.0025, points ±0.011, 
   runs broke it.
 
 ## 8. How it was tested (2026-12-07) [C]
-- **Five synthetic runs** written exactly to contract v2.4, for 4-7 players (7,621 games, 539,210
+- **Five synthetic runs** written exactly to contract v2.3, for 4-7 players (7,621 games, 539,210
   events each): raw competitive, extraction competitive and raw cooperative with a target and a
   tolerance, and raw competitive with a target but no tolerance and with no target. All
   **PASSED**, 51 checks, 0 failures.
 - **65 cases**, one at a time (`tests/mutation_tests.py`): the 35 from v1.3, 23 from v1.4 and 7
-  from v1.5. v1.5 adds D4 or D7 at a smaller player count than the largest, a verdict, a
+  for player counts and targets: D4 or D7 at a smaller player count than the largest, a verdict, a
   tolerance share or a missing share over target in a run with a target but no tolerance, a
   share over target in a run without a target, and a run without a target whose `config` holds
   the targets as `00g_template_run_manifest.json` gives them (allowed). v1.4 added D11 or the duration table missing, a PDF in the folder, an unknown

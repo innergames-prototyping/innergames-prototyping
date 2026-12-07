@@ -1,6 +1,6 @@
 """Run playtime_recompute.py on copies of fake runs and check its verdicts and report.
 Without a timings file the recomputed clocks equal the run's own, so every verdict must equal the
-run's headline verdict: null without a target or without a tolerance (contract v2.4).
+run's headline verdict: null without a target or without a tolerance (00b_output_contract.md).
 It also checks that a 01_timings.json in games/<game>/ at the repo root is found for the run's game.
 usage: python recompute_tests.py <playtime_recompute.py> <good_out> [<good_out> ...]"""
 import importlib.util, json, os, shutil, subprocess, sys, tempfile
