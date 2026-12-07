@@ -11,6 +11,7 @@ Documentation for the InnerGames Prototyping project.
 - [Tech Stack](./project/TechStack.md)
 - [Code Guidelines](./project/CodeGuidelines.md)
 - [Development Workflow](./project/DevelopmentWorkflow.md)
+- [Testing Strategy](./project/TestingStrategy.md)
 - [Definition of Done](./project/DefinitionOfDone.md)
 - [Analysis Kit Instruments v5.2](./project/AnalysisKit-Instruments-v5.2.md)
 
