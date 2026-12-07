@@ -76,9 +76,9 @@ def pctl(xs):
 
 
 def verdict(med, target, tol):
-    if target is None or med is None:
+    if target is None or tol is None or med is None:
         return None
-    t = (tol or 0) / 100 * target
+    t = tol / 100 * target
     return "short" if med < target - t else "long" if med > target + t else "on_target"
 
 
@@ -180,7 +180,7 @@ def main(argv=None):
          f"Computed from the run's own duration table and its {sum(r['n_games'] for r in results):,} D5 games; no AI involved.", ""]
     if tprobs:
         L += ["**Problems in the timings file:**"] + [f"- {x}" for x in tprobs] + [""]
-    L += ["## Result", "", f"Target basis: {basis}; tolerance {tol}%.", "",
+    L += ["## Result", "", f"Target basis: {basis}; " + (f"tolerance {tol}%." if tol is not None else "no tolerance."), "",
           "| Players | Run (typical median) | Recomputed low / typical / high median | p10–p90 typical | Target | Verdict run → recomputed |",
           "|---|---|---|---|---|---|"]
     for r in results:
