@@ -16,13 +16,13 @@ Status: ready
 
 Success criteria:
 
-- [ ] On the skill's 14 test games, one run each, the mean score is at least that of the current skill:
+- [x] On the skill's 14 test games, one run each, the mean score is at least that of the current skill:
   99.06 against 97.42 / 97.66 on the 13 games both ran, and Ontwikkeltijd 100.
-- [ ] A run costs at most about a quarter more than with the current skill: $2.60 against
+- [x] A run costs at most about a quarter more than with the current skill: $2.60 against
   $2.15 / $2.04 a run on those 13 games.
-- [ ] A card cut from a card sheet like its neighbours stays a piece when it prints credits or a summary,
+- [x] A card cut from a card sheet like its neighbours stays a piece when it prints credits or a summary,
   and a sticker sheet the contents list names stays a piece (Bottom Line, Stratego).
-- [ ] The results keep their format: `components.schema.json` and `export.schema.json` don't change.
+- [x] The results keep their format: `components.schema.json` and `export.schema.json` don't change.
 
 ## Plan
 
@@ -47,14 +47,14 @@ Success criteria:
 2. [x] Task: keep credits cards cut from a card sheet and listed sticker sheets as pieces.
    Check: the Bottom Line (299/299 copies, both credits card designs) and Stratego (Label Sheet a piece)
    test runs.
-3. [ ] Task: describe the inventory and the whole-page read's model in the docs and ADR 0009.
+3. [x] Task: describe the inventory and the whole-page read's model in the docs and ADR 0009.
    Check: the docs site builds.
 
 ## Done
 
 The story is done when:
 
-- [ ] Every task and its check passes.
-- [ ] Every success criterion in Spec is met.
-- [ ] The full test suite passes.
+- [x] Every task and its check passes.
+- [x] Every success criterion in Spec is met.
+- [x] The full test suite passes.
 - [ ] Status at the top is `done`.
