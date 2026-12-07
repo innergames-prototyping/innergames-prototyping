@@ -140,6 +140,8 @@ class SessionStart:
     resume: str | None = None
     stop_at_b: bool = False
     """Ask the session to stop at checkpoint B."""
+    earlier_runlog: str | None = None
+    """The RUNLOG of the earlier session. Used when the reply has none, so the check keeps L1-L3."""
 
 
 NEW_SESSION = SessionStart()
@@ -181,7 +183,8 @@ async def run_session(
     if result is None:
         raise AnalysisError("the session ended without a result")
     final = result.result or reply
-    runlog = find_runlog(final)
+    reply_runlog = find_runlog(final)
+    runlog = reply_runlog or start.earlier_runlog
     if changed := changed_inputs(folder, inputs):
         return AnalysisResult(
             session_id=result.session_id,
@@ -192,7 +195,7 @@ async def run_session(
             validator_exit=None,
         )
     at_checkpoint = (
-        start.stop_at_b and not result.is_error and is_at_checkpoint(folder, final, runlog)
+        start.stop_at_b and not result.is_error and is_at_checkpoint(folder, final, reply_runlog)
     )
     exit_code = None
     if not at_checkpoint and (folder / "out").is_dir():

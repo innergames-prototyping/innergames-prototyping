@@ -23,7 +23,9 @@ flowchart TD
     b -- no --> d411["Analysis session<br/>D4 to D11, report, manifest"]
     d411 --> validate["check_outputs.py on out/"]
     validate -- "exit 0" --> done["done"]
-    validate -- "exit 1 or 2" --> failed["failed"]
+    validate -- "exit 1, fewer than 2 repair rounds" --> repair["Repair round<br/>resumes the same session with the FAIL items"]
+    repair --> validate
+    validate -- "exit 1 after 2 repair rounds, or exit 2" --> failed["failed"]
 ```
 
 Uploads must be real PDFs (a `.pdf` name and a `%PDF-` start); any other file gets a 400, as do PNG and JPG files. Any step can end in `failed`. `POST /api/v1/runs/{id}/cancel` ends a running or waiting run as `cancelled`. A run that was `running` when the backend stopped becomes `interrupted`.
@@ -152,6 +154,8 @@ flowchart LR
     out --> check["check_outputs.py<br/>analysis/check.json"]
 ```
 
+When the output check (`check_outputs.py`) gives exit 1, the run starts a repair round: it resumes the same session with the FAIL items of `analysis/check.json`, each with its `id`, `message` and `fix`, and runs the check again. The session fixes the engine, the runner or the code that writes the output and runs again what it produces, with other parameters if needed. It never edits per-game records, zips, ledger batches or computed numbers by hand, and it regenerates the summary files and `run_manifest.json` from the re-run. A repair reply without a RUNLOG line falls back to the earlier RUNLOG, so the check still runs L1 to L3 and `analysis_runlog` keeps its value. A run gets at most 2 repair rounds, also with `verify` on and after checkpoint B. Exit 2, a session error or a stop at checkpoint B never start one, and neither do WARN items. When items still fail after the second round, the run fails with their ids. `analysis_repair_rounds` in the status counts the rounds, and `analysis_cost_usd` includes their cost.
+
 `game_model_v1.json` and the original uploads do not go to the analysis. The player counts and any target play time come from the rules text.
 
 | Deliverable | Output | Written |
@@ -209,6 +213,7 @@ Every event has `index`, `at`, `kind` and `text`. `kind` is one of the kinds bel
 | `extraction_reused` | The run uses the extraction of a source run instead of its own | The id of the source run | |
 | `tool_call` | A session calls a tool | The tool and its input | |
 | `text` | A session writes a text block | The text | |
+| `repair_started` | A repair round starts after a failed output check | `repair <n>/2: <failed ids>`, e.g. `repair 1/2: M7, H7` | |
 | `run_finished` | The run is done | `done` | |
 | `run_failed` | The run failed | The error | |
 | `run_cancelled` | The run was cancelled | `cancelled` | |
