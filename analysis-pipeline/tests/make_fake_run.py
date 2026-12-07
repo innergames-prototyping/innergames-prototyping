@@ -1,4 +1,4 @@
-"""Build a small synthetic run folder that follows output contract v2.3 exactly.
+"""Build a small synthetic run folder that follows output contract v2.4 exactly.
 Used only to test check_outputs.py. Percentiles here come from numpy, independently of the checker.
 usage: python make_fake_run.py <out_folder> [raw|extraction] [competitive|cooperative]"""
 import hashlib, json, os, random, sys, zipfile
