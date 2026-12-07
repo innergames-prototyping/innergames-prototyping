@@ -12,7 +12,7 @@ import json
 import os
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -25,7 +25,7 @@ from claude_agent_sdk import (
     query,
 )
 
-from ..claude import ISOLATED_ENV, MAX_MESSAGE_BYTES
+from ..claude import SessionExtras, isolated_options
 from ..json_types import JsonObject
 from .kit import KIT, UPSTREAM, AnalysisError, check_designer_numbers, prepare
 
@@ -48,6 +48,7 @@ CHECKPOINT_NOTE = (
     "a RUNLOG line then. A later message tells you to continue."
 )
 CHECKPOINT_FILES = ["D01_rules_dossier.md", "D03_duration_table.json"]
+TOOLS = ["Bash", "Read", "Write", "Edit"]
 
 EventSink = Callable[[str, str], None]
 
@@ -93,24 +94,24 @@ async def analyse_results(
 def session_options(
     folder: Path, model: str, resume: str | None = None, stop_at_b: bool = False
 ) -> ClaudeAgentOptions:
-    """Isolated like every app session, but with the file and shell tools the kit needs."""
-    return ClaudeAgentOptions(
+    """The isolated options of `claude.py` with the file and shell tools the kit needs."""
+    options = isolated_options(
         system_prompt={
             "type": "preset",
             "preset": "claude_code",
             "append": ENVIRONMENT + (CHECKPOINT_NOTE if stop_at_b else ""),
         },
         model=model,
-        effort="high",
         cwd=folder,
-        setting_sources=[],
-        strict_mcp_config=True,
-        tools=["Bash", "Read", "Write", "Edit"],
-        allowed_tools=["Bash", "Read", "Write", "Edit"],
+        extras=SessionExtras(allowed_tools=TOOLS),
+    )
+    return replace(
+        options,
+        effort="high",
+        tools=list(TOOLS),
         permission_mode="acceptEdits",
-        env={**ISOLATED_ENV, "PYTHONDONTWRITEBYTECODE": "1"},
+        env={**options.env, "PYTHONDONTWRITEBYTECODE": "1"},
         extra_args={"safe-mode": None, "no-chrome": None, "disable-slash-commands": None},
-        max_buffer_size=MAX_MESSAGE_BYTES,
         resume=resume,
     )
 

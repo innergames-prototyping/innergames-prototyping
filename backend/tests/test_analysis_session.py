@@ -1,6 +1,8 @@
 import asyncio
 import json
+import os
 import threading
+from dataclasses import fields
 from pathlib import Path
 
 import pytest
@@ -9,6 +11,7 @@ from claude_agent_sdk import ResultMessage
 from app.analysis import session
 from app.analysis.kit import verify_kit
 from app.analysis.session import AnalysisError, find_runlog, prepare, session_options
+from app.claude import SessionExtras, isolated_options
 
 
 @pytest.fixture
@@ -48,6 +51,27 @@ def test_session_loads_nothing_from_the_user_setup(tmp_path):
     assert options.strict_mcp_config is True
     assert options.tools == ["Bash", "Read", "Write", "Edit"]
     assert options.system_prompt["preset"] == "claude_code"
+
+
+def test_the_session_starts_from_the_isolated_options(tmp_path, monkeypatch):
+    claude = tmp_path / "claude"
+    claude.write_text("#!/bin/sh\n")
+    claude.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    options = session_options(tmp_path, "claude-opus-5-5")
+    isolated = isolated_options(
+        system_prompt=options.system_prompt,
+        model="claude-opus-5-5",
+        cwd=tmp_path,
+        extras=SessionExtras(allowed_tools=options.allowed_tools),
+    )
+
+    differs = {
+        f.name for f in fields(options) if getattr(options, f.name) != getattr(isolated, f.name)
+    }
+
+    assert differs == {"effort", "tools", "permission_mode", "env", "extra_args"}
+    assert options.env == {**isolated.env, "PYTHONDONTWRITEBYTECODE": "1"}
 
 
 def test_find_runlog_takes_the_last_line():
