@@ -29,8 +29,8 @@ from claude_agent_sdk import (
 )
 
 from ..claude import SessionExtras, isolated_options
+from ..guard import guard
 from ..settings import Settings
-from .guard import guard
 from .run_models import EventKind
 from .workspace import ExtractionError, Workspace
 

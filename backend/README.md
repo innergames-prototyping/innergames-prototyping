@@ -43,7 +43,8 @@ Environment variables:
 | `INNERGAMES_ANALYSIS_MODEL` | `claude-opus-5-5` | Model of the analysis session                |
 
 The skill picks the models of its own calls: Haiku for the bulk reading, Sonnet for the arbiter,
-second opinions, rules audit and the handover after Round 3.
+second opinions, rules audit and the handover after Round 3, and Opus for the whole-page reads on
+pages without a text layer.
 
 ## Run the server
 

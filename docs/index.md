@@ -11,15 +11,25 @@ Documentation for the InnerGames Prototyping project.
 - [Tech Stack](./project/TechStack.md)
 - [Code Guidelines](./project/CodeGuidelines.md)
 - [Development Workflow](./project/DevelopmentWorkflow.md)
+- [Definition of Done](./project/DefinitionOfDone.md)
 
 ## Decisions
 
 - [Architecture decisions](./decisions/index.md)
 
+## Architecture
+
+- [C4 Model](./architecture/c4.md)
+
 ## Backend
 
 - [How It Works](./backend/how-it-works.md)
 - [Pipeline Flow](./backend/pipeline-flow.md)
+
+## Extraction
+
+- [Component File](./extraction/components-file.md)
+- [Extraction Dev Log](./extraction/extraction-dev-log.md)
 
 ## Team
 

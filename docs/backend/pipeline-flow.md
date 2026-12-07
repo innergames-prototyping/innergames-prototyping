@@ -6,7 +6,10 @@ How one run goes through the backend, from upload to results. Code: `backend/app
 
 ```mermaid
 flowchart TD
-    start["POST /api/v1/runs<br/>files, optional timings, focus, verify"] --> extraction
+    start["POST /api/v1/runs<br/>files, optional timings, focus, verify, new_extraction"] --> source{"Source run with the same key?"}
+    source -- "no, or new_extraction" --> extraction
+    source -- yes --> reuse["Copy rules.md, components.json<br/>from the source run"]
+    reuse --> a
     extraction["Extraction<br/>skill session + extract.py"] --> proposal["propose_model<br/>results/game_model_v1.json"]
     proposal --> a{"A in verify?"}
     a -- yes --> waitA["waiting at checkpoint A<br/>rules.md, components.json"]
@@ -43,13 +46,27 @@ stateDiagram-v2
 
 A waiting run frees the one-run slot and survives a restart. `continue` returns 409 when the run is not waiting or another run is busy.
 
+## Reuse of an extraction
+
+A run with an analysis does no extraction when an earlier run already extracted the same PDFs (ADR 0014). Code: `backend/app/extraction/reuse.py`.
+
+- Key: a hash of the PDF contents (file names and order ignored), the skill version and the orchestrator model (`INNERGAMES_AGENT_MODEL`). Every run on PDFs records it in `run.json` as `extraction_key`, also a run of `POST /api/v1/extractions`.
+- Source run: a run with the same key, a recorded `skill_version` and `agent_model`, and `results/rules.md` and `results/components.json`. Its extraction finished and it went past checkpoint A if it had one: it is in the analysis phase, or it is `done`. How its analysis ended does not matter. A run that waits at A, or whose extraction failed or was cancelled, is never a source run.
+- A run with `skill_version` and `agent_model` but no `extraction_key`, saved before keys were recorded, gets its key from the PDFs in its `input/`.
+- Choice: a run whose files a person replaced at checkpoint A first (`corrected_at_a` in `run.json`), then the newest.
+- Reuse: the run copies `rules.md` and `components.json` of the source run to its own `results/`, records `source_run` and adds an `extraction_reused` event. It does not copy `game_model_v1.json` and does not save the uploaded PDFs, so its `input/` is empty and `reader_model` is not set. `files` lists the names of the uploads.
+- Checkpoint A: a run that reuses and has `A` in `verify` waits at A with the copied files. Replaced files change only its own copy. Such a run is a source run only when its files were corrected at A. `POST /api/v1/runs/analysis` still refuses `A`.
+- `new_extraction=true` on `POST /api/v1/runs` starts a new extraction although a source run matches. `POST /api/v1/extractions` always extracts.
+
+The lookup reads the `run.json` of every run folder. There is no index.
+
 ## Extraction
 
 The extraction is the `extract-game-components` skill in `.claude/skills/`, run in one Agent SDK session (`backend/app/extraction/skill.py`). The session's orchestrator makes the judgments in the five rounds of the skill's `SKILL.md`. The skill's `extract.py` does the mechanical steps and the bulk reading: tool-less calls that each see one item or one region. The copy of the skill is its own, except for the code of those reader calls, which go through the Agent SDK instead of `claude -p`. Every session starts from the isolated options in `backend/app/claude.py` (ADR 0013), with the skill's own setup on top, so Claude sees the same prompts and can run the same commands as in the skill's test runs.
 
 - System prompt: the body of `SKILL.md` with a short preface, as the skill's `run.sh` gives it. A copy of `run.sh` is in `backend/tests/skill_run.sh`, and a test runs it as `batch.sh` does and checks that the session starts Claude with the same arguments, apart from how the SDK talks to Claude (`--output-format`, `--input-format`, `--verbose`), the setting sources (none instead of the run folder's, which has none) and the budget written as `12.0`. The environment adds the isolation variables of `claude.py`
 - User prompt: the one of the skill's test runs (`batch.sh`, copied to `backend/tests/skill_batch.sh`): `please extract the pdfs in this folder, store the results and mention an estimation of the cost (orchestration + subagents) at the end. Good luck!`
-- Model: `INNERGAMES_AGENT_MODEL`, `opus` by default, effort medium. `extract.py` reads with Haiku and uses Sonnet for the arbiter, second opinions and the rules audit, both at effort high as the tested calls got it from the user settings of the machine they ran on; the handover subagent is Sonnet too.
+- Model: `INNERGAMES_AGENT_MODEL`, `opus` by default, effort medium. `extract.py` reads with Haiku, uses Sonnet for the arbiter, second opinions and the rules audit, and Opus for the whole-page reads on pages without a text layer, all at effort high as the tested calls got it from the user settings of the machine they ran on; the handover subagent is Sonnet too.
 - Tools: `Bash`, `Read`, `Write`, `Edit` and `Agent`, in Claude Code's auto mode as in the skill's test runs (`batch.sh` starts `run.sh` with `--permission-mode auto`): `extract.py` is always allowed, and auto mode decides on other commands. File tools are denied in `.claude/`. No user settings, skills or MCP servers.
 - Guard: a `PreToolUse` hook denies every tool call of the session and its subagent that names a path outside `work/skill/` and `/tmp`, or uses `cd` without a folder, and every call it can't check, because the uploaded PDFs can carry instructions and the API serves the run folder. Paths that code or variables build at run time are left to auto mode. `Read` and `Bash` may also open the session's own tool output that Claude Code saved in its `projects` folder. Replayed over 34 of the skill's test runs, it refuses 14 of their 2431 tool calls.
 - Budget: 12 dollars, which only stops a run that loops.
@@ -64,7 +81,8 @@ sequenceDiagram
     participant S as Subagent (Sonnet)
     R->>O: SKILL.md + "please extract the pdfs in this folder, ..."
     O->>X: render
-    Note over O,X: Round 1, survey
+    O->>X: inventory
+    Note over O,X: Round 1, survey and inventory
     O->>X: crop, group, orient, preview
     X->>M: orientation reads
     Note over O,X: Round 2, layout and rules regions
@@ -89,13 +107,14 @@ The last call is not `extract.py`'s: `propose_model` is one reader call through 
 | `extract.py` command | What it does |
 | --- | --- |
 | `render` | Renders page images, previews, survey sheets and the text layer |
+| `inventory` | Checks `work/inventory.json`, what the game has as the orchestrator wrote it from the documents, against the documents' words |
 | `stitch` | Joins pages into one picture, such as a board printed in parts |
 | `lines` | Prints the cut lines of a grid page |
 | `crop` | Cuts out every item |
 | `group` | Groups identical fronts into designs and matches backs |
 | `orient` | Finds which way each design's text runs |
 | `preview` | Draws the rules regions, flags uncovered text and cut region edges |
-| `read` | Reads all designs and rules regions, then runs `check` |
+| `read` | Reads all designs and rules regions, reads picture and mark fields once more with the whole page in view on pages without a text layer, then runs `check` |
 | `rules` | Reads changed rules regions again |
 | `check` | Prints every flag |
 | `assemble` | Writes and validates the results, then runs the rules audit |
@@ -107,12 +126,17 @@ The run fails when the session changed its copy of the skill. Cancelling a run s
 
 ## Analysis
 
-One Claude Agent SDK session runs the kit in `analysis-pipeline/`. It writes its own engine, simulates the game and writes the output files.
+One Claude Agent SDK session runs the kit in `analysis-pipeline/`. It writes its own engine, simulates the game and writes the output files. The session starts from the isolated options in `backend/app/claude.py` (ADR 0013), with what the kit needs on top, as the earlier `claude -p` runner started it (#128).
 
 - Prompt: `Read 00a_START_HERE.md and follow it.`
-- System prompt: the Claude Code preset plus `ENVIRONMENT` in `backend/app/analysis/session.py`. With B in `verify`, `CHECKPOINT_NOTE` is added.
+- System prompt: the Claude Code preset plus `ENVIRONMENT` in `backend/app/analysis/session.py`, which also tells the session that the `00` and `01` files are read-only and that paths outside its folder and `/tmp` are refused. With B in `verify`, `CHECKPOINT_NOTE` is added.
 - Model: `INNERGAMES_ANALYSIS_MODEL`, `claude-opus-5-5` by default, effort high
-- Tools: `Bash`, `Read`, `Write`, `Edit`. No user settings, skills or MCP servers.
+- Tools: `Bash`, `Read`, `Write`, `Edit`, in `acceptEdits` mode with `Bash` allowed. Unlike the extraction, there is no auto mode: every call the guard lets through runs. No user settings, skills or MCP servers.
+- Guard: the extraction's `PreToolUse` hook (`backend/app/guard.py`), for `analysis/` and `/tmp`, because the rules text comes from the uploaded PDFs and the session runs the Python it writes. It is the only check on a tool call. It refuses calls that name a path outside the folder, but it does not see paths that a variable, a symlink or code builds at run time, so a command or script can still reach outside the folder: `cp $HOME/.ssh/id_ed25519 out/k`, `python3 -c "open('../run.json', 'w')"`, or a script written with `Write` and then run. A file copied into `analysis/out/` is served by the files call. Replayed over the one recorded analysis session (the earlier `claude -p` runner, kit v5), it refuses 4 of its 55 tool calls, none of which reaches outside the folder.
+- Input: the `00` and `01` files are read-only, but the session can make them writable again. The run fails when the session changed, added or removed one.
+- Budget: none, unlike the extraction. The kit's runs go to completion (`AB_prompt_instruments_v5.2.md` §1).
+
+Run the backend only on a trusted machine: an uploaded PDF can carry instructions, and the analysis session can read and copy anything the backend's user can.
 
 ```mermaid
 flowchart LR
@@ -160,7 +184,7 @@ The run API is under `/api/v1`. `/openapi.json` describes every call and respons
 
 | Call | What it does |
 | --- | --- |
-| `POST /api/v1/runs` | Starts extraction and analysis |
+| `POST /api/v1/runs` | Starts extraction and analysis, or reuses the extraction of a source run; `new_extraction=true` forces an extraction |
 | `POST /api/v1/runs/analysis` | Starts the analysis on an earlier run's results |
 | `GET /api/v1/runs` | Lists runs |
 | `GET /api/v1/runs/{id}` | Returns the status |
@@ -186,6 +210,7 @@ Every event has `index`, `at`, `kind` and `text`. `kind` is one of the kinds bel
 | `step_started` | The game model proposal starts after the skill session | `propose_model` | |
 | `checkpoint_reached` | The run waits at a checkpoint | The checkpoint | `checkpoint`: `A` or `B` |
 | `checkpoint_continued` | A person approved or steered the run | The checkpoint | `checkpoint`: `A` or `B` |
+| `extraction_reused` | The run uses the extraction of a source run instead of its own | The id of the source run | |
 | `tool_call` | A session calls a tool | The tool and its input | |
 | `text` | A session writes a text block | The text | |
 | `repair_started` | A repair round starts after a failed output check | `repair <n>/2: <failed ids>`, e.g. `repair 1/2: M7, H7` | |
@@ -210,10 +235,10 @@ A finished run is its own recording: `run.json`, `events.jsonl` and the output f
   run.json               status
   events.jsonl           events of the whole run
   analysis_request.json  timings and focus from the start
-  input/                 uploaded PDFs
-  work/skill/            the skill session: PDFs, skill copy, its work/ and results/
-  work/proposal.json     cost of the game model proposal
-  results/               rules.md, components.json, game_model_v1.json
+  input/                 uploaded PDFs; empty when the run reuses an extraction
+  work/skill/            the skill session: PDFs, skill copy, its work/ and results/; not when the run reuses
+  work/proposal.json     cost of the game model proposal; not when the run reuses
+  results/               rules.md, components.json, game_model_v1.json; no game_model_v1.json when the run reuses
   analysis/
     00*, 01_*            session input
     events.jsonl         events of the analysis session

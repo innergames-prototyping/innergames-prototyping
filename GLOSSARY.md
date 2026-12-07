@@ -11,12 +11,16 @@ One pass of the pipeline over one game's uploaded files, from upload to results.
 _Avoid_: Job, session, extraction (for the whole pass)
 
 **Phase**:
-A part of a run with its own inputs and results. A run has two phases: extraction, then analysis.
+A part of a run with its own inputs and results. A run has two phases: extraction, then analysis. A run with a source run does no extraction of its own.
 _Avoid_: Stage, step
 
 **Extraction**:
 The phase that turns a game's PDFs and images into the rules text and the component list.
 _Avoid_: Import, parsing
+
+**Source run**:
+The earlier run whose extraction a run uses instead of extracting the same PDFs again. When a person corrected that extraction at the checkpoint after extraction, the corrected version is the one used.
+_Avoid_: Parent run, cached run, cache
 
 **Analysis**:
 The phase that builds a simulation of the game from the extraction results, plays it many times and reports the findings.
