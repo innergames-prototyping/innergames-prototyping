@@ -113,6 +113,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     sys_problems = []
     sys_rows = check_system(sys_problems)
+    if not os.path.isdir(GAMES):
+        sys.exit(f"no games folder at {GAMES}: make games/<game>/ there with the game's upload set")
     games = sorted(d for d in os.listdir(GAMES) if os.path.isdir(os.path.join(GAMES, d)))
     if a.game:
         games = [d for d in games if a.game.lower() in d.lower()] or sys.exit(f"no game folder matches '{a.game}'")
