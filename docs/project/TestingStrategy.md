@@ -37,7 +37,7 @@ The suite never calls a real model and takes less than a minute.
 
 ### The analysis kit's validator
 
-`analysis-pipeline/tests/mutation_tests.py` breaks a correct synthetic run in 58 ways, one at a time, and checks that `check_outputs.py` catches each one. Run it after every change to `check_outputs.py` or to the output contract. From `backend/`, so that numpy is there:
+`analysis-pipeline/tests/mutation_tests.py` breaks a correct synthetic run in many ways, one at a time, and checks that `check_outputs.py` catches each one. Run it after every change to `check_outputs.py` or to the output contract. From `backend/`, so that numpy is there:
 
 ```
 uv run python ../analysis-pipeline/tests/make_fake_run.py /tmp/kit/competitive raw competitive
@@ -45,7 +45,7 @@ uv run python ../analysis-pipeline/tests/make_fake_run.py /tmp/kit/cooperative r
 uv run python ../analysis-pipeline/tests/mutation_tests.py /tmp/kit/competitive ../analysis-pipeline/tools/check_outputs.py /tmp/kit/cooperative
 ```
 
-It ends with `58 breakages. ALL CAUGHT`. A change that adds a check to the validator also adds a breakage to `mutation_tests.py`.
+It ends with `ALL CAUGHT`. A change that adds a check to the validator also adds a breakage to `mutation_tests.py`.
 
 ### End to end
 
@@ -67,10 +67,10 @@ The suite replaces Claude in four ways. Use the one that matches the code under 
 | --- | --- | --- |
 | A Claude Agent SDK session (extraction skill, analysis) | Replace the module's `query` with `monkeypatch` by an async function that yields the messages a session sends. | `fake_session` in `test_skill.py` |
 | The run manager and the API | Give `RunManager` a fake skill and analysis function, and a `RecordedReader` for the game model proposal. | `test_one_run.py`, `test_checkpoints.py` |
-| Code that starts the `claude` CLI as a process (`extract.py`, `run.sh`) | Put a fake `claude` script first on the `PATH`. It records its arguments and returns a planned answer. | `FakeClaude` in `test_extract_ask.py` |
+| Code that starts the `claude` CLI as a process (`extract.py`, `skill_run.sh`) | Put a fake `claude` script first on the `PATH`. It records its arguments and returns a planned answer. | `FakeClaude` in `test_extract_ask.py` |
 | Code that reads a finished run | Point it at a recorded run folder in `backend/tests/recorded/<game>/`. | `test_run_results.py` |
 
-Shared fake results and answers are in `backend/tests/fake_results.py`. A recorded run folder has a `README.md` that says where each file comes from.
+Shared fake results and answers are in `backend/tests/fake_results.py`. `backend/tests/recorded/README.md` says where each recorded file comes from.
 
 ### Hand-written and recorded answers
 
@@ -78,7 +78,7 @@ Most fake answers are written by hand. That is enough for a test of the control 
 
 A test that depends on the content of a real answer uses a recorded answer: the output of a real run, stored next to the test. Today only `recorded/lethal-dungeon/results/components.json` comes from a real game. The numbers in `recorded/lethal-dungeon/analysis/out/` are placeholders from the kit's synthetic run.
 
-When a prompt or a skill changes, a recorded answer can become out of date. Record a new one in the same pull request, and say in the folder's `README.md` which run it came from.
+When a prompt or a skill changes, a recorded answer can become out of date. Record a new one in the same pull request, and say in `backend/tests/recorded/README.md` which run it came from.
 
 ## Same seed, same result
 
@@ -92,7 +92,7 @@ The simulation is not code in this repository. For each game, the analysis sessi
 
 ### What is checked today
 
-`check_outputs.py` checks that each seed is inside its ledger batch (P3) and that D8 arms are paired with the baseline on the same seed (H7). It never runs code from a run, by design. The `game-analysis` skill in `.claude/skills/` tells a session to check "same seed, same result" itself, but the kit's brief does not. So no check proves today that the same seed gives the same result.
+`check_outputs.py` checks that each seed is inside its ledger batch (P3) and that D8 arms are paired with the baseline on the same seed (H7). It never runs code from a run, by design. The kit's brief does not ask the session to check "same seed, same result". So no check proves today that the same seed gives the same result.
 
 ### How to check it
 

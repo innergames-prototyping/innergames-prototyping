@@ -14,7 +14,7 @@ Tests do not use the network or a real LLM. They use recorded LLM responses.
 ## Rules
 
 - Never call a real LLM or the network in a test.
-- Store recorded responses next to the tests that use them, in `backend/tests/recorded/<game>/` with a `README.md` that says which run each file came from.
+- Store recorded responses next to the tests that use them, in `backend/tests/recorded/<game>/`. `backend/tests/recorded/README.md` says which run each file came from.
 - A hand-written fake answer is allowed for control flow: a session that fails, stops or ends without a result.
 - A test that depends on the content of a real answer uses a recorded answer.
 - Replace Claude at the seam the code uses: the module's `query` for an Agent SDK session, a fake skill or analysis function and `RecordedReader` for `RunManager`, a fake `claude` on the `PATH` for code that starts the CLI.

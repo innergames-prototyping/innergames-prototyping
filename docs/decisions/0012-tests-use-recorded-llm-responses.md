@@ -10,7 +10,7 @@ LLM calls cost tokens, are slow and give a different answer each time. Tests mus
 
 Tests use recorded LLM responses. They never call a real model or the network.
 
-- A recorded response is the output of a real run, stored next to the tests that use it, in `backend/tests/recorded/<game>/`. The folder's `README.md` says which run each file came from.
+- A recorded response is the output of a real run, stored next to the tests that use it, in `backend/tests/recorded/<game>/`. `backend/tests/recorded/README.md` says which run each file came from.
 - A hand-written fake answer is allowed when the test checks control flow: a session that fails, stops at the usage limit or ends without a result.
 - A test that depends on the content of a real answer uses a recorded answer.
 - A real Claude call is an end-to-end run by hand. It is never part of the test suite.
