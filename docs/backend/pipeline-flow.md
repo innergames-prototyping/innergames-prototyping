@@ -124,12 +124,17 @@ The run fails when the session changed its copy of the skill. Cancelling a run s
 
 ## Analysis
 
-One Claude Agent SDK session runs the kit in `analysis-pipeline/`. It writes its own engine, simulates the game and writes the output files.
+One Claude Agent SDK session runs the kit in `analysis-pipeline/`. It writes its own engine, simulates the game and writes the output files. The session starts from the isolated options in `backend/app/claude.py` (ADR 0013), with what the kit needs on top, as the earlier `claude -p` runner started it (#128).
 
 - Prompt: `Read 00a_START_HERE.md and follow it.`
-- System prompt: the Claude Code preset plus `ENVIRONMENT` in `backend/app/analysis/session.py`. With B in `verify`, `CHECKPOINT_NOTE` is added.
+- System prompt: the Claude Code preset plus `ENVIRONMENT` in `backend/app/analysis/session.py`, which also tells the session that the `00` and `01` files are read-only and that paths outside its folder and `/tmp` are refused. With B in `verify`, `CHECKPOINT_NOTE` is added.
 - Model: `INNERGAMES_ANALYSIS_MODEL`, `claude-opus-5-5` by default, effort high
-- Tools: `Bash`, `Read`, `Write`, `Edit`. No user settings, skills or MCP servers.
+- Tools: `Bash`, `Read`, `Write`, `Edit`, in `acceptEdits` mode with `Bash` allowed. Unlike the extraction, there is no auto mode: every call the guard lets through runs. No user settings, skills or MCP servers.
+- Guard: the extraction's `PreToolUse` hook (`backend/app/guard.py`), for `analysis/` and `/tmp`, because the rules text comes from the uploaded PDFs and the session runs the Python it writes. It is the only check on a tool call. It refuses calls that name a path outside the folder, but it does not see paths that a variable, a symlink or code builds at run time, so a command or script can still reach outside the folder: `cp $HOME/.ssh/id_ed25519 out/k`, `python3 -c "open('../run.json', 'w')"`, or a script written with `Write` and then run. A file copied into `analysis/out/` is served by the files call. Replayed over the one recorded analysis session (the earlier `claude -p` runner, kit v5), it refuses 4 of its 55 tool calls, none of which reaches outside the folder.
+- Input: the `00` and `01` files are read-only, but the session can make them writable again. The run fails when the session changed, added or removed one.
+- Budget: none, unlike the extraction. The kit's runs go to completion (`AB_prompt_instruments_v5.2.md` §1).
+
+Run the backend only on a trusted machine: an uploaded PDF can carry instructions, and the analysis session can read and copy anything the backend's user can.
 
 ```mermaid
 flowchart LR
