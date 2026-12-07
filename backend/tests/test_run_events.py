@@ -215,6 +215,7 @@ def test_openapi_lists_the_event_kinds(runs):
         "step_started",
         "checkpoint_reached",
         "checkpoint_continued",
+        "extraction_reused",
         "tool_call",
         "text",
         "run_finished",
