@@ -202,7 +202,7 @@ three designs that differ most within each kind. One crop per kind misses values
 only some designs print, or print in another place.
 
 - A kind's `id` and `name` are the name the files give that sort of piece (the rules' contents list
-  or setup, the heading on a sheet): "Monster Tokens" is `monster_token`, not `picture_token`. Pieces
+  or setup, the heading on a sheet): "Harvest Tokens" is `harvest_token`, not `picture_token`. Pieces
   the files name apart are kinds apart, even when they look alike.
 - `fields` are the values printed on the item, especially those encoded as symbols: `integer` for
   counted symbols, `enum` (with `enum_values`) for colours and signs, `string` for printed values
