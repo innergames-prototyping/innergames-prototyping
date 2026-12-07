@@ -247,6 +247,26 @@ def test_assemble_notes_the_inventory_lines_it_leaves_open(work):
     ]
 
 
+def test_a_sure_whole_page_value_replaces_the_readers_value():
+    vals = {"kind": "tile", "fields": {"path": "bend"}}
+    extract.apply_page_read(vals, ["t1"], {"t1": ("tile", {"path": "straight"}, [])})
+    assert vals["fields"] == {"path": "straight"}
+    assert vals["page_read"] == {"path": {"readers": "bend", "page": "straight", "unsure": False}}
+
+
+def test_an_unsure_whole_page_value_leaves_the_readers_value():
+    vals = {"kind": "tile", "fields": {"path": "bend"}}
+    extract.apply_page_read(vals, ["t1"], {"t1": ("tile", {"path": "straight"}, ["path"])})
+    assert vals["fields"] == {"path": "bend"}
+    assert vals["page_read"] == {"path": {"readers": "bend", "page": "straight", "unsure": True}}
+
+
+def test_an_unsure_whole_page_value_fills_a_field_the_readers_left_empty():
+    vals = {"kind": "tile", "fields": {"path": None}}
+    extract.apply_page_read(vals, ["t1"], {"t1": ("tile", {"path": "straight"}, ["path"])})
+    assert vals["fields"] == {"path": "straight"}
+
+
 def test_join_parts_merges_the_parts_into_the_first():
     left = {"title": "Board", "text": "Start", "fields": {"spaces": [1, 2], "colour": None}}
     right = {"title": "Market", "text": "Buy here", "fields": {"spaces": [3], "colour": "red"}}

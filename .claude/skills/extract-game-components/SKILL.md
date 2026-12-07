@@ -393,11 +393,11 @@ Sonnet read costs about ten times as much).
 A reader of one cut-out item doesn't see its neighbours, and takes what lies on a piece or beside it
 for part of it. So on a page without a text layer (a photo, a scan), `read` has the strongest model
 read every `enum` or `integer` field of a `picture` or `mark` property once more with the whole page
-in view, each piece outlined and numbered, and uses that value. Nothing to set up: it follows from
-the field's `property`. For it to work, such a field must be one value per piece (an `enum` of the
+in view, each piece outlined and numbered, and uses that value unless it marks the piece partly
+hidden. Nothing to set up: it follows from the field's `property`. For it to work, such a field must be one value per piece (an `enum` of the
 shapes, a count), and its description must say what is drawn, in words that also hold when the piece
 is seen on the page. `check` prints a PAGE READ line where the value differs from the item readers';
-those need no answer unless a crop shows plainly that the whole-page value is wrong.
+those need no answer unless a crop shows plainly that the value used is wrong.
 
 Each design is read once first. A design still read sideways is read only twice, and a
 kind whose reads mostly say its description doesn't match the image isn't read further; `read` says

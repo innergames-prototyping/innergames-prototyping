@@ -2446,9 +2446,9 @@ def spell_design(a, work, groups, own, design, vals, reads):
 
 PAGE_READ_NOTE = ("PAGE READ lines: the strongest model read these fields once more with the whole page in view, "
                   "each piece among its neighbours, and its value is used where it differs from the readers of the "
-                  "single cut-out item. Nothing to do for these, unless a crop shows plainly that the whole-page value is "
-                  "wrong: then override it. Open the page, not only the crop, before you overrule a line marked "
-                  "(partly hidden).")
+                  "single cut-out item, except where it marks the piece partly hidden: there the item readers' value "
+                  "stands. Nothing to do for these, unless a crop shows plainly that the value used is wrong: then "
+                  "override it. Open the page, not only the crop, before you overrule a line marked (partly hidden).")
 SECOND_NOTE = ("SECOND OPINION lines: the second model ({model}) read every design once, and where its read differs "
                "from the majority it looked again at the image and decided (ARBITER lines). These lines are what it "
                "could not settle, and designs it read as another kind. Answer every one: open the crop, and override "
@@ -2908,8 +2908,8 @@ def cmd_audit(a):
 # readers of one cut-out item share mistakes: they see the piece without its neighbours, and what lies
 # on it or beside it looks like part of it. On a page without a text layer (a photo, a scan) the
 # strongest model therefore reads those fields once more with the whole page in view: one call per kind
-# and page, each piece outlined and numbered. Its value stands in place of the item readers' (an
-# override still wins); `check` lists where the two differ (PAGE READ lines), and the readers' value is
+# and page, each piece outlined and numbered. Its value stands in place of the item readers' unless it
+# marks it unsure (an override still wins); `check` lists where the two differ (PAGE READ lines), and the readers' value is
 # kept beside it. It only fills fields of items that exist: it never adds, removes or renames a piece
 # and never writes text.
 
@@ -3077,7 +3077,9 @@ def page_read_values(work, cfg):
 
 
 def apply_page_read(vals, members, page_values):
-    """Put the whole-page reader's values on a design; `page_read` keeps what the item readers had."""
+    """Put the whole-page reader's values on a design; `page_read` keeps what the item readers had. A
+    value the whole-page reader marks unsure (the piece is partly hidden) only fills a field the item
+    readers left empty."""
     got = next((page_values[k] for k in members if k in page_values), None)
     if not got or got[0] != vals.get("kind"):
         return
@@ -3086,7 +3088,8 @@ def apply_page_read(vals, members, page_values):
         old = (vals.get("fields") or {}).get(f)
         if v is not None and v != old:
             kept[f] = {"readers": old, "page": v, "unsure": f in got[2]}
-            vals.setdefault("fields", {})[f] = v
+            if f not in got[2] or old is None:
+                vals.setdefault("fields", {})[f] = v
     if kept:
         vals["page_read"] = kept
 
@@ -3492,7 +3495,8 @@ def cmd_check(a):
     for d, v in paged:
         print(f"PAGE READ {d} ({v.get('kind')}): " + "; ".join(
             f"{f}: item readers {json.dumps(x['readers'])}, whole page {json.dumps(x['page'])}"
-            + (" (partly hidden)" if x["unsure"] else "") for f, x in v["page_read"].items())
+            + (" (partly hidden: the item readers' value stands)" if x["unsure"] and x["readers"] is not None
+               else " (partly hidden)" if x["unsure"] else "") for f, x in v["page_read"].items())
             + f" image={work / 'items' / v['members'][0] / 'front.png'}")
     if paged:
         print(PAGE_READ_NOTE)
