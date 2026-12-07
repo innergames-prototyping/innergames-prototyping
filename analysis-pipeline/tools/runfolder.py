@@ -1,8 +1,8 @@
 """runfolder.py: find the run folder and the files in it, so no command needs a path.
 
-Layout this assumes (the kit folder, e.g. v5.2, sits next to the runs folder):
+Layout this assumes (the kit folder, e.g. v5.3, sits next to the runs folder):
     tokens/
-      v5.2/tools/<this file>
+      v5.3/tools/<this file>
       runs/Run14_<label>/... <- one folder per run, downloads straight into it
 
 Shared by after_run.py, playtime_recompute.py and import_sqlite.py. Standard library only.
@@ -12,7 +12,7 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.dirname(HERE)                                   # the kit folder (v5.2)
+KIT = os.path.dirname(HERE)                                   # the kit folder (v5.3)
 CHECK_DIR = "_check"                                          # what after_run.py writes, inside the run folder
 # files in a run folder that are ours, not the run's: never copied into _check/out
 OPERATOR_FILES = re.compile(r"^(RUN_ID.*\.jsonl|.*transcript.*\.jsonl|usage.*\.csv|01_timings.*\.json|01_focus.*\.json"

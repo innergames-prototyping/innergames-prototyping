@@ -1170,7 +1170,7 @@ def main(argv=None):
             _s.reconfigure(errors="replace")
         except (AttributeError, ValueError):
             pass
-    ap = argparse.ArgumentParser(description="Check a run's output folder against output contract v2.3 (00b_output_contract.md).")
+    ap = argparse.ArgumentParser(description="Check a run's output folder against output contract v2.4 (00b_output_contract.md).")
     ap.add_argument("folder", help="the run's output folder (the one holding REPORT.md)")
     ap.add_argument("--runlog", help="the RUNLOG line from the run's last message, in quotes")
     ap.add_argument("--json", help="also write the results to this JSON file (must be outside the folder)")

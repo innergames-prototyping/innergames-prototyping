@@ -55,7 +55,7 @@ It does **not** mean the analysis is correct. That stays your grading job (§7).
 - Nothing else. The script uses only Python's built-in modules.
 
 ## 3. Setting it up (once)
-Nothing to set up beyond the kit folder layout: `tokens\v5.2\` next to `tokens\runs\`, one
+Nothing to set up beyond the kit folder layout: `tokens\v5.3\` next to `tokens\runs\`, one
 folder per run in `runs\`, every download straight into it. `after_run.py` builds the clean
 `_check\out\` copy the validator needs, so you never sort files by hand.
 
