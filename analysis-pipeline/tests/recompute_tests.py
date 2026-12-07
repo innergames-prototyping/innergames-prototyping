@@ -1,8 +1,9 @@
 """Run playtime_recompute.py on copies of fake runs and check its verdicts and report.
 Without a timings file the recomputed clocks equal the run's own, so every verdict must equal the
 run's headline verdict: null without a target or without a tolerance (contract v2.4).
+It also checks that a 01_timings.json in games/<game>/ at the repo root is found for the run's game.
 usage: python recompute_tests.py <playtime_recompute.py> <good_out> [<good_out> ...]"""
-import json, os, shutil, subprocess, sys, tempfile
+import importlib.util, json, os, shutil, subprocess, sys, tempfile
 
 script, goods = sys.argv[1], sys.argv[2:]
 tmp = tempfile.mkdtemp()
@@ -24,5 +25,13 @@ for i, src in enumerate(goods):
             problems.append("report prints 'None%'")
     ok_all &= not problems
     print(f"{'PASSED' if not problems else 'BROKEN'}  {src}  tolerance={H['targets']['tolerance_pct']} {problems}")
+spec = importlib.util.spec_from_file_location("playtime_recompute", script)
+PR = importlib.util.module_from_spec(spec); spec.loader.exec_module(PR)
+repo = os.path.join(tmp, "repo"); PR.RF.KIT = os.path.join(repo, "analysis-pipeline")
+timings = os.path.join(repo, "games", "harbour", "01_timings.json")
+os.makedirs(os.path.dirname(timings)); json.dump({"game": "Harbour Run"}, open(timings, "w"))
+found = PR.find_timings(None, os.path.join(tmp, "no_run"), "Harbour Run")
+ok_all &= found == timings
+print(f"{'PASSED' if found == timings else 'BROKEN'}  timings file in games/<game>/ at the repo root found: {found}")
 print("\nALL PASSED" if ok_all else "\nSOME BROKEN")
 sys.exit(0 if ok_all else 1)
