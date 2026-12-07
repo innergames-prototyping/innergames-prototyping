@@ -44,7 +44,7 @@ Success criteria:
    the whole-page read asks for.
    Check: `extract.py` differs from the tested one only in the code of its reader calls and the
    nix-shell line; `test_a_call_runs_at_the_effort_it_asks_for` and the full backend suite pass.
-2. [ ] Task: keep credits cards cut from a card sheet and listed sticker sheets as pieces.
+2. [x] Task: keep credits cards cut from a card sheet and listed sticker sheets as pieces.
    Check: the Bottom Line (299/299 copies, both credits card designs) and Stratego (Label Sheet a piece)
    test runs.
 3. [ ] Task: describe the inventory and the whole-page read's model in the docs and ADR 0009.

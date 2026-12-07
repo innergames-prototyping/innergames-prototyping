@@ -114,10 +114,15 @@ the documents for each of these, and take every one from the files' own words or
   file shows it, the script makes the one piece). What such a piece is made up of, or what is taken
   from it and becomes part of another listed piece when the game is put together (stickers to put on
   the pawns, parts to glue into a figure), is not a type beside it: the list names the pieces.
+  The listed thing itself stays a piece: a sticker sheet the list names is one piece of its own,
+  although its stickers end up on other pieces.
   The documents themselves are not pieces: a rulebook, a manual, a guide for the game leader, and
   pages that are a cover, an introduction, a legend, instructions or credits, also when the PDF
   prints them at the size of the cards, and also when a sentence or a list of the package's files
-  names them. Their text is rules text (Round 2). List them under `not_pieces`.
+  names them. Their text is rules text (Round 2). List them under `not_pieces`. That is for
+  whole pages and booklets. An item printed on a sheet among the game's pieces, at their size and cut
+  like them, is a piece whatever it prints: a credits card or a summary card on a card sheet is a
+  card, and its text is copied like that of the other cards.
 - **Counts.** `count` is the number the files print for the type, `says` the words that print it,
   `source` their page. No printed number: `count: null` and `count_from: "counted on the sheet"`.
   Never a number of your own.
