@@ -26,7 +26,7 @@ class Targets(BaseModel):
     basis: str
     """`play` or `session`."""
     tolerance_pct: float | None
-    min_by_player_count: dict[str, float]
+    min_by_player_count: dict[str, float | None]
 
 
 class HeadlineDurationRow(BaseModel):
@@ -99,8 +99,8 @@ class Playtime(BaseModel):
     p_play_exceeds_target: ClockShares
     p_play_within_tolerance: ClockShares
     p_play_below_tolerance: ClockShares
-    verdict: str
-    """`short`, `on_target` or `long`."""
+    verdict: str | None
+    """`short`, `on_target` or `long`; null without a target or a tolerance."""
 
 
 class SeatWinShare(BaseModel):
