@@ -52,7 +52,7 @@
       "p_play_exceeds_target": {"typical": null, "sampled": null},
       "p_play_within_tolerance": {"typical": null, "sampled": null},
       "p_play_below_tolerance": {"typical": null, "sampled": null},
-      "verdict": "<short|on_target|long>"
+      "verdict": "<short|on_target|long|null>"
     }
   ],
   "outcome": [
