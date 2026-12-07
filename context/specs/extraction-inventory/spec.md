@@ -34,7 +34,7 @@ Success criteria:
   `inventory.py`, which `extract.py` imports and which makes no model calls. Docs: Pipeline Flow,
   How It Works, the backend README and ADR 0009.
 - Constraints: the copy of the skill is the tested one, except for the code of its reader calls, which
-  goes through the Agent SDK as since #150. Claude sees the same prompts and can run the same commands
+  goes through the Agent SDK as since #150, and the fixes from the review of #152 (task 5). Claude sees the same prompts and can run the same commands
   as in the test runs.
 - Decisions: [0013](../../decisions/0013-claude-agent-sdk.md) (every model call, the new whole-page read
   too, goes through `ask()` and the Agent SDK) and [0009](../../decisions/0009-model-per-call-kind.md)
@@ -53,6 +53,11 @@ Success criteria:
    Check: the docs site builds.
 4. [x] Task: keep pages in the design of the deck's cards as cards when the PDF prints one card a page.
    Check: two LINDDUN GO runs through `python -m app.extraction run` keep the 7 threat-type cards.
+5. [x] Task: fix what the review of #152 found: flag a quote or document whose file wasn't rendered,
+   refuse waivers for quote and file lines, note open INVENTORY lines in `extraction_notes`, keep the
+   item readers' value where the whole-page read is unsure, and warn when it misnumbers the pieces.
+   Check: `backend/tests/test_extract_inventory.py` passes, and its tests of these fixes fail on the
+   skill before them.
 
 ## Done
 
