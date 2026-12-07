@@ -32,11 +32,9 @@ def failed_check_items(folder: Path) -> list[CheckItem]:
         items = json.loads((folder / "check.json").read_text())["items"]
         failed = [_check_item(item) for item in items if item["level"] == "FAIL"]
     except (OSError, ValueError, KeyError, TypeError) as error:
-        raise AnalysisError(
-            "the kit's validator gave exit 1 without a readable check.json"
-        ) from error
+        raise AnalysisError("the output check failed without a readable check.json") from error
     if not failed:
-        raise AnalysisError("the kit's validator gave exit 1, but check.json has no FAIL item")
+        raise AnalysisError("the output check failed, but check.json has no FAIL item")
     return failed
 
 

@@ -168,7 +168,7 @@ class RunPhases(RunStore):
             failed = failed_check_items(workspace.root / "analysis")
             ids = ", ".join(item.id for item in failed)
             raise AnalysisError(
-                f"the kit's validator still fails after {MAX_REPAIR_ROUNDS} repair rounds: {ids}"
+                f"the output check still fails after {MAX_REPAIR_ROUNDS} repair rounds: {ids}"
             )
         if result.validator_exit != 0:
             raise AnalysisError(f"the kit's validator gave exit {result.validator_exit}")

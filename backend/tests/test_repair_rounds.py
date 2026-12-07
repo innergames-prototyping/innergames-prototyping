@@ -186,19 +186,28 @@ def test_output_that_still_fails_after_two_rounds_fails_the_run_with_the_ids(tmp
     status, events = run_to_end(manager(tmp_path, fake))
 
     assert (status.state, status.analysis_repair_rounds) == ("failed", 2)
-    assert status.error == "the kit's validator still fails after 2 repair rounds: M7"
+    assert status.error == "the output check still fails after 2 repair rounds: M7"
     assert status.analysis_cost_usd == 4.0
     assert repair_events(events) == ["repair 1/2: M7, H7", "repair 2/2: H7"]
     assert (events[-1].kind, events[-1].text) == ("run_failed", status.error)
 
 
-@pytest.mark.parametrize("exit_code,is_error", [(2, False), (None, False), (1, True)])
-def test_exit_2_or_a_session_error_fails_the_run_without_repair(tmp_path, exit_code, is_error):
+@pytest.mark.parametrize(
+    "exit_code,is_error,error",
+    [
+        (2, False, "the kit's validator gave exit 2"),
+        (None, False, "the kit's validator gave exit None"),
+        (1, True, "Done"),
+    ],
+)
+def test_exit_2_or_a_session_error_fails_the_run_without_repair(
+    tmp_path, exit_code, is_error, error
+):
     fake = FakeAnalysis([exit_code], is_error=is_error)
 
     status, events = run_to_end(manager(tmp_path, fake))
 
-    assert (status.state, status.analysis_repair_rounds) == ("failed", 0)
+    assert (status.state, status.analysis_repair_rounds, status.error) == ("failed", 0, error)
     assert fake.repaired == []
     assert repair_events(events) == []
 
