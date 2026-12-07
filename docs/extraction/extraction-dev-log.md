@@ -1,6 +1,6 @@
 # Rules and component extraction: every test, step by step
 
-Working log of the extraction experiments of 8 October to 26 November 2026. Goal: turn a game's source files
+Working log of the extraction experiments of 8 October to 3 December 2026. Goal: turn a game's source files
 (PDFs) into (1) the rules as plain text and (2) every component as structured JSON, with values that
 are correct every time, for about $1 per game. Extraction only: no analysis, no spelling fixes
 (typos must survive for a later static-analysis stage).
