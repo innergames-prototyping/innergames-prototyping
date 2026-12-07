@@ -21,7 +21,7 @@ import shutil
 from functools import partial
 from pathlib import Path
 
-from ..analysis.kit import UPSTREAM, AnalysisError, check_designer_numbers
+from ..analysis.kit import UPSTREAM, AnalysisError, check_designer_numbers, kit_version
 from ..analysis.session import Steering
 from .run_models import (
     AnalysisRequest,
@@ -33,7 +33,7 @@ from .run_models import (
 )
 from .run_phases import RunPhases
 from .run_store import EventLog, now
-from .skill import EventSink
+from .skill import EventSink, skill_version
 from .work_files import load_analysis_request
 from .workspace import ExtractionError, Workspace, save_json
 
@@ -99,6 +99,11 @@ class RunManager(RunPhases):
             started=now(),
             activity="start",
             verify=verify or [],
+            skill_version=skill_version(),
+            agent_model=self.settings.agent_model,
+            reader_model=self.settings.reader_model,
+            kit_version=kit_version() if analysis else None,
+            analysis_model=self.settings.analysis_model if analysis else None,
         )
         self._launch(workspace, status, analysis)
         return status
@@ -115,6 +120,7 @@ class RunManager(RunPhases):
             raise AnalysisError("a run that does only the analysis has no checkpoint A")
         check_designer_numbers(analysis.timings, analysis.focus)
         source = self.workspace(source_run)
+        source_status = self.get(source_run)
         missing = [name for name in UPSTREAM if not (source.results / name).is_file()]
         if missing:
             raise AnalysisError(f"run {source_run} has no {', '.join(missing)}")
@@ -130,6 +136,12 @@ class RunManager(RunPhases):
             phase="analysis",
             source_run=source_run,
             verify=verify or [],
+            # The extraction results come from the source run, so its versions describe them.
+            skill_version=source_status.skill_version,
+            agent_model=source_status.agent_model,
+            reader_model=source_status.reader_model,
+            kit_version=kit_version(),
+            analysis_model=self.settings.analysis_model,
         )
         self._launch(workspace, status, analysis)
         return status
@@ -149,6 +161,7 @@ class RunManager(RunPhases):
                 raise AnalysisError("checkpoint A takes a replaced rules.md or components.json")
             _replace_results(workspace, steering)
             analysis = _load_request(workspace)
+            status.kit_version = kit_version()
             resume = partial(self._run_analysis, workspace, status, analysis)
         else:
             if isinstance(steering, CheckpointASteering):
@@ -156,6 +169,8 @@ class RunManager(RunPhases):
             steering = steering or Steering()
             check_designer_numbers(steering.timings, steering.focus)
             resume = partial(self._resume_analysis, workspace, status, steering)
+        # After a restart the settings can differ from those the run started with.
+        status.analysis_model = self.settings.analysis_model
         status.state, status.checkpoint, status.checkpoint_files = "running", None, []
         status.finished = None
         self._save(workspace, status)

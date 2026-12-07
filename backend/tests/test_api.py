@@ -115,3 +115,19 @@ def test_second_run_while_running_is_409(tmp_path):
     assert first.status_code == 201
     assert second.status_code == 409
     assert status["state"] == "cancelled"
+
+
+def test_run_saved_before_versions_were_recorded_is_served(client, tmp_path):
+    folder = tmp_path / "data" / "runs" / "20261101-120000-abcd"
+    folder.mkdir(parents=True)
+    (folder / "run.json").write_text(
+        '{"id": "20261101-120000-abcd", "state": "done", "files": [],'
+        ' "started": "2026-11-01T12:00:00Z", "finished": "2026-11-01T12:30:00Z"}'
+    )
+
+    response = client.get("/api/v1/runs/20261101-120000-abcd")
+
+    assert response.status_code == 200
+    assert response.json()["state"] == "done"
+    assert response.json()["skill_version"] is None
+    assert response.json()["analysis_model"] is None

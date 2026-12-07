@@ -21,6 +21,11 @@ class AnalysisError(Exception):
     """The analysis cannot start or its session failed."""
 
 
+def kit_version(kit: Path = KIT) -> str:
+    """The version the kit's hash list names, such as `v5.2`."""
+    return json.loads((kit / "tools" / "kit_hashes.json").read_text())["kit"]
+
+
 def verify_kit(kit: Path = KIT) -> list[Path]:
     """The instruction files, after checking them against the kit's hash list."""
     expected = json.loads((kit / "tools" / "kit_hashes.json").read_text())["system"]
