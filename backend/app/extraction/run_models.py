@@ -98,8 +98,8 @@ _OLD_KINDS: dict[str, EventKind] = {
 """The free-string kinds of runs recorded before the kinds were fixed."""
 
 
-def _new_kind(event: dict) -> dict:
-    """The event of an old recording with its kind from `EventKind`."""
+def _from_old_kind(event: dict[str, object]) -> dict[str, object]:
+    """An event of an old recording, with its kind from `EventKind`."""
     kind, text = event.get("kind"), event.get("text")
     if kind == "phase" and text == "analysis continues":
         return {**event, "kind": "checkpoint_continued", "text": "B"}
@@ -128,7 +128,7 @@ class RunEvent(BaseModel):
         """Maps an old kind, and sets `phase` or `checkpoint` from the text of its kind."""
         if not isinstance(data, dict):
             return data
-        event = _new_kind(data)
+        event = _from_old_kind(data)
         if event.get("kind") == "phase_started":
             return {"phase": event.get("text"), **event}
         if event.get("kind") in ("checkpoint_reached", "checkpoint_continued"):

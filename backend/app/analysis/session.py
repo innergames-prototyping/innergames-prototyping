@@ -50,7 +50,8 @@ CHECKPOINT_NOTE = (
 )
 CHECKPOINT_FILES = ["D01_rules_dossier.md", "D03_duration_table.json"]
 
-EventSink = Callable[[Literal["tool_call", "text"], str], None]
+SessionEventKind = Literal["tool_call", "text"]
+EventSink = Callable[[SessionEventKind, str], None]
 
 
 @dataclass(frozen=True)
@@ -136,7 +137,7 @@ class _SessionLog:
         self.path = folder / "events.jsonl"
         self.on_event = on_event
 
-    def add(self, kind: str, text: str) -> None:
+    def add(self, kind: SessionEventKind, text: str) -> None:
         line = {"at": datetime.now(UTC).isoformat(), "kind": kind, "text": text}
         with self.path.open("a") as file:
             file.write(json.dumps(line, ensure_ascii=False) + "\n")
