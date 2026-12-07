@@ -16,13 +16,13 @@ Status: ready
 
 Success criteria:
 
-- [ ] First output fails, the repair round passes: the run ends `done` with 1 repair round.
-- [ ] Output still fails after 2 repair rounds: the run ends `failed` and the error names the failed ids.
-- [ ] Exit 2 and a session error end the run `failed` without a repair round.
-- [ ] The repair message has the FAIL items and no PASS or WARN items.
-- [ ] One `repair n/2` event per round; the analysis cost includes each round.
-- [ ] A run whose first output passes is unchanged.
-- [ ] `GLOSSARY.md` has "Output check" and "Repair round".
+- [x] First output fails, the repair round passes: the run ends `done` with 1 repair round.
+- [x] Output still fails after 2 repair rounds: the run ends `failed` and the error names the failed ids.
+- [x] Exit 2 and a session error end the run `failed` without a repair round.
+- [x] The repair message has the FAIL items and no PASS or WARN items.
+- [x] One `repair n/2` event per round; the analysis cost includes each round.
+- [x] A run whose first output passes is unchanged.
+- [x] `GLOSSARY.md` has "Output check" and "Repair round".
 
 ## Plan
 
@@ -38,12 +38,12 @@ Success criteria:
    Check: `uv run pytest tests/test_repair_rounds.py -k "prompt or resumes or check_json"`.
 2. [x] Task: repair loop in the run, event kind, repair round count, cost.
    Check: `uv run pytest tests/test_repair_rounds.py tests/test_run_events.py`.
-3. [ ] Task: document the repair round in `pipeline-flow.md` and `GLOSSARY.md`.
+3. [x] Task: document the repair round in `pipeline-flow.md` and `GLOSSARY.md`.
    Check: read the diff.
 
 ## Done
 
-- [ ] Every task and its check passes.
-- [ ] Every success criterion in Spec is met.
-- [ ] The full test suite passes.
+- [x] Every task and its check passes.
+- [x] Every success criterion in Spec is met.
+- [x] The full test suite passes.
 - [ ] Status at the top is `done`.
