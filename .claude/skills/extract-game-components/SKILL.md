@@ -123,6 +123,11 @@ the documents for each of these, and take every one from the files' own words or
   whole pages and booklets. An item printed on a sheet among the game's pieces, at their size and cut
   like them, is a piece whatever it prints: a credits card or a summary card on a card sheet is a
   card, and its text is copied like that of the other cards.
+  So is a page printed like the deck's cards (the same size, the same frame and colours), also where
+  the PDF prints one card a page: unless it is the cover, an introduction, a legend, instructions or
+  credits, it is a card. A page that explains a part of the game (a threat type, a faction, a role)
+  in the cards' design is such a card, not a legend, and a count in the files that leaves it out
+  ("33 threat cards") counts another type: it doesn't make the page a document.
 - **Counts.** `count` is the number the files print for the type, `says` the words that print it,
   `source` their page. No printed number: `count: null` and `count_from: "counted on the sheet"`.
   Never a number of your own.

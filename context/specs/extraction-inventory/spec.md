@@ -22,6 +22,8 @@ Success criteria:
   $2.15 / $2.04 a run on those 13 games.
 - [x] A card cut from a card sheet like its neighbours stays a piece when it prints credits or a summary,
   and a sticker sheet the contents list names stays a piece (Bottom Line, Stratego).
+- [x] A page printed in the design of the deck's cards stays a card where the PDF prints one card a page
+  (LINDDUN GO: 40/40 copies in two backend runs, where an earlier one had 33/40).
 - [x] The results keep their format: `components.schema.json` and `export.schema.json` don't change.
 
 ## Plan
@@ -49,6 +51,8 @@ Success criteria:
    test runs.
 3. [x] Task: describe the inventory and the whole-page read's model in the docs and ADR 0009.
    Check: the docs site builds.
+4. [x] Task: keep pages in the design of the deck's cards as cards when the PDF prints one card a page.
+   Check: two LINDDUN GO runs through `python -m app.extraction run` keep the 7 threat-type cards.
 
 ## Done
 
