@@ -32,7 +32,9 @@ AnalysisFunction = Callable[
     Awaitable[AnalysisResult],
 ]
 ResumeFunction = Callable[[Path, str, str, Steering, EventSink], Awaitable[AnalysisResult]]
-RepairFunction = Callable[[Path, str, str, list[CheckItem], EventSink], Awaitable[AnalysisResult]]
+RepairFunction = Callable[
+    [Path, str, str, list[CheckItem], EventSink, str | None], Awaitable[AnalysisResult]
+]
 
 
 class RunPhases(RunStore):
@@ -184,7 +186,14 @@ class RunPhases(RunStore):
         on_event(
             "repair_started", f"repair {status.analysis_repair_rounds}/{MAX_REPAIR_ROUNDS}: {ids}"
         )
-        return await self.repair(folder, self.settings.analysis_model, session_id, failed, on_event)
+        return await self.repair(
+            folder,
+            self.settings.analysis_model,
+            session_id,
+            failed,
+            on_event,
+            status.analysis_runlog,
+        )
 
 
 def _record_session(status: RunStatus, result: AnalysisResult) -> None:

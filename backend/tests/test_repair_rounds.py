@@ -54,14 +54,20 @@ def test_repair_prompt_lists_the_fail_items_and_no_pass_or_warn_items(tmp_path):
     assert "Fix:" not in prompt
 
 
-def test_repair_prompt_asks_to_update_the_manifest_entry_of_each_changed_file():
+def test_repair_prompt_says_to_fix_the_code_and_run_again_never_to_edit_output():
     prompt = repair_prompt([CheckItem("M7", "not snake_case")])
 
-    assert "Change only what these items need. Leave all other output in out/ as it is." in prompt
     assert (
-        "For every file you change, update its entry in run_manifest.json (bytes, sha256 and "
-        "records) so the manifest matches the files again." in prompt
+        "Fix the engine, the runner or the code that writes the output, and run again what it "
+        "produces. Change parameters if needed." in prompt
     )
+    assert (
+        "Never edit per-game records, zips, ledger batches or computed numbers directly." in prompt
+    )
+    assert "Regenerate the summary files and run_manifest.json from the re-run." in prompt
+    assert "Leave all other output" not in prompt
+    assert "bytes" not in prompt
+    assert "sha256" not in prompt
 
 
 def test_repair_prompt_gives_the_fix_when_the_item_has_one():
@@ -109,6 +115,68 @@ def test_repair_resumes_the_same_session_and_checks_the_output_again(tmp_path, m
     assert (result.validator_exit, result.cost_usd, result.runlog) == (0, 0.4, "RUNLOG: phases=9")
 
 
+def test_repair_reply_without_runlog_checks_with_the_earlier_runlog(tmp_path, monkeypatch):
+    (tmp_path / "out").mkdir()
+    checked = []
+
+    async def fake_query(prompt, options):
+        yield ResultMessage(
+            subtype="success",
+            duration_ms=1,
+            duration_api_ms=1,
+            is_error=False,
+            num_turns=1,
+            session_id="sid",
+            total_cost_usd=0.4,
+            result="Fixed L1.",
+        )
+
+    async def fake_validate(folder, runlog):
+        checked.append(runlog)
+        return 0
+
+    monkeypatch.setattr(session, "query", fake_query)
+    monkeypatch.setattr(session, "validate", fake_validate)
+    failed = [CheckItem("L1", "games_simulated differs", None)]
+
+    result = asyncio.run(
+        repair_analysis(tmp_path, "m", "sid", failed, lambda *_: None, "RUNLOG: first")
+    )
+
+    assert checked == ["RUNLOG: first"]
+    assert result.runlog == "RUNLOG: first"
+
+
+def test_repair_reply_with_a_runlog_uses_its_own(tmp_path, monkeypatch):
+    (tmp_path / "out").mkdir()
+    checked = []
+
+    async def fake_query(prompt, options):
+        yield ResultMessage(
+            subtype="success",
+            duration_ms=1,
+            duration_api_ms=1,
+            is_error=False,
+            num_turns=1,
+            session_id="sid",
+            total_cost_usd=0.4,
+            result="Fixed.\nRUNLOG: second",
+        )
+
+    async def fake_validate(folder, runlog):
+        checked.append(runlog)
+        return 0
+
+    monkeypatch.setattr(session, "query", fake_query)
+    monkeypatch.setattr(session, "validate", fake_validate)
+
+    asyncio.run(
+        repair_analysis(tmp_path, "m", "sid", [CheckItem("L1", "x")], print, "RUNLOG: first")
+    )
+
+    assert checked == ["RUNLOG: second"]
+
+
 # ---------------------------------------------------------------- the run
 
 
@@ -122,17 +190,19 @@ class FakeAnalysis:
 
     Each exit 1 writes a `check.json` with the ids in `failing` of that round at FAIL."""
 
-    def __init__(self, exits, failing=None, is_error=False):
+    def __init__(self, exits, failing=None, is_error=False, repair_runlog="RUNLOG: x"):
         self.exits = list(exits)
         self.failing = list(failing or [["M7", "H7"]] * len(self.exits))
         self.is_error = is_error
+        self.repair_runlog = repair_runlog
         self.repaired = []
+        self.repair_runlogs = []
 
-    def _result(self, folder, session_id, reply, cost):
+    def _result(self, folder, session_id, reply, cost, runlog="RUNLOG: x"):
         exit_code, failing = self.exits.pop(0), self.failing.pop(0)
         if exit_code == 1:
             write_check(folder, failing)
-        return AnalysisResult(session_id, reply, cost, self.is_error, "RUNLOG: x", exit_code)
+        return AnalysisResult(session_id, reply, cost, self.is_error, runlog, exit_code)
 
     async def analyse(self, results, folder, model, timings, focus, on_event, stop_at_b=False):
         if stop_at_b:
@@ -142,9 +212,10 @@ class FakeAnalysis:
     async def resume(self, folder, model, session_id, steering, on_event):
         return self._result(folder, session_id, "Done", 2.0)
 
-    async def repair(self, folder, model, session_id, failed, on_event):
+    async def repair(self, folder, model, session_id, failed, on_event, runlog=None):
         self.repaired.append((session_id, [item.id for item in failed]))
-        return self._result(folder, session_id, "Repaired", 0.5)
+        self.repair_runlogs.append(runlog)
+        return self._result(folder, session_id, "Repaired", 0.5, runlog or self.repair_runlog)
 
 
 def manager(tmp_path, fake):
@@ -188,6 +259,15 @@ def test_failed_output_is_repaired_and_the_run_ends_done(tmp_path):
     assert fake.repaired == [("sid", ["M7", "H7"])]
     assert repair_events(events) == ["repair 1/2: M7, H7"]
     assert events[-1].kind == "run_finished"
+
+
+def test_run_passes_the_earlier_runlog_to_the_repair_and_keeps_it_in_the_status(tmp_path):
+    fake = FakeAnalysis([1, 0], repair_runlog=None)
+
+    status, _ = run_to_end(manager(tmp_path, fake))
+
+    assert fake.repair_runlogs == ["RUNLOG: x"]
+    assert (status.state, status.analysis_runlog) == ("done", "RUNLOG: x")
 
 
 def test_output_that_still_fails_after_two_rounds_fails_the_run_with_the_ids(tmp_path):
@@ -262,7 +342,7 @@ def test_cancelling_during_a_repair_round_cancels_the_run(tmp_path):
     fake = FakeAnalysis([1])
     repairing = asyncio.Event()
 
-    async def endless_repair(folder, model, session_id, failed, on_event):
+    async def endless_repair(folder, model, session_id, failed, on_event, runlog):
         repairing.set()
         await asyncio.Event().wait()
 

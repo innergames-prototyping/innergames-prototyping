@@ -35,7 +35,7 @@ The kit's check of the analysis output, run by the backend after the analysis se
 _Avoid_: Final check (the session's own check in the kit's brief)
 
 **Repair round**:
-A resumed analysis session that fixes the items that failed the output check. A run gets at most two.
+A resumed analysis session that fixes the items that failed the output check, by fixing the code that writes the output and running it again, never by editing run output by hand. A run gets at most two.
 _Avoid_: Retry
 
 ### Game knowledge

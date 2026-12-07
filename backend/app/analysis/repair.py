@@ -54,19 +54,26 @@ def repair_prompt(failed: list[CheckItem]) -> str:
         [
             "The output check of out/ failed on these items:",
             "\n".join(lines),
-            "Change only what these items need. Leave all other output in out/ as it is. "
-            # The output check (M10) compares each file with its manifest entry, so a fixed
-            # file with an old entry fails the next check.
-            "For every file you change, update its entry in run_manifest.json (bytes, sha256 "
-            "and records) so the manifest matches the files again. "
+            "Fix the engine, the runner or the code that writes the output, and run again what it "
+            "produces. Change parameters if needed. Never edit per-game records, zips, ledger "
+            "batches or computed numbers directly. Regenerate the summary files and "
+            "run_manifest.json from the re-run. "
             "Then end your turn with a new RUNLOG line.",
         ]
     )
 
 
 async def repair_analysis(
-    folder: Path, model: str, session_id: str, failed: list[CheckItem], on_event: EventSink
+    folder: Path,
+    model: str,
+    session_id: str,
+    failed: list[CheckItem],
+    on_event: EventSink,
+    runlog: str | None = None,
 ) -> AnalysisResult:
-    """Resumes the session with the failed items. Checks the output again when it ends."""
-    start = SessionStart(repair_prompt(failed), resume=session_id)
+    """Resumes the session with the failed items. Checks the output again when it ends.
+
+    `runlog` is the earlier RUNLOG. A reply without a RUNLOG line falls back to it, so the check
+    still runs L1 to L3."""
+    start = SessionStart(repair_prompt(failed), resume=session_id, earlier_runlog=runlog)
     return await run_session(folder, model, on_event, start)
