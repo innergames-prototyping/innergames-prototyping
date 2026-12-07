@@ -26,6 +26,14 @@ _Avoid_: Parent run, cached run, cache
 The phase that builds a simulation of the game from the extraction results, plays it many times and reports the findings.
 _Avoid_: Simulation (for the whole phase), testing
 
+**Session**:
+One conversation with Claude that a step of a run takes place in, such as the extraction session or the analysis session. A run has several.
+_Avoid_: Run, query
+
+**Reader call**:
+One short call to Claude without tools that answers one prompt, such as the game model proposal or one read of a card or rules region during the extraction.
+_Avoid_: Session, query, completion
+
 **Checkpoint**:
 A point in a run where it can wait for a person to approve or steer it before it continues. A run passes its checkpoints without waiting unless the person who starts it asks to verify.
 _Avoid_: Pause, gate, review step
