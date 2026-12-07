@@ -15,11 +15,7 @@
     ]
   },
   "config": {
-    "target_min": {
-      "2": null,
-      "3": null,
-      "4": null
-    },
+    "target_min": {},
     "target_basis": "<play|session>",
     "tolerance_pct": null,
     "player_counts": [],

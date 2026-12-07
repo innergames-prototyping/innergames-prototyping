@@ -198,15 +198,17 @@ tolerances are rounding only (minutes ±0.011, shares ±0.0025, points ±0.011, 
   events each): raw competitive, extraction competitive and raw cooperative with a target and a
   tolerance, and raw competitive with a target but no tolerance and with no target. All
   **PASSED**, 51 checks, 0 failures.
-- **64 deliberate breakages**, one at a time (`tests/mutation_tests.py`): the 35 from v1.3, 23
-  from v1.4 and 6 from v1.5. v1.5 adds D4 or D7 at a smaller player count than the largest, a
-  verdict, a tolerance share or a missing share over target in a run with a target but no
-  tolerance, and a share over target in a run without a target. v1.4 added D11 or the duration table missing, a PDF in the folder, an unknown
+- **65 cases**, one at a time (`tests/mutation_tests.py`): the 35 from v1.3, 23 from v1.4 and 7
+  from v1.5. v1.5 adds D4 or D7 at a smaller player count than the largest, a verdict, a
+  tolerance share or a missing share over target in a run with a target but no tolerance, a
+  share over target in a run without a target, and a run without a target whose `config` holds
+  the targets as `00g_template_run_manifest.json` gives them (allowed). v1.4 added D11 or the duration table missing, a PDF in the folder, an unknown
   category, headline vs table mismatch, events without `dur`, one game's play time off by a
   minute, a duplicate id in a main batch, more test games ledgered than recorded, a D8 arm on an
   engine without its own baseline, `outcome.mode` missing, four focus items, a wrong spread,
-  RUN-END or a zip listed as game material, and three cooperative-game errors. **All 64 caught**
-  with the expected ID; one allowed case (repeated test ids in `per_game_other`) passes.
+  RUN-END or a zip listed as game material, and three cooperative-game errors. **Every breakage
+  is caught** with the expected ID; the two allowed cases (repeated test ids in `per_game_other`,
+  and the targets from the template) pass.
 - **Real runs:** the v1.3 failures from instrument ambiguity (duplicate test ids, dual
   baselines, vocabulary category) are gone. Earlier real runs fail only on the new v2.3 items and
   on their real problems (engine files missing from the folder, a README.pdf added to the folder,
