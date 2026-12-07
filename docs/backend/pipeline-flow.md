@@ -6,7 +6,10 @@ How one run goes through the backend, from upload to results. Code: `backend/app
 
 ```mermaid
 flowchart TD
-    start["POST /api/v1/runs<br/>files, optional timings, focus, verify"] --> extraction
+    start["POST /api/v1/runs<br/>files, optional timings, focus, verify, new_extraction"] --> source{"Source run with the same key?"}
+    source -- "no, or new_extraction" --> extraction
+    source -- yes --> reuse["Copy rules.md, components.json<br/>from the source run"]
+    reuse --> a
     extraction["Extraction<br/>skill session + extract.py"] --> proposal["propose_model<br/>results/game_model_v1.json"]
     proposal --> a{"A in verify?"}
     a -- yes --> waitA["waiting at checkpoint A<br/>rules.md, components.json"]
@@ -40,6 +43,20 @@ stateDiagram-v2
 ```
 
 A waiting run frees the one-run slot and survives a restart. `continue` returns 409 when the run is not waiting or another run is busy.
+
+## Reuse of an extraction
+
+A run with an analysis does no extraction when an earlier run already extracted the same PDFs (ADR 0014). Code: `backend/app/extraction/reuse.py`.
+
+- Key: a hash of the PDF contents (file names and order ignored), the skill version and the orchestrator model (`INNERGAMES_AGENT_MODEL`). Every run on PDFs records it in `run.json` as `extraction_key`, also a run of `POST /api/v1/extractions`.
+- Source run: a run with the same key, a recorded `skill_version` and `agent_model`, and `results/rules.md` and `results/components.json`. Its extraction finished and it went past checkpoint A if it had one: it is in the analysis phase, or it is `done`. How its analysis ended does not matter. A run that waits at A, or whose extraction failed or was cancelled, is never a source run.
+- A run with `skill_version` and `agent_model` but no `extraction_key`, saved before keys were recorded, gets its key from the PDFs in its `input/`.
+- Choice: a run whose files a person replaced at checkpoint A first (`corrected_at_a` in `run.json`), then the newest.
+- Reuse: the run copies `rules.md` and `components.json` of the source run to its own `results/`, records `source_run` and adds an `extraction_reused` event. It does not copy `game_model_v1.json` and does not save the uploaded PDFs, so its `input/` is empty and `reader_model` is not set. `files` lists the names of the uploads.
+- Checkpoint A: a run that reuses and has `A` in `verify` waits at A with the copied files. Replaced files change only its own copy. Such a run is a source run only when its files were corrected at A. `POST /api/v1/runs/analysis` still refuses `A`.
+- `new_extraction=true` on `POST /api/v1/runs` starts a new extraction although a source run matches. `POST /api/v1/extractions` always extracts.
+
+The lookup reads the `run.json` of every run folder. There is no index.
 
 ## Extraction
 
@@ -156,7 +173,7 @@ The run API is under `/api/v1`. `/openapi.json` describes every call and respons
 
 | Call | What it does |
 | --- | --- |
-| `POST /api/v1/runs` | Starts extraction and analysis |
+| `POST /api/v1/runs` | Starts extraction and analysis, or reuses the extraction of a source run; `new_extraction=true` forces an extraction |
 | `POST /api/v1/runs/analysis` | Starts the analysis on an earlier run's results |
 | `GET /api/v1/runs` | Lists runs |
 | `GET /api/v1/runs/{id}` | Returns the status |
@@ -182,6 +199,7 @@ Every event has `index`, `at`, `kind` and `text`. `kind` is one of the kinds bel
 | `step_started` | The game model proposal starts after the skill session | `propose_model` | |
 | `checkpoint_reached` | The run waits at a checkpoint | The checkpoint | `checkpoint`: `A` or `B` |
 | `checkpoint_continued` | A person approved or steered the run | The checkpoint | `checkpoint`: `A` or `B` |
+| `extraction_reused` | The run uses the extraction of a source run instead of its own | The id of the source run | |
 | `tool_call` | A session calls a tool | The tool and its input | |
 | `text` | A session writes a text block | The text | |
 | `run_finished` | The run is done | `done` | |
@@ -205,10 +223,10 @@ A finished run is its own recording: `run.json`, `events.jsonl` and the output f
   run.json               status
   events.jsonl           events of the whole run
   analysis_request.json  timings and focus from the start
-  input/                 uploaded PDFs
-  work/skill/            the skill session: PDFs, skill copy, its work/ and results/
-  work/proposal.json     cost of the game model proposal
-  results/               rules.md, components.json, game_model_v1.json
+  input/                 uploaded PDFs; empty when the run reuses an extraction
+  work/skill/            the skill session: PDFs, skill copy, its work/ and results/; not when the run reuses
+  work/proposal.json     cost of the game model proposal; not when the run reuses
+  results/               rules.md, components.json, game_model_v1.json; no game_model_v1.json when the run reuses
   analysis/
     00*, 01_*            session input
     events.jsonl         events of the analysis session
