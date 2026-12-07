@@ -115,6 +115,7 @@ def session_options(
         cwd=folder,
         extras=SessionExtras(allowed_tools=TOOLS),
     )
+    # No max_budget_usd, unlike the extraction: the kit's runs go to completion.
     return replace(
         options,
         effort="high",

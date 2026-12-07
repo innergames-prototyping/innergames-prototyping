@@ -105,12 +105,15 @@ The run fails when the session changed its copy of the skill. Cancelling a run s
 
 ## Analysis
 
-One Claude Agent SDK session runs the kit in `analysis-pipeline/`. It writes its own engine, simulates the game and writes the output files.
+One Claude Agent SDK session runs the kit in `analysis-pipeline/`. It writes its own engine, simulates the game and writes the output files. The session starts from the isolated options in `backend/app/claude.py` (ADR 0013), with what the kit needs on top, as the earlier `claude -p` runner started it (#128).
 
 - Prompt: `Read 00a_START_HERE.md and follow it.`
 - System prompt: the Claude Code preset plus `ENVIRONMENT` in `backend/app/analysis/session.py`. With B in `verify`, `CHECKPOINT_NOTE` is added.
 - Model: `INNERGAMES_ANALYSIS_MODEL`, `claude-opus-5-5` by default, effort high
-- Tools: `Bash`, `Read`, `Write`, `Edit`. No user settings, skills or MCP servers.
+- Tools: `Bash`, `Read`, `Write`, `Edit`, in `acceptEdits` mode with `Bash` allowed. No user settings, skills or MCP servers.
+- Guard: the extraction's `PreToolUse` hook (`backend/app/guard.py`), for `analysis/` and `/tmp`, because the rules text comes from the uploaded PDFs and the session runs the Python it writes. Paths that code or variables build at run time are not checked. Replayed over the one recorded analysis session (the earlier `claude -p` runner, kit v5), it refuses 4 of its 55 tool calls, none of which reaches outside the folder.
+- Input: the `00` and `01` files are read-only. The run fails when the session changed, added or removed one.
+- Budget: none, unlike the extraction. The kit's runs go to completion (`AB_prompt_instruments_v5.2.md` §1).
 
 ```mermaid
 flowchart LR
