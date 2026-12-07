@@ -1,7 +1,11 @@
 # check_outputs.py: what it does and how to use it
-Project Pipeline / InnerGames. Validator version 1.4.1 (2026-11-19; 1.4 plus a clearer F3 hint), for output contract v2.3
-(`00b_output_contract.md` in the kit's `system\` folder) and brief v5.1. Kit v5.2 uses the same
-instruction files as v5.1, byte for byte.
+Project Pipeline / InnerGames. Validator version 1.5 (2026-12-07), for output contract v2.4
+(`00b_output_contract.md` in the kit's `system\` folder) and brief v5.3 (kit v5.3).
+
+**What changed in v1.5:** the validator no longer assumes a player count. D4 and D7 are checked
+at the largest player count in `run_manifest.json → config.player_counts`, and
+`p_play_exceeds_target` needs only a target; the tolerance shares and the verdict need a
+tolerance too. Without a target, all of them are `null`.
 
 **What changed in v1.4.1:** only the F3 hint. A file of yours in the run folder (a guide, notes)
 belongs in a subfolder such as `mine\`, which `after_run.py` skips.
