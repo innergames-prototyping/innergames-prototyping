@@ -2,54 +2,17 @@
 
 import asyncio
 import json
-import time
 
 import pytest
-from fake_results import PROPOSAL, write_results
-from fastapi.testclient import TestClient
+from fake_results import write_results
+from reuse_fakes import PDFS, Fakes, finish, manager
 
-from app.analysis.session import AnalysisResult
 from app.extraction import runs as runs_module
-from app.extraction.reader import RecordedReader
 from app.extraction.replay import frame
 from app.extraction.reuse import REUSED_FILES
 from app.extraction.run_models import AnalysisRequest, CheckpointASteering
 from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult
-from app.main import create_app
-from app.settings import Settings
-
-PDFS = {"rules.pdf": b"%PDF-rules", "cards.pdf": b"%PDF-cards"}
-
-
-class Fakes:
-    """The skill and the analysis, counting what they do."""
-
-    def __init__(self):
-        self.extractions = 0
-        self.analysed: list[str] = []
-
-    async def skill(self, ws, settings, on_event):
-        self.extractions += 1
-        write_results(ws)
-        return SkillResult("Extracted.", 0.5, is_error=False)
-
-    async def analyse(self, results, folder, model, timings, focus, on_event, stop_at_b=False):
-        self.analysed.append((results / "rules.md").read_text())
-        return AnalysisResult("sid", "Done", 3.0, False, "RUNLOG: x", 0)
-
-
-def manager(tmp_path, fakes, agent_model="opus"):
-    settings = Settings(tmp_path / "data", agent_model, "haiku")
-    return RunManager(
-        settings, RecordedReader(lambda *_: PROPOSAL), fakes.skill, analyse=fakes.analyse
-    )
-
-
-async def finish(runs, *args, **kwargs):
-    run_id = runs.start(*args, **kwargs).id
-    await runs.wait()
-    return runs.get(run_id)
 
 
 def test_a_second_run_on_the_same_pdfs_reuses_the_extraction(tmp_path):
@@ -179,15 +142,25 @@ def test_a_cancelled_extraction_is_no_source_run(tmp_path):
     assert second.source_run is None
 
 
-@pytest.mark.parametrize("missing", ["skill_version", "agent_model"])
+def save_without(runs, run_id, *fields):
+    """Rewrites `run.json` as a backend that did not record `fields` saved it."""
+    path = runs.settings.runs_dir / run_id / "run.json"
+    saved = json.loads(path.read_text())
+    for field in fields:
+        del saved[field]
+    path.write_text(json.dumps(saved))
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [("skill_version",), ("agent_model",), ("extraction_key", "skill_version")],
+    ids=["no skill version", "no orchestrator model", "no key and no versions"],
+)
 def test_a_run_saved_without_versions_is_no_source_run(tmp_path, missing):
     fakes = Fakes()
     runs = manager(tmp_path, fakes)
-    first = asyncio.run(finish(runs, PDFS, AnalysisRequest()))
-    path = runs.settings.runs_dir / first.id / "run.json"
-    saved = json.loads(path.read_text())
-    del saved[missing]
-    path.write_text(json.dumps(saved))
+    first = asyncio.run(finish(runs, PDFS, AnalysisRequest(), should_extract_again=True))
+    save_without(runs, first.id, *missing)
 
     second = asyncio.run(finish(runs, PDFS, AnalysisRequest()))
 
@@ -195,40 +168,26 @@ def test_a_run_saved_without_versions_is_no_source_run(tmp_path, missing):
     assert fakes.extractions == 2
 
 
+def test_a_run_with_versions_but_no_key_matches_through_its_input_pdfs(tmp_path):
+    fakes = Fakes()
+    runs = manager(tmp_path, fakes)
+    first = asyncio.run(finish(runs, PDFS, AnalysisRequest()))
+    save_without(runs, first.id, "extraction_key")
+    changed = {**PDFS, "cards.pdf": b"%PDF-cards, second edition"}
+
+    renamed = {"b.pdf": PDFS["cards.pdf"], "a.pdf": PDFS["rules.pdf"]}
+
+    other = asyncio.run(finish(runs, changed, AnalysisRequest()))
+    same = asyncio.run(finish(runs, renamed, AnalysisRequest()))
+
+    assert other.source_run is None
+    assert same.source_run == first.id
+    assert fakes.extractions == 2
+
+
 def source_files(runs, run_id):
     results = runs.workspace(run_id).results
     return {name: (results / name).read_bytes() for name in REUSED_FILES}
-
-
-def upload(pdfs):
-    return [("files", (name, data, "application/pdf")) for name, data in pdfs.items()]
-
-
-def test_the_api_reuses_unless_new_extraction_and_extractions_always_extract(tmp_path):
-    fakes = Fakes()
-    runs = manager(tmp_path, fakes)
-
-    def start(client, path, **form):
-        response = client.post(path, files=upload(PDFS), data=form)
-        assert response.status_code == 201, response.text
-        for _ in range(100):
-            status = client.get(f"/api/v1/runs/{response.json()['id']}").json()
-            if status["state"] != "running":
-                return status
-            time.sleep(0.05)
-        raise AssertionError("the run did not end")
-
-    with TestClient(create_app(runs.settings, runs)) as client:
-        first = start(client, "/api/v1/runs")
-        reused = start(client, "/api/v1/runs")
-        forced = start(client, "/api/v1/runs", new_extraction="true")
-        extraction_only = start(client, "/api/v1/extractions")
-
-    assert reused["state"] == "done"
-    assert reused["source_run"] == first["id"]
-    assert (forced["source_run"], extraction_only["source_run"]) == (None, None)
-    assert extraction_only["extraction_key"] == first["extraction_key"]
-    assert fakes.extractions == 3
 
 
 @pytest.mark.parametrize(

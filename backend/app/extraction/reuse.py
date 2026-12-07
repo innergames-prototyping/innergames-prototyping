@@ -2,13 +2,15 @@
 copies that run's `rules.md` and `components.json` instead of extracting them again.
 
 The key of an extraction is the hash of the PDF contents, the skill version and the orchestrator
-model. The run folders are the only store: the lookup reads every `run.json`.
+model. The run folders are the only store: the lookup reads every `run.json`. A run saved before
+keys were recorded gets its key from the PDFs in its `input/`.
 """
 
 import hashlib
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 
 from .run_models import RunStatus
+from .workspace import Workspace
 
 REUSED_FILES = ("rules.md", "components.json")
 """What a run copies from its source run. Not `game_model_v1.json`."""
@@ -23,6 +25,15 @@ def extraction_key(pdfs: Iterable[bytes], skill_version: str, agent_model: str) 
     return key.hexdigest()
 
 
+def run_key(run: RunStatus, workspace: Workspace) -> str | None:
+    """The key in `run.json`. For a run with versions but no stored key, the key of its PDFs."""
+    if run.extraction_key is not None or run.skill_version is None or run.agent_model is None:
+        return run.extraction_key
+    if not workspace.input.is_dir() or not (pdfs := workspace.pdfs()):
+        return None
+    return extraction_key((pdf.read_bytes() for pdf in pdfs), run.skill_version, run.agent_model)
+
+
 def _has_finished_extraction(run: RunStatus) -> bool:
     """The extraction ended with its results and the run went past checkpoint A, if it had one.
     How the analysis ended does not matter."""
@@ -35,18 +46,25 @@ def _has_finished_extraction(run: RunStatus) -> bool:
     return run.phase == "analysis" or run.state == "done"
 
 
-def _is_source_run(run: RunStatus, key: str) -> bool:
+def _is_source_run(run: RunStatus, key: str, key_of: Callable[[RunStatus], str | None]) -> bool:
     return (
-        run.extraction_key == key
-        and run.skill_version is not None
+        run.skill_version is not None
         and run.agent_model is not None
         and _has_finished_extraction(run)
+        # Last: for a run without a stored key, `key_of` reads its PDFs.
+        and key_of(run) == key
     )
 
 
-def find_source_run(runs: Iterable[RunStatus], key: str) -> RunStatus | None:
-    """The run to reuse for `key`: a run corrected at checkpoint A first, then the newest."""
-    matches = [run for run in runs if _is_source_run(run, key)]
+def find_source_run(
+    runs: Iterable[RunStatus],
+    key: str,
+    key_of: Callable[[RunStatus], str | None] = lambda run: run.extraction_key,
+) -> RunStatus | None:
+    """The run to reuse for `key`: a run corrected at checkpoint A first, then the newest.
+
+    `key_of` gives the key of a run; by default the one in its `run.json`."""
+    matches = [run for run in runs if _is_source_run(run, key, key_of)]
     if not matches:
         return None
     return max(matches, key=lambda run: (run.corrected_at_a is not None, run.started))

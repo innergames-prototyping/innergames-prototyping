@@ -24,7 +24,7 @@ from pathlib import Path
 
 from ..analysis.kit import UPSTREAM, AnalysisError, check_designer_numbers, kit_version
 from ..analysis.session import Steering
-from .reuse import REUSED_FILES, extraction_key, find_source_run
+from .reuse import REUSED_FILES, extraction_key, find_source_run, run_key
 from .run_models import (
     AnalysisRequest,
     Checkpoint,
@@ -96,9 +96,7 @@ class RunManager(RunPhases):
             check_designer_numbers(analysis.timings, analysis.focus)
         version = skill_version()
         key = extraction_key(files.values(), version, self.settings.agent_model)
-        source = None
-        if analysis and not should_extract_again:
-            source = find_source_run(self.list_runs(), key)
+        source = self._find_source(key) if analysis and not should_extract_again else None
         workspace = self._new_workspace(files, source)
         status = RunStatus(
             id=workspace.root.name,
@@ -118,6 +116,12 @@ class RunManager(RunPhases):
         )
         self._launch(workspace, status, analysis)
         return status
+
+    def _find_source(self, key: str) -> RunStatus | None:
+        """The source run for `key`, also among the runs saved before keys were recorded."""
+        return find_source_run(
+            self.list_runs(), key, lambda run: run_key(run, Workspace(self._folder(run.id)))
+        )
 
     def _new_workspace(self, files: dict[str, bytes], source: RunStatus | None) -> Workspace:
         """A run folder with the uploaded PDFs, or with the extraction results of `source`."""
