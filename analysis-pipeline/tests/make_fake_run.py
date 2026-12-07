@@ -1,5 +1,5 @@
 """Build a small synthetic run folder that follows output contract v2.4 exactly.
-Used only to test check_outputs.py. Percentiles here come from numpy, independently of the checker.
+Used only to test check_outputs.py and playtime_recompute.py. Percentiles here come from numpy, independently of the checker.
 usage: python make_fake_run.py <out_folder> [raw|extraction] [competitive|cooperative] [tolerance|no_tolerance|no_target]"""
 import hashlib, json, os, random, sys, zipfile
 import numpy as np
