@@ -1,7 +1,8 @@
 """The analysis kit in `analysis-pipeline/`, and the folder an analysis session works in.
 
 The kit's eight instruction files are copied byte-identical, after a check against the kit's hash
-list. The extraction results and the designer numbers go next to them as the `01_*` files.
+list. The extraction results and the designer numbers go next to them as the `01_*` files. These
+are the session's input: they are read-only, and a session that changed them fails.
 """
 
 import hashlib
@@ -15,6 +16,8 @@ KIT = Path(__file__).resolve().parents[3] / "analysis-pipeline"
 UPSTREAM = {"rules.md": "01_rules.txt", "components.json": "01_components.json"}
 """The extraction results the analysis reads, and their names in the folder."""
 SCHEMAS = {"01_timings.json": "timings_v1", "01_focus.json": "focus_v1"}
+INPUTS = "0[01]*"
+"""The session's input files: the kit's `00` files and the `01` files."""
 
 
 class AnalysisError(Exception):
@@ -45,6 +48,34 @@ def check_designer_numbers(timings: JsonObject | None, focus: JsonObject | None)
             raise AnalysisError(f"{name} needs schema {SCHEMAS[name]}")
 
 
+def _read_only(path: Path) -> None:
+    path.chmod(path.stat().st_mode & ~0o222)
+
+
+def write_input(path: Path, text: str) -> None:
+    """Writes a read-only `01` file, in place of an earlier read-only one."""
+    path.unlink(missing_ok=True)
+    path.write_text(text)
+    _read_only(path)
+
+
+def input_hashes(folder: Path) -> dict[str, str]:
+    """The sha256 of each input file in `folder`, by name."""
+    return {
+        path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in folder.glob(INPUTS)
+        if path.is_file()
+    }
+
+
+def changed_inputs(folder: Path, before: dict[str, str]) -> list[str]:
+    """The input files that changed, appeared or went missing since `before`."""
+    after = input_hashes(folder)
+    return sorted(
+        name for name in before.keys() | after.keys() if before.get(name) != after.get(name)
+    )
+
+
 def prepare(
     folder: Path,
     rules: Path,
@@ -59,8 +90,10 @@ def prepare(
     folder.mkdir(parents=True, exist_ok=False)
     for file in kit_files:
         shutil.copy(file, folder)
-    shutil.copy(rules, folder / "01_rules.txt")
-    shutil.copy(components, folder / "01_components.json")
+        _read_only(folder / file.name)
+    for source, name in ((rules, "01_rules.txt"), (components, "01_components.json")):
+        shutil.copy(source, folder / name)
+        _read_only(folder / name)
     for name, data in designer.items():
         if data is not None:
-            (folder / name).write_text(json.dumps(data, ensure_ascii=False, indent=1))
+            write_input(folder / name, json.dumps(data, ensure_ascii=False, indent=1))

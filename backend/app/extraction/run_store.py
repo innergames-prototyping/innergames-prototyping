@@ -35,13 +35,17 @@ class RunStore:
 
     def list_runs(self) -> list[RunStatus]:
         """All runs, newest first."""
+        return [self.get(run_id) for run_id in self._run_ids()]
+
+    def _run_ids(self) -> list[str]:
+        """The ids of the run folders with a `run.json`, newest first."""
         if not self.settings.runs_dir.exists():
             return []
         ids = sorted(
             (path.name for path in self.settings.runs_dir.iterdir() if RUN_ID.match(path.name)),
             reverse=True,
         )
-        return [self.get(run_id) for run_id in ids if (self._folder(run_id) / "run.json").exists()]
+        return [run_id for run_id in ids if (self._folder(run_id) / "run.json").exists()]
 
     def events(self, run_id: str, after: int = 0) -> list[RunEvent]:
         self.get(run_id)

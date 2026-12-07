@@ -12,7 +12,7 @@ import json
 import os
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -26,9 +26,19 @@ from claude_agent_sdk import (
     query,
 )
 
-from ..claude import ISOLATED_ENV, MAX_MESSAGE_BYTES
+from ..claude import SessionExtras, isolated_options
+from ..guard import guard
 from ..json_types import JsonObject
-from .kit import KIT, UPSTREAM, AnalysisError, check_designer_numbers, prepare
+from .kit import (
+    KIT,
+    UPSTREAM,
+    AnalysisError,
+    changed_inputs,
+    check_designer_numbers,
+    input_hashes,
+    prepare,
+    write_input,
+)
 
 PROMPT = "Read 00a_START_HERE.md and follow it."
 ENVIRONMENT = (
@@ -38,7 +48,9 @@ ENVIRONMENT = (
     "the working directory. There is no delivery tool: a file is delivered once it is in out/. "
     "Do the final check of the output contract's §3.1, skip §3.2 and §3.3, and in the RUNLOG "
     "report files_failed=none unless a file is missing and files_written as §3.4 says. python3 "
-    "is on the PATH, with the standard library only."
+    "is on the PATH, with the standard library only. The 00 and 01 files are read-only: don't "
+    "change their permissions, move or delete them, or the run fails. Tool calls that name a path "
+    "outside the working directory and /tmp are refused."
 )
 CHECKPOINT_LINE = "CHECKPOINT B"
 CHECKPOINT_NOTE = (
@@ -49,6 +61,7 @@ CHECKPOINT_NOTE = (
     "a RUNLOG line then. A later message tells you to continue."
 )
 CHECKPOINT_FILES = ["D01_rules_dossier.md", "D03_duration_table.json"]
+TOOLS = ["Bash", "Read", "Write", "Edit"]
 
 SessionEventKind = Literal["tool_call", "text"]
 EventSink = Callable[[SessionEventKind, str], None]
@@ -95,24 +108,26 @@ async def analyse_results(
 def session_options(
     folder: Path, model: str, resume: str | None = None, stop_at_b: bool = False
 ) -> ClaudeAgentOptions:
-    """Isolated like every app session, but with the file and shell tools the kit needs."""
-    return ClaudeAgentOptions(
+    """The isolated options of `claude.py` with the file and shell tools the kit needs."""
+    options = isolated_options(
         system_prompt={
             "type": "preset",
             "preset": "claude_code",
             "append": ENVIRONMENT + (CHECKPOINT_NOTE if stop_at_b else ""),
         },
         model=model,
-        effort="high",
         cwd=folder,
-        setting_sources=[],
-        strict_mcp_config=True,
-        tools=["Bash", "Read", "Write", "Edit"],
-        allowed_tools=["Bash", "Read", "Write", "Edit"],
+        extras=SessionExtras(allowed_tools=TOOLS),
+    )
+    # No max_budget_usd, unlike the extraction: the kit's runs go to completion.
+    return replace(
+        options,
+        effort="high",
+        tools=list(TOOLS),
         permission_mode="acceptEdits",
-        env={**ISOLATED_ENV, "PYTHONDONTWRITEBYTECODE": "1"},
+        hooks={"PreToolUse": [guard(folder.resolve())]},
+        env={**options.env, "PYTHONDONTWRITEBYTECODE": "1"},
         extra_args={"safe-mode": None, "no-chrome": None, "disable-slash-commands": None},
-        max_buffer_size=MAX_MESSAGE_BYTES,
         resume=resume,
     )
 
@@ -125,6 +140,8 @@ class SessionStart:
     resume: str | None = None
     stop_at_b: bool = False
     """Ask the session to stop at checkpoint B."""
+    earlier_runlog: str | None = None
+    """The RUNLOG of the earlier session. Used when the reply has none, so the check keeps L1-L3."""
 
 
 NEW_SESSION = SessionStart()
@@ -155,6 +172,7 @@ async def run_session(
 
     Raises `AnalysisError` when the session ends without a result."""
     session_log = _SessionLog(folder, on_event)
+    inputs = input_hashes(folder)
     reply, result = "", None
     options = session_options(folder, model, start.resume, start.stop_at_b)
     async for message in query(prompt=start.prompt, options=options):
@@ -165,9 +183,19 @@ async def run_session(
     if result is None:
         raise AnalysisError("the session ended without a result")
     final = result.result or reply
-    runlog = find_runlog(final)
+    reply_runlog = find_runlog(final)
+    runlog = reply_runlog or start.earlier_runlog
+    if changed := changed_inputs(folder, inputs):
+        return AnalysisResult(
+            session_id=result.session_id,
+            reply=f"the session changed its input files: {', '.join(changed)}\n\n{final}".strip(),
+            cost_usd=result.total_cost_usd or 0.0,
+            is_error=True,
+            runlog=runlog,
+            validator_exit=None,
+        )
     at_checkpoint = (
-        start.stop_at_b and not result.is_error and is_at_checkpoint(folder, final, runlog)
+        start.stop_at_b and not result.is_error and is_at_checkpoint(folder, final, reply_runlog)
     )
     exit_code = None
     if not at_checkpoint and (folder / "out").is_dir():
@@ -235,11 +263,11 @@ def apply_steering(folder: Path, steering: Steering) -> str:
     if steering.timings is not None:
         path = folder / "01_timings.json"
         merged = _merged_timings(path, steering.timings)
-        path.write_text(json.dumps(merged, ensure_ascii=False, indent=1))
+        write_input(path, json.dumps(merged, ensure_ascii=False, indent=1))
         parts.append("01_timings.json changed. Read it again and update D3 before you simulate.")
     if steering.focus is not None:
-        (folder / "01_focus.json").write_text(
-            json.dumps(steering.focus, ensure_ascii=False, indent=1)
+        write_input(
+            folder / "01_focus.json", json.dumps(steering.focus, ensure_ascii=False, indent=1)
         )
         parts.append("01_focus.json changed. Read it again and use its focus items.")
     if steering.answers:

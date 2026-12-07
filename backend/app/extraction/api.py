@@ -144,14 +144,16 @@ async def start_run(
     timings: Annotated[str | None, Form()] = None,
     focus: Annotated[str | None, Form()] = None,
     verify: Annotated[list[Checkpoint] | None, Form()] = None,
+    new_extraction: Annotated[bool, Form()] = False,
 ) -> RunStatus:
-    """Starts one run: extraction, then analysis."""
+    """Starts one run: extraction, then analysis. The extraction of a source run on the same PDFs
+    is reused, unless `new_extraction` is true."""
     analysis = AnalysisRequest(_designer_json("timings", timings), _designer_json("focus", focus))
     uploads = [(Path(upload.filename or "").name, await upload.read()) for upload in files]
     if refused := refused_files(uploads):
         raise HTTPException(400, f"Only PDF files (real PDFs) are accepted. Refused: {refused}")
     try:
-        return _runs(request).start(dict(uploads), analysis, verify)
+        return _runs(request).start(dict(uploads), analysis, verify, new_extraction)
     except RunBusyError as error:
         raise HTTPException(409, str(error)) from error
     except AnalysisError as error:

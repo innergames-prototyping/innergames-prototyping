@@ -49,12 +49,19 @@ class RunStatus(BaseModel):
     checkpoint_files: list[str] = []
     """What the person reviews at the checkpoint, relative to the run folder."""
     source_run: str | None = None
-    """The earlier run whose extraction results this analysis uses."""
+    """The earlier run whose extraction results this run uses instead of its own extraction."""
+    extraction_key: str | None = None
+    """Hash of the PDF contents, skill version and orchestrator model (`reuse.extraction_key`).
+    None in runs that do only the analysis, and in runs saved before keys were recorded."""
+    corrected_at_a: datetime | None = None
+    """When a person replaced `rules.md` or `components.json` at checkpoint A."""
     analysis_session_id: str | None = None
     analysis_cost_usd: float = 0.0
     analysis_runlog: str | None = None
     analysis_validator: int | None = None
     """Exit code of the kit's validator: 0 passed, 1 failed, 2 could not finish."""
+    analysis_repair_rounds: int = 0
+    """Repair rounds after a failed output check: resumed sessions that fix the failed items."""
     # What made the run's results. None when the run did not use it, and in runs saved before
     # these were recorded.
     skill_version: str | None = None
@@ -91,8 +98,10 @@ EventKind = Literal[
     "step_started",
     "checkpoint_reached",
     "checkpoint_continued",
+    "extraction_reused",
     "tool_call",
     "text",
+    "repair_started",
     "run_finished",
     "run_failed",
     "run_cancelled",

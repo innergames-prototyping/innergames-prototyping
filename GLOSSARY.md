@@ -11,12 +11,16 @@ One pass of the pipeline over one game's uploaded files, from upload to results.
 _Avoid_: Job, session, extraction (for the whole pass)
 
 **Phase**:
-A part of a run with its own inputs and results. A run has two phases: extraction, then analysis.
+A part of a run with its own inputs and results. A run has two phases: extraction, then analysis. A run with a source run does no extraction of its own.
 _Avoid_: Stage, step
 
 **Extraction**:
 The phase that turns a game's PDFs and images into the rules text and the component list.
 _Avoid_: Import, parsing
+
+**Source run**:
+The earlier run whose extraction a run uses instead of extracting the same PDFs again. When a person corrected that extraction at the checkpoint after extraction, the corrected version is the one used.
+_Avoid_: Parent run, cached run, cache
 
 **Analysis**:
 The phase that builds a simulation of the game from the extraction results, plays it many times and reports the findings.
@@ -29,6 +33,14 @@ _Avoid_: Pause, gate, review step
 **Steering**:
 What a person gives at a checkpoint to change how the run continues. At the checkpoint after extraction it is a corrected rules text or component list. At the checkpoint before the simulation it is extra designer numbers, answers to designer questions and a note.
 _Avoid_: Feedback, correction, override
+
+**Output check**:
+The kit's check of the analysis output, run by the backend after the analysis session ends its turn.
+_Avoid_: Final check (the session's own check in the kit's brief)
+
+**Repair round**:
+A resumed analysis session that fixes the items that failed the output check, by fixing the code that writes the output and running it again, never by editing run output by hand. A run gets at most two.
+_Avoid_: Retry
 
 ### Game knowledge
 

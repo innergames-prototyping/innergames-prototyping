@@ -1,0 +1,397 @@
+{
+ "tool": "1.4.1 (contract v2.3, brief v5.1)",
+ "folder": "analysis/out",
+ "result": "FAILED",
+ "counts": {
+  "PASS": 52,
+  "FAIL": 2,
+  "WARN": 1
+ },
+ "items": [
+  {
+   "section": "1 Files",
+   "id": "F1",
+   "level": "PASS",
+   "message": "folder is flat (no subfolders)",
+   "fix": null
+  },
+  {
+   "section": "1 Files",
+   "id": "F2",
+   "level": "PASS",
+   "message": "all 26 fixed-name files present",
+   "fix": null
+  },
+  {
+   "section": "1 Files",
+   "id": "F2e",
+   "level": "PASS",
+   "message": "engine files present: ['D02_engine_v1.py', 'D02_engine_v2.py']",
+   "fix": null
+  },
+  {
+   "section": "1 Files",
+   "id": "F3",
+   "level": "PASS",
+   "message": "no extra files",
+   "fix": null
+  },
+  {
+   "section": "3 JSON files",
+   "id": "J1",
+   "level": "PASS",
+   "message": "run_manifest.json: valid strict JSON",
+   "fix": null
+  },
+  {
+   "section": "3 JSON files",
+   "id": "J2",
+   "level": "PASS",
+   "message": "headline.json: valid strict JSON",
+   "fix": null
+  },
+  {
+   "section": "3 JSON files",
+   "id": "J3",
+   "level": "PASS",
+   "message": "summary.json: valid strict JSON",
+   "fix": null
+  },
+  {
+   "section": "3 JSON files",
+   "id": "J4",
+   "level": "PASS",
+   "message": "D01_board_layout.json: valid strict JSON",
+   "fix": null
+  },
+  {
+   "section": "3 JSON files",
+   "id": "J5",
+   "level": "PASS",
+   "message": "D03_duration_table.json: valid strict JSON",
+   "fix": null
+  },
+  {
+   "section": "2 Text files",
+   "id": "T4",
+   "level": "PASS",
+   "message": "REPORT.md has 1032 words (limit: under 1,200)",
+   "fix": null
+  },
+  {
+   "section": "2 Text files",
+   "id": "T1",
+   "level": "PASS",
+   "message": "14 Markdown/Python file(s) present and read: UTF-8, not empty",
+   "fix": null
+  },
+  {
+   "section": "4 Manifest",
+   "id": "M1",
+   "level": "PASS",
+   "message": "no run_id/condition fields",
+   "fix": null
+  },
+  {
+   "section": "4 Manifest",
+   "id": "M1c",
+   "level": "PASS",
+   "message": "run.d1_source = extraction; upstream ['01_rules.txt', '01_components.json']; user inputs none",
+   "fix": null
+  },
+  {
+   "section": "4 Manifest",
+   "id": "M1b",
+   "level": "PASS",
+   "message": "run.game_material_files lists 0 file(s)",
+   "fix": null
+  },
+  {
+   "section": "4 Manifest",
+   "id": "M2",
+   "level": "PASS",
+   "message": "26 ledger entries, all with exactly the fixed keys",
+   "fix": null
+  },
+  {
+   "section": "4 Manifest",
+   "id": "M3",
+   "level": "PASS",
+   "message": "all ledger values use the fixed strings",
+   "fix": null
+  },
+  {
+   "section": "4 Manifest",
+   "id": "M4",
+   "level": "PASS",
+   "message": "totals match the ledger: games_executed 9,651, games_new 9,622",
+   "fix": null
+  },
+  {
+   "section": "4 Manifest",
+   "id": "M5",
+   "level": "PASS",
+   "message": "engine files match manifest versions (v1, v2)",
+   "fix": null
+  },
+  {
+   "section": "4 Manifest",
+   "id": "M6",
+   "level": "PASS",
+   "message": "vocabulary uses only fixed categories (17 of 17)",
+   "fix": null
+  },
+  {
+   "section": "4 Manifest",
+   "id": "M7",
+   "level": "FAIL",
+   "message": "1 names are not lowercase snake_case: ['sources:6_sided_dice']",
+   "fix": null
+  },
+  {
+   "section": "4 Manifest",
+   "id": "M8",
+   "level": "WARN",
+   "message": "2 names declared in more than one category (check they mean the same thing): {'setup': ['phases', 'event_types'], 'teardown': ['phases', 'event_types']}",
+   "fix": null
+  },
+  {
+   "section": "5 Per-game data",
+   "id": "Z5",
+   "level": "PASS",
+   "message": "per_game_D04.jsonl.zip: one member, 1,001 valid JSON lines",
+   "fix": null
+  },
+  {
+   "section": "5 Per-game data",
+   "id": "Z5",
+   "level": "PASS",
+   "message": "per_game_D05.jsonl.zip: one member, 3,000 valid JSON lines",
+   "fix": null
+  },
+  {
+   "section": "5 Per-game data",
+   "id": "Z5",
+   "level": "PASS",
+   "message": "per_game_D07.jsonl.zip: one member, 1,000 valid JSON lines",
+   "fix": null
+  },
+  {
+   "section": "5 Per-game data",
+   "id": "Z5",
+   "level": "PASS",
+   "message": "per_game_D08.jsonl.zip: one member, 4,000 valid JSON lines",
+   "fix": null
+  },
+  {
+   "section": "5 Per-game data",
+   "id": "Z5",
+   "level": "PASS",
+   "message": "per_game_other.jsonl.zip: one member, 650 valid JSON lines",
+   "fix": null
+  },
+  {
+   "section": "5 Per-game data",
+   "id": "P1",
+   "level": "PASS",
+   "message": "9,651 per-game records: ids unique and well-formed, fixed strings used, purposes in the right files",
+   "fix": null
+  },
+  {
+   "section": "5 Per-game data",
+   "id": "P2",
+   "level": "PASS",
+   "message": "every ledger batch matches its per-game records (9,651 games)",
+   "fix": null
+  },
+  {
+   "section": "5 Per-game data",
+   "id": "P3",
+   "level": "PASS",
+   "message": "every record's seed lies in its ledger batch's seed range",
+   "fix": null
+  },
+  {
+   "section": "6 Sample sizes",
+   "id": "S1",
+   "level": "PASS",
+   "message": "sample sizes as briefed; 9 D8 arms × 400, each on its own engine version's baseline seeds",
+   "fix": null
+  },
+  {
+   "section": "7 Event logs",
+   "id": "Z5",
+   "level": "PASS",
+   "message": "events_D04.jsonl.zip: one member, 224,009 valid JSON lines",
+   "fix": null
+  },
+  {
+   "section": "7 Event logs",
+   "id": "E3",
+   "level": "PASS",
+   "message": "events_D04.jsonl.zip: events present for all 1,001 required games",
+   "fix": null
+  },
+  {
+   "section": "7 Event logs",
+   "id": "Z5",
+   "level": "PASS",
+   "message": "events_D05.jsonl.zip: one member, 600,404 valid JSON lines",
+   "fix": null
+  },
+  {
+   "section": "7 Event logs",
+   "id": "E3",
+   "level": "PASS",
+   "message": "events_D05.jsonl.zip: events present for all 3,000 required games",
+   "fix": null
+  },
+  {
+   "section": "7 Event logs",
+   "id": "Z5",
+   "level": "PASS",
+   "message": "events_D07.jsonl.zip: one member, 223,773 valid JSON lines",
+   "fix": null
+  },
+  {
+   "section": "7 Event logs",
+   "id": "E3",
+   "level": "PASS",
+   "message": "events_D07.jsonl.zip: events present for all 1,000 required games",
+   "fix": null
+  },
+  {
+   "section": "7 Event logs",
+   "id": "Z5",
+   "level": "PASS",
+   "message": "events_D08.jsonl.zip: one member, 210,744 valid JSON lines",
+   "fix": null
+  },
+  {
+   "section": "7 Event logs",
+   "id": "E3",
+   "level": "PASS",
+   "message": "events_D08.jsonl.zip: events present for all 1,000 required games",
+   "fix": null
+  },
+  {
+   "section": "4 Manifest",
+   "id": "M9",
+   "level": "PASS",
+   "message": "files list names all 27 files",
+   "fix": null
+  },
+  {
+   "section": "4 Manifest",
+   "id": "M10",
+   "level": "PASS",
+   "message": "every listed file matches its size, sha256 and record count",
+   "fix": null
+  },
+  {
+   "section": "8 headline.json",
+   "id": "H1",
+   "level": "PASS",
+   "message": "top-level keys exactly as in the template",
+   "fix": null
+  },
+  {
+   "section": "8 headline.json",
+   "id": "H2",
+   "level": "PASS",
+   "message": "player counts and targets match the manifest",
+   "fix": null
+  },
+  {
+   "section": "8 headline.json",
+   "id": "H4",
+   "level": "PASS",
+   "message": "playtime and outcome for 3 player count(s) match a recompute from per_game_D05 and match summary.json",
+   "fix": null
+  },
+  {
+   "section": "8 headline.json",
+   "id": "H5",
+   "level": "PASS",
+   "message": "d4_single_game matches the D4 records",
+   "fix": null
+  },
+  {
+   "section": "8 headline.json",
+   "id": "H6",
+   "level": "PASS",
+   "message": "d7_audit medians match the D4 and D7 records",
+   "fix": null
+  },
+  {
+   "section": "8 headline.json",
+   "id": "H7",
+   "level": "FAIL",
+   "message": "9 D8 problem(s): ['R-I1a: score_diff.ci95 missing', 'R-I2a: score_diff.ci95 missing', 'R-I3a: score_diff.ci95 missing', 'R-I4a: score_diff.ci95 missing', 'R-I5a: score_diff.ci95 missing', 'R-I6a: score_diff.ci95 missing', 'R-I7a: score_diff.ci95 missing', 'R-I8a: score_diff.ci95 missing', 'R-I11a: score_diff.ci95 missing']",
+   "fix": null
+  },
+  {
+   "section": "8 headline.json",
+   "id": "H8",
+   "level": "PASS",
+   "message": "11 interpretations, 5 designer questions, 20 duration rows: consistent",
+   "fix": null
+  },
+  {
+   "section": "8 headline.json",
+   "id": "H9",
+   "level": "PASS",
+   "message": "1 focus item(s): names declared, metrics fit the outcome mode, spreads consistent",
+   "fix": null
+  },
+  {
+   "section": "10 Durations",
+   "id": "D1",
+   "level": "PASS",
+   "message": "D03_duration_table.json: 20 rows, categories and sources from the fixed lists",
+   "fix": null
+  },
+  {
+   "section": "10 Durations",
+   "id": "D2",
+   "level": "PASS",
+   "message": "headline.duration_table matches D03_duration_table.json",
+   "fix": null
+  },
+  {
+   "section": "10 Durations",
+   "id": "D3",
+   "level": "PASS",
+   "message": "headline.timings agrees with the table's value sources and scale factors",
+   "fix": null
+  },
+  {
+   "section": "10 Durations",
+   "id": "D4",
+   "level": "PASS",
+   "message": "play_min (low/typical/high) of all 3,000 D5 games reproduced from their events and the duration table",
+   "fix": null
+  },
+  {
+   "section": "9 RUNLOG",
+   "id": "L1",
+   "level": "PASS",
+   "message": "games_simulated = manifest total (9651)",
+   "fix": null
+  },
+  {
+   "section": "9 RUNLOG",
+   "id": "L3",
+   "level": "PASS",
+   "message": "files_failed=none",
+   "fix": null
+  },
+  {
+   "section": "9 RUNLOG",
+   "id": "L2",
+   "level": "PASS",
+   "message": "files_written lists exactly the contract files in order",
+   "fix": null
+  }
+ ]
+}
