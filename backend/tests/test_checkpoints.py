@@ -289,8 +289,11 @@ def test_run_with_analysis_shows_its_versions_and_models(tmp_path):
 
     with TestClient(create_app(runs.settings, runs)) as client:
         run_id = client.post("/api/v1/runs", files=[("files", ("a.pdf", b"%PDF-x"))]).json()["id"]
-        asyncio.run(runs.wait())
-        status = client.get(f"/api/v1/runs/{run_id}").json()
+        for _ in range(200):
+            status = client.get(f"/api/v1/runs/{run_id}").json()
+            if status["state"] != "running":
+                break
+            asyncio.run(asyncio.sleep(0.01))
 
     assert status["state"] == "done"
     assert status["skill_version"] == skill_version()
