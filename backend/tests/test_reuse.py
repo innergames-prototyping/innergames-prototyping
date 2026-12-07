@@ -185,6 +185,25 @@ def test_a_run_with_versions_but_no_key_matches_through_its_input_pdfs(tmp_path)
     assert fakes.extractions == 2
 
 
+def test_an_unreadable_run_or_pdf_is_no_source_run_and_does_not_stop_a_run(tmp_path):
+    fakes = Fakes()
+    runs = manager(tmp_path, fakes)
+    cut = asyncio.run(finish(runs, PDFS, AnalysisRequest()))
+    keyless = asyncio.run(finish(runs, PDFS, AnalysisRequest(), should_extract_again=True))
+    run_json = runs.settings.runs_dir / cut.id / "run.json"
+    # A backend killed while it wrote run.json leaves it cut off.
+    run_json.write_text(run_json.read_text()[:40])
+    save_without(runs, keyless.id, "extraction_key")
+    pdf = runs.workspace(keyless.id).input / "cards.pdf"
+    pdf.unlink()
+    pdf.symlink_to(tmp_path / "gone.pdf")
+
+    run = asyncio.run(finish(runs, PDFS, AnalysisRequest()))
+
+    assert (run.state, run.source_run) == ("done", None)
+    assert fakes.extractions == 3
+
+
 def source_files(runs, run_id):
     results = runs.workspace(run_id).results
     return {name: (results / name).read_bytes() for name in REUSED_FILES}

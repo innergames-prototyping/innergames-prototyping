@@ -17,8 +17,10 @@ and saving runs on disk in `run_store.py`, and the phases of a running run in `r
 
 import asyncio
 import json
+import logging
 import secrets
 import shutil
+from collections.abc import Iterator
 from functools import partial
 from pathlib import Path
 
@@ -38,6 +40,8 @@ from .run_store import EventLog, now
 from .skill import EventSink, skill_version
 from .work_files import load_analysis_request
 from .workspace import ExtractionError, Workspace, save_json
+
+log = logging.getLogger(__name__)
 
 REQUEST_FILE = "analysis_request.json"
 
@@ -120,8 +124,19 @@ class RunManager(RunPhases):
     def _find_source(self, key: str) -> RunStatus | None:
         """The source run for `key`, also among the runs saved before keys were recorded."""
         return find_source_run(
-            self.list_runs(), key, lambda run: run_key(run, Workspace(self._folder(run.id)))
+            self._readable_runs(), key, lambda run: run_key(run, Workspace(self._folder(run.id)))
         )
+
+    def _readable_runs(self) -> Iterator[RunStatus]:
+        """The runs whose `run.json` reads. A backend killed mid-write leaves a cut-off file: that
+        run is no source run, and it must not stop new runs from starting."""
+        for run_id in self._run_ids():
+            try:
+                yield self.get(run_id)
+            except ValueError as error:
+                log.warning(
+                    "run %s is no source run: its run.json does not read: %s", run_id, error
+                )
 
     def _new_workspace(self, files: dict[str, bytes], source: RunStatus | None) -> Workspace:
         """A run folder with the uploaded PDFs, or with the extraction results of `source`."""

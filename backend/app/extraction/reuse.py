@@ -31,7 +31,12 @@ def run_key(run: RunStatus, workspace: Workspace) -> str | None:
         return run.extraction_key
     if not workspace.input.is_dir() or not (pdfs := workspace.pdfs()):
         return None
-    return extraction_key((pdf.read_bytes() for pdf in pdfs), run.skill_version, run.agent_model)
+    try:
+        contents = [pdf.read_bytes() for pdf in pdfs]
+    except OSError:
+        # A PDF that does not read gives no key, so the run is no source run.
+        return None
+    return extraction_key(contents, run.skill_version, run.agent_model)
 
 
 def _has_finished_extraction(run: RunStatus) -> bool:
