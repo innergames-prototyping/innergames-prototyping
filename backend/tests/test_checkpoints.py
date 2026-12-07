@@ -1,5 +1,6 @@
 import asyncio
 import json
+import stat
 
 import pytest
 from fake_results import PROPOSAL, write_results
@@ -11,6 +12,7 @@ from app.analysis.session import (
     Steering,
     apply_steering,
     is_at_checkpoint,
+    prepare,
 )
 from app.extraction.reader import RecordedReader
 from app.extraction.run_models import (
@@ -180,6 +182,20 @@ def test_steering_merges_timings_and_builds_the_message(tmp_path):
     assert set(merged["categories"]) == {"move", "setup"}
     assert len(merged["sessions"]) == 2
     assert "Doors stay open" in message and "Check the boss" in message
+
+
+def test_steering_replaces_read_only_designer_numbers(tmp_path):
+    rules, components = tmp_path / "rules.md", tmp_path / "components.json"
+    rules.write_text("# Rules")
+    components.write_text("{}")
+    folder = tmp_path / "analysis"
+    prepare(folder, rules, components, focus={"schema": "focus_v1", "items": []})
+
+    apply_steering(folder, Steering(focus={"schema": "focus_v1", "items": ["boss"]}))
+
+    focus = folder / "01_focus.json"
+    assert json.loads(focus.read_text())["items"] == ["boss"]
+    assert not focus.stat().st_mode & stat.S_IWUSR
 
 
 def test_checkpoint_needs_the_marker_and_the_files(tmp_path):

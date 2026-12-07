@@ -28,7 +28,16 @@ from claude_agent_sdk import (
 from ..claude import SessionExtras, isolated_options
 from ..guard import guard
 from ..json_types import JsonObject
-from .kit import KIT, UPSTREAM, AnalysisError, check_designer_numbers, prepare
+from .kit import (
+    KIT,
+    UPSTREAM,
+    AnalysisError,
+    changed_inputs,
+    check_designer_numbers,
+    input_hashes,
+    prepare,
+    write_input,
+)
 
 PROMPT = "Read 00a_START_HERE.md and follow it."
 ENVIRONMENT = (
@@ -156,6 +165,7 @@ async def run_session(
 
     Raises `AnalysisError` when the session ends without a result."""
     session_log = _SessionLog(folder, on_event)
+    inputs = input_hashes(folder)
     reply, result = "", None
     options = session_options(folder, model, start.resume, start.stop_at_b)
     async for message in query(prompt=start.prompt, options=options):
@@ -167,6 +177,15 @@ async def run_session(
         raise AnalysisError("the session ended without a result")
     final = result.result or reply
     runlog = find_runlog(final)
+    if changed := changed_inputs(folder, inputs):
+        return AnalysisResult(
+            session_id=result.session_id,
+            reply=f"the session changed its input files: {', '.join(changed)}\n\n{final}".strip(),
+            cost_usd=result.total_cost_usd or 0.0,
+            is_error=True,
+            runlog=runlog,
+            validator_exit=None,
+        )
     at_checkpoint = (
         start.stop_at_b and not result.is_error and is_at_checkpoint(folder, final, runlog)
     )
@@ -236,11 +255,11 @@ def apply_steering(folder: Path, steering: Steering) -> str:
     if steering.timings is not None:
         path = folder / "01_timings.json"
         merged = _merged_timings(path, steering.timings)
-        path.write_text(json.dumps(merged, ensure_ascii=False, indent=1))
+        write_input(path, json.dumps(merged, ensure_ascii=False, indent=1))
         parts.append("01_timings.json changed. Read it again and update D3 before you simulate.")
     if steering.focus is not None:
-        (folder / "01_focus.json").write_text(
-            json.dumps(steering.focus, ensure_ascii=False, indent=1)
+        write_input(
+            folder / "01_focus.json", json.dumps(steering.focus, ensure_ascii=False, indent=1)
         )
         parts.append("01_focus.json changed. Read it again and use its focus items.")
     if steering.answers:

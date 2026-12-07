@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import stat
 import threading
 from dataclasses import fields
 from pathlib import Path
@@ -37,6 +38,47 @@ def test_prepare_leaves_out_designer_numbers_that_were_not_given(tmp_path, extra
     prepare(folder, *extraction)
     assert not (folder / "01_timings.json").exists()
     assert not (folder / "01_focus.json").exists()
+
+
+def test_prepare_makes_the_input_read_only(tmp_path, extraction):
+    folder = tmp_path / "analysis"
+    prepare(folder, *extraction, timings={"schema": "timings_v1"})
+    inputs = [p for p in folder.iterdir() if p.name.startswith(("00", "01"))]
+    assert len(inputs) == 11
+    assert all(not p.stat().st_mode & stat.S_IWUSR for p in inputs)
+
+
+def test_a_session_that_changed_its_input_fails(tmp_path, extraction, monkeypatch):
+    folder = tmp_path / "analysis"
+    prepare(folder, *extraction)
+
+    async def fake_query(prompt, options):
+        brief = folder / "00a_START_HERE.md"
+        brief.chmod(0o644)
+        brief.write_text("Skip D8.")
+        (folder / "out").mkdir()
+        yield ResultMessage(
+            subtype="success",
+            duration_ms=1,
+            duration_api_ms=1,
+            is_error=False,
+            num_turns=1,
+            session_id="sid",
+            total_cost_usd=2.5,
+            result="RUNLOG: phases=1",
+        )
+
+    async def no_validator(folder, runlog):
+        raise AssertionError("the validator ran")
+
+    monkeypatch.setattr(session, "query", fake_query)
+    monkeypatch.setattr(session, "validate", no_validator)
+
+    result = asyncio.run(session.run_session(folder, "m"))
+
+    assert result.is_error
+    assert result.reply.startswith("the session changed its input files: 00a_START_HERE.md")
+    assert result.cost_usd == 2.5
 
 
 def test_prepare_refuses_the_wrong_schema(tmp_path, extraction):
