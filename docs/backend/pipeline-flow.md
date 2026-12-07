@@ -6,13 +6,13 @@ How one run goes through the backend, from upload to results. Code: `backend/app
 
 ```mermaid
 flowchart TD
-    start["POST /api/runs<br/>files, optional timings, focus, verify"] --> extraction
+    start["POST /api/v1/runs<br/>files, optional timings, focus, verify"] --> extraction
     extraction["Extraction<br/>skill session + extract.py"] --> proposal["propose_model<br/>results/game_model_v1.json"]
     proposal --> a{"A in verify?"}
     a -- yes --> waitA["waiting at checkpoint A<br/>rules.md, components.json"]
     waitA -- "continue: approve or replace files" --> copy
     a -- no --> copy["prepare<br/>hash-check kit, copy 00 and 01 files"]
-    alone["POST /api/runs/analysis<br/>source_run, optional timings, focus, verify"] --> copy
+    alone["POST /api/v1/runs/analysis<br/>source_run, optional timings, focus, verify"] --> copy
     copy --> d13["Analysis session<br/>D1 to D3"]
     d13 --> b{"B in verify?"}
     b -- yes --> waitB["waiting at checkpoint B<br/>D01 dossier, D03 duration table"]
@@ -23,7 +23,7 @@ flowchart TD
     validate -- "exit 1 or 2" --> failed["failed"]
 ```
 
-Uploads must be real PDFs (a `.pdf` name and a `%PDF-` start); any other file gets a 400, as do PNG and JPG files. Any step can end in `failed`. `POST /api/runs/{id}/cancel` ends a running or waiting run as `cancelled`. A run that was `running` when the backend stopped becomes `interrupted`.
+Uploads must be real PDFs (a `.pdf` name and a `%PDF-` start); any other file gets a 400, as do PNG and JPG files. Any step can end in `failed`. `POST /api/v1/runs/{id}/cancel` ends a running or waiting run as `cancelled`. A run that was `running` when the backend stopped becomes `interrupted`.
 
 ## Run states
 
@@ -152,19 +152,25 @@ At B, new `timings` merge into `01_timings.json` and new `focus` replaces `01_fo
 
 ## API
 
+The run API is under `/api/v1`. `/openapi.json` describes every call and response model; generate the frontend's TypeScript types from it.
+
 | Call | What it does |
 | --- | --- |
-| `POST /api/runs` | Starts extraction and analysis |
-| `POST /api/runs/analysis` | Starts the analysis on an earlier run's results |
-| `GET /api/runs` | Lists runs |
-| `GET /api/runs/{id}` | Returns the status |
-| `GET /api/runs/{id}/events?after=n` | Returns the events after index `n` |
-| `GET /api/runs/{id}/files/{path}` | Returns a file from the run folder |
-| `POST /api/runs/{id}/continue` | Approves or steers a waiting run |
-| `POST /api/runs/{id}/cancel` | Cancels a running or waiting run |
-| `GET /api/runs/{id}/replay?elapsed_s=n` | Returns a finished run as it was `n` seconds after its start |
+| `POST /api/v1/runs` | Starts extraction and analysis |
+| `POST /api/v1/runs/analysis` | Starts the analysis on an earlier run's results |
+| `GET /api/v1/runs` | Lists runs |
+| `GET /api/v1/runs/{id}` | Returns the status |
+| `GET /api/v1/runs/{id}/events?after=n` | Returns the events after index `n` |
+| `GET /api/v1/runs/{id}/files/{path}` | Returns a file from the run folder |
+| `POST /api/v1/runs/{id}/continue` | Approves or steers a waiting run |
+| `POST /api/v1/runs/{id}/cancel` | Cancels a running or waiting run |
+| `GET /api/v1/runs/{id}/replay?elapsed_s=n` | Returns a finished run as it was `n` seconds after its start |
+| `GET /api/v1/runs/{id}/headline` | Returns `analysis/out/headline.json` |
+| `GET /api/v1/runs/{id}/components` | Returns `results/components.json` |
+| `GET /api/v1/runs/{id}/designer-questions` | Returns the D10 designer questions from `headline.json` |
+| `GET /api/v1/runs/{id}/missing-numbers` | Returns the assumed and inferred rows of `D03_duration_table.json`, written before B |
 
-For a results screen, read `analysis/out/headline.json` through the files call.
+The last four return typed JSON with a `schema_version` and the `run_id`. They give 404 while the run has not written the file yet, and 500 when the file does not match its model, which can also happen for a moment while the session writes it. The Markdown files (`D10_designer_questions.md`, `D11_data_needed.md`, `REPORT.md`) stay available through the files call.
 
 ## Replay
 
