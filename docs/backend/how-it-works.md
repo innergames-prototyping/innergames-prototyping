@@ -31,7 +31,10 @@ flowchart TD
 
     report["You get the report<br/>play time, balance, problems found,<br/>questions for the designer and what the AI had to assume"]
 
-    upload --> look
+    reuse{"Did an earlier run<br/>already read these PDFs?"}
+    upload --> reuse
+    reuse -- no --> look
+    reuse -- yes --> list
     list --> checkA
     checkA -- yes --> approveA --> understand
     checkA -- no --> understand
@@ -44,5 +47,8 @@ flowchart TD
 The yellow boxes are the moments where a person takes part. All other steps run on their own.
 
 - **Checking in between is optional.** When you start, you choose if the run stops for you. If you do not choose this, the run goes from upload to report without a stop.
+- **The same PDFs are read only once.** When an earlier run already read the same PDFs, with the same version of the reading step and the same AI model, a new run uses the rules text and the component list of that run. It does not read the PDFs again. This saves the cost and the time of the reading, and the reports of both runs start from the same reading. The names and the order of the files do not matter; one changed PDF does.
+- **A corrected reading goes first.** When a person corrected the rules text or the component list of a run at the check after reading, a new run uses that corrected version. A correction in a run that used an earlier reading changes only that run.
+- **You can ask for a new reading.** When you start a run, you can ask it to read the PDFs again (`new_extraction` in the API). A reading without analysis always reads the PDFs again.
 - **You can stop a run at any time.**
 - **A finished run can be played back**, so you can see what the AI did step by step.
