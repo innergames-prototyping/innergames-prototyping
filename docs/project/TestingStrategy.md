@@ -42,10 +42,12 @@ The suite never calls a real model and takes less than a minute.
 ```
 uv run python ../analysis-pipeline/tests/make_fake_run.py /tmp/kit/competitive raw competitive
 uv run python ../analysis-pipeline/tests/make_fake_run.py /tmp/kit/cooperative raw cooperative
-uv run python ../analysis-pipeline/tests/mutation_tests.py /tmp/kit/competitive ../analysis-pipeline/tools/check_outputs.py /tmp/kit/cooperative
+uv run python ../analysis-pipeline/tests/make_fake_run.py /tmp/kit/no_tolerance raw competitive no_tolerance
+uv run python ../analysis-pipeline/tests/make_fake_run.py /tmp/kit/no_target raw competitive no_target
+uv run python ../analysis-pipeline/tests/mutation_tests.py /tmp/kit/competitive ../analysis-pipeline/tools/check_outputs.py /tmp/kit/cooperative /tmp/kit/no_tolerance /tmp/kit/no_target
 ```
 
-It ends with `ALL CAUGHT`. A change that adds a check to the validator also adds a breakage to `mutation_tests.py`.
+It ends with `ALL CAUGHT`, and exits 1 when a breakage is missed. A change that adds a check to the validator also adds a breakage to `mutation_tests.py`.
 
 ### End to end
 
@@ -121,7 +123,7 @@ A task needs a test in the suite when it:
 - adds a kind of Claude call, or changes how a session ends, fails or reports its cost. Use a fake from [LLM calls in tests](#llm-calls-in-tests);
 - adds or changes a check in the kit's validator (`check_outputs.py`). Add a breakage to `mutation_tests.py`.
 
-The other tools in `analysis-pipeline/tools/` have no tests yet. When you change one, run it on a synthetic run from `make_fake_run.py` and write the result in the pull request.
+`playtime_recompute.py` has `tests/recompute_tests.py`, which runs it on the same synthetic runs. The other tools in `analysis-pipeline/tools/` have no tests yet. When you change one, run it on a synthetic run from `make_fake_run.py` and write the result in the pull request.
 
 A task needs an end-to-end run by hand, and no new test in the suite, when it changes only prompt text: a `SKILL.md`, or a file in `analysis-pipeline/system/`. Write the run in the pull request. A change to a file in `analysis-pipeline/system/` also updates its hash in `analysis-pipeline/tools/kit_hashes.json`, or `uv run pytest` fails.
 
