@@ -40,7 +40,7 @@ Success criteria:
 
 ## Tasks
 
-1. [ ] Task: bring in the tested inventory skill, with `ask()` through the Agent SDK taking the effort
+1. [x] Task: bring in the tested inventory skill, with `ask()` through the Agent SDK taking the effort
    the whole-page read asks for.
    Check: `extract.py` differs from the tested one only in the code of its reader calls and the
    nix-shell line; `test_a_call_runs_at_the_effort_it_asks_for` and the full backend suite pass.
