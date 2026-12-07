@@ -8,3 +8,4 @@
 .env.*
 !.env.example
 /games/
+__pycache__/
