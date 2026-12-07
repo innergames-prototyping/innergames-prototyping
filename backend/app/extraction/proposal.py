@@ -1,6 +1,6 @@
 """The first game model: action kinds and game variables, proposed from the extracted rules.
 
-After the agent session, one tool-less reader call (no images) reads `results/rules.md` and lists
+After the skill session, one tool-less reader call reads `results/rules.md` and lists
 what a later step needs:
 
 - action kinds: the things a player does on a turn (each gets a time later), and
@@ -12,8 +12,8 @@ try. The result is saved as `results/game_model_v1.json`.
 
 from pydantic import ValidationError
 
+from .models import ComponentsFile, GameModel, ModelProposal
 from .reader import Reader
-from .result_models import ComponentsFile, GameModel, ModelProposal
 from .workspace import ExtractionError, Workspace, save_json
 
 PROMPT = """\
@@ -74,7 +74,7 @@ async def _ask_for_proposal(reader: Reader, rules: str) -> tuple[ModelProposal, 
     error = ""
     for _ in range(2):
         asked = prompt if not error else RETRY_PROMPT.format(prompt=prompt, error=error)
-        answer = await reader.ask([], asked, schema)
+        answer = await reader.ask(asked, schema)
         cost += answer.cost_usd
         try:
             return ModelProposal.model_validate(answer.output), cost

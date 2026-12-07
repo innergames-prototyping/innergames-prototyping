@@ -1,36 +1,32 @@
-import io
 import time
 
 import pytest
 from fake_results import PROPOSAL, write_results
 from fastapi.testclient import TestClient
-from PIL import Image
 
-from app.extraction.agent import AgentResult
 from app.extraction.reader import RecordedReader
 from app.extraction.runs import RunManager
+from app.extraction.skill import SkillResult
 from app.main import create_app
 from app.settings import Settings
 
 
-async def fake_agent(ws, settings, reader, limits, on_event):
-    on_event("tool", "render_pdfs")
+async def fake_skill(ws, settings, on_event):
+    on_event("tool", "Bash Render PDFs to survey sheets")
     write_results(ws)
-    return AgentResult("All done.", 0.5, is_error=False)
+    return SkillResult("All done.", 0.5, is_error=False)
 
 
 @pytest.fixture
 def client(tmp_path):
-    settings = Settings(tmp_path / "data", "a", "r", 2)
-    runs = RunManager(settings, RecordedReader(lambda *_: PROPOSAL), fake_agent)
+    settings = Settings(tmp_path / "data", "a", "r")
+    runs = RunManager(settings, RecordedReader(lambda *_: PROPOSAL), fake_skill)
     with TestClient(create_app(settings, runs)) as client:
         yield client
 
 
 def pdf_bytes() -> bytes:
-    out = io.BytesIO()
-    Image.new("RGB", (100, 140), "white").save(out, "PDF", resolution=72)
-    return out.getvalue()
+    return b"%PDF-1.4\n%%EOF\n"
 
 
 def wait_until_ended(client, run_id) -> dict:
@@ -100,19 +96,19 @@ def test_unknown_run_is_404(client):
 def test_second_run_while_running_is_409(tmp_path):
     import asyncio
 
-    settings = Settings(tmp_path / "data", "a", "r", 2)
+    settings = Settings(tmp_path / "data", "a", "r")
     gates = []
 
-    async def slow_agent(ws, settings, reader, limits, on_event):
+    async def slow_skill(ws, settings, on_event):
         gate = asyncio.Event()
         gates.append(gate)
         await gate.wait()
-        return AgentResult("ok", 0, is_error=False)
+        return SkillResult("ok", 0, is_error=False)
 
-    runs = RunManager(settings, RecordedReader(lambda *_: PROPOSAL), slow_agent)
+    runs = RunManager(settings, RecordedReader(lambda *_: PROPOSAL), slow_skill)
     with TestClient(create_app(settings, runs)) as client:
-        first = client.post("/api/extractions", files=[("files", ("a.png", b"x"))])
-        second = client.post("/api/extractions", files=[("files", ("b.png", b"x"))])
+        first = client.post("/api/extractions", files=[("files", ("a.pdf", b"%PDF-x"))])
+        second = client.post("/api/extractions", files=[("files", ("b.pdf", b"%PDF-x"))])
         client.post(f"/api/extractions/{first.json()['id']}/cancel")
         status = wait_until_ended(client, first.json()["id"])
 

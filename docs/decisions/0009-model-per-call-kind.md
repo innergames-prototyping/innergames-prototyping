@@ -4,20 +4,21 @@
 
 ## Context
 
-Some calls need a strong model; others are simple. The extraction makes many small reader calls, and the analysis writes and runs a whole simulation. A strong model for every call costs too many tokens. Issue #102 asks to divide the work over models.
+Some calls need a strong model; others are simple. The extraction makes many small reader calls and a few judgments, and the analysis writes and runs a whole simulation. A strong model for every call costs too many tokens. Issue #102 asks to divide the work over models.
 
 ## Decision
 
-Each kind of Claude call has its own setting in `backend/app/settings.py`, read from an environment variable. Only Anthropic models.
+Each kind of Claude call that the backend starts itself has its own setting in `backend/app/settings.py`, read from an environment variable. Only Anthropic models.
 
 | Call | Variable | Default |
 | --- | --- | --- |
-| Extraction agent | `INNERGAMES_AGENT_MODEL` | `haiku` |
-| Reader calls | `INNERGAMES_READER_MODEL` | `haiku` |
+| Extraction skill's orchestrator | `INNERGAMES_AGENT_MODEL` | `opus` |
+| Game model proposal | `INNERGAMES_READER_MODEL` | `haiku` |
 | Analysis session | `INNERGAMES_ANALYSIS_MODEL` | `claude-opus-5-5` |
 
 ## Consequences
 
+- The extraction runs the `extract-game-components` skill. The skill picks the models of its own calls: Haiku for the bulk reading, Sonnet for the arbiter, second opinions, rules audit and the handover after Round 3. These models are set in the skill, not in `settings.py`. The orchestrator's model is `INNERGAMES_AGENT_MODEL`, `opus` by default because the skill's test runs used Opus at medium effort.
 - Model choice and cost tuning come after the demo (#126).
 - This replaces the first version of this ADR (15 October 2026), which named GLM 5.3 Flash for light steps.
 

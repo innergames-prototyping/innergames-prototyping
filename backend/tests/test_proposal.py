@@ -4,15 +4,15 @@ import json
 import pytest
 from fake_results import PROPOSAL, write_results
 
+from app.extraction.models import GameModel
 from app.extraction.proposal import propose_model
 from app.extraction.reader import RecordedReader
-from app.extraction.result_models import GameModel
 from app.extraction.workspace import ExtractionError, load_json
 
 
 def test_proposal_is_validated_and_saved(ws):
     write_results(ws)
-    reader = RecordedReader(lambda images, prompt, schema: PROPOSAL, cost_usd=0.01, model="m")
+    reader = RecordedReader(lambda prompt, schema: PROPOSAL, cost_usd=0.01, model="m")
 
     model = asyncio.run(propose_model(ws, reader))
 
@@ -25,24 +25,23 @@ def test_proposal_is_validated_and_saved(ws):
     assert load_json(ws.work / "proposal.json") == {"cost_usd": 0.01, "model": "m"}
 
 
-def test_reader_gets_no_images_and_the_schema(ws):
+def test_reader_gets_the_schema(ws):
     write_results(ws)
-    seen = []
+    schemas = []
 
-    def respond(images, prompt, schema):
-        seen.append((images, schema))
+    def respond(prompt, schema):
+        schemas.append(schema)
         return PROPOSAL
 
     asyncio.run(propose_model(ws, RecordedReader(respond)))
 
-    assert seen[0][0] == []
-    assert "action_kinds" in seen[0][1]["properties"]
+    assert "action_kinds" in schemas[0]["properties"]
 
 
 def test_invalid_answer_is_asked_again_once(ws):
     write_results(ws)
     answers = [{"action_kinds": "nope", "variables": []}, PROPOSAL]
-    reader = RecordedReader(lambda images, prompt, schema: answers.pop(0), cost_usd=0.01)
+    reader = RecordedReader(lambda prompt, schema: answers.pop(0), cost_usd=0.01)
 
     asyncio.run(propose_model(ws, reader))
 
@@ -53,7 +52,7 @@ def test_invalid_answer_is_asked_again_once(ws):
 
 def test_two_invalid_answers_raise(ws):
     write_results(ws)
-    reader = RecordedReader(lambda images, prompt, schema: json.loads('{"variables": []}'))
+    reader = RecordedReader(lambda prompt, schema: json.loads('{"variables": []}'))
 
     with pytest.raises(ExtractionError, match="not valid after two tries"):
         asyncio.run(propose_model(ws, reader))

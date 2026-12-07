@@ -6,17 +6,17 @@ from fake_results import PROPOSAL, write_results
 from fastapi.testclient import TestClient
 
 from app.analysis.session import AnalysisError, AnalysisResult
-from app.extraction.agent import AgentResult
 from app.extraction.reader import RecordedReader
 from app.extraction.run_models import AnalysisRequest
 from app.extraction.runs import RunManager
+from app.extraction.skill import SkillResult
 from app.main import create_app
 from app.settings import Settings
 
 
-async def agent(ws, settings, reader, limits, on_event):
+async def skill(ws, settings, on_event):
     write_results(ws)
-    return AgentResult("Extracted.", 0.5, is_error=False)
+    return SkillResult("Extracted.", 0.5, is_error=False)
 
 
 def analyser(calls, validator=0, is_error=False):
@@ -29,8 +29,8 @@ def analyser(calls, validator=0, is_error=False):
 
 
 def manager(tmp_path, analyse):
-    settings = Settings(tmp_path / "data", "a", "r", 2)
-    return RunManager(settings, RecordedReader(lambda *_: PROPOSAL), agent, analyse=analyse)
+    settings = Settings(tmp_path / "data", "a", "r")
+    return RunManager(settings, RecordedReader(lambda *_: PROPOSAL), skill, analyse=analyse)
 
 
 def run(runs, start):
@@ -82,11 +82,11 @@ def test_analysis_alone_uses_a_copy_of_the_earlier_results(tmp_path):
 
 
 def test_analysis_alone_needs_extraction_results(tmp_path):
-    async def empty(ws, settings, reader, limits, on_event):
-        return AgentResult("Nothing.", 0, is_error=False)
+    async def empty(ws, settings, on_event):
+        return SkillResult("Nothing.", 0, is_error=False)
 
     runs = manager(tmp_path, analyser([]))
-    runs.agent = empty
+    runs.skill = empty
     first = run(runs, lambda: runs.start({"a.png": b"x"}))
     with pytest.raises(AnalysisError, match="rules.md"):
         runs.start_analysis(first.id, AnalysisRequest())
@@ -98,7 +98,7 @@ def test_api_refuses_wrong_designer_numbers_with_422(tmp_path):
         for timings in ('{"schema": "other"}', "not json", "[]"):
             response = client.post(
                 "/api/runs",
-                files=[("files", ("a.png", b"x"))],
+                files=[("files", ("a.pdf", b"%PDF-x"))],
                 data={"timings": timings},
             )
             assert response.status_code == 422
@@ -112,7 +112,7 @@ def test_api_starts_one_run_and_reports_it(tmp_path):
     with TestClient(create_app(runs.settings, runs)) as client:
         response = client.post(
             "/api/runs",
-            files=[("files", ("a.png", b"x"))],
+            files=[("files", ("a.pdf", b"%PDF-x"))],
             data={"focus": json.dumps(focus)},
         )
         assert response.status_code == 201

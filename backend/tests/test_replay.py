@@ -19,7 +19,7 @@ def event(index, seconds, kind, text):
 
 
 EVENTS = [
-    event(1, 10, "tool", "render_pdfs"),
+    event(1, 10, "tool", "Bash Render PDFs to survey sheets"),
     event(2, 20, "phase", "analysis"),
     event(3, 30, "checkpoint", "B"),
     event(4, 40, "phase", "analysis continues"),
@@ -65,7 +65,7 @@ def test_only_a_finished_run_can_be_replayed(state):
 
 
 def test_api_serves_a_frame_of_a_saved_run(tmp_path):
-    settings = Settings(tmp_path / "data", "a", "r", 2)
+    settings = Settings(tmp_path / "data", "a", "r")
     runs = RunManager(settings, RecordedReader(lambda *_: PROPOSAL))
     folder = settings.runs_dir / status().id
     folder.mkdir(parents=True)
