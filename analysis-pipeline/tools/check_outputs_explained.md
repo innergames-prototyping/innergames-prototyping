@@ -193,15 +193,19 @@ tolerances are rounding only (minutes ±0.011, shares ±0.0025, points ±0.011, 
   because those files and fields didn't exist yet. That shows the contract changed, not that the
   runs broke it.
 
-## 8. How it was tested (2026-11-19) [C]
-- **Three synthetic runs** written exactly to contract v2.3 (6,621 games, 271,136 events each):
-  raw competitive, extraction competitive, raw cooperative. All **PASSED**, 51 checks, 0 failures.
-- **58 deliberate breakages**, one at a time (`tests/mutation_tests.py`): the 35 from v1.3 plus 23
-  new ones, among them D11 or the duration table missing, a PDF in the folder, an unknown
+## 8. How it was tested (2026-12-07) [C]
+- **Five synthetic runs** written exactly to contract v2.4, for 4-7 players (7,621 games, 539,210
+  events each): raw competitive, extraction competitive and raw cooperative with a target and a
+  tolerance, and raw competitive with a target but no tolerance and with no target. All
+  **PASSED**, 51 checks, 0 failures.
+- **64 deliberate breakages**, one at a time (`tests/mutation_tests.py`): the 35 from v1.3, 23
+  from v1.4 and 6 from v1.5. v1.5 adds D4 or D7 at a smaller player count than the largest, a
+  verdict, a tolerance share or a missing share over target in a run with a target but no
+  tolerance, and a share over target in a run without a target. v1.4 added D11 or the duration table missing, a PDF in the folder, an unknown
   category, headline vs table mismatch, events without `dur`, one game's play time off by a
   minute, a duplicate id in a main batch, more test games ledgered than recorded, a D8 arm on an
   engine without its own baseline, `outcome.mode` missing, four focus items, a wrong spread,
-  RUN-END or a zip listed as game material, and three cooperative-game errors. **All 58 caught**
+  RUN-END or a zip listed as game material, and three cooperative-game errors. **All 64 caught**
   with the expected ID; one allowed case (repeated test ids in `per_game_other`) passes.
 - **Real runs:** the v1.3 failures from instrument ambiguity (duplicate test ids, dual
   baselines, vocabulary category) are gone. Earlier real runs fail only on the new v2.3 items and
@@ -226,6 +230,6 @@ The fixed lists sit together at the top of the script under `# contract constant
 `D1_SOURCES`, `UPSTREAM`, `USER_INPUTS`, `OUTCOME_MODES`, `HEADLINE_KEYS`, `EXPECTED`,
 `EVENTS_D08_PER_ARM`); the duration categories sit in `tools/timings.py`. Change the contract and
 these lists together, bump `VERSION`, and re-run the tests before using it on real runs:
-`py tests\make_fake_run.py <empty folder>\out raw competitive` (also `extraction competitive`
-and `raw cooperative`), then
-`py tests\mutation_tests.py <competitive out> tools\check_outputs.py <cooperative out>`.
+`py tests\make_fake_run.py <empty folder>\out raw competitive` (also `extraction competitive`,
+`raw cooperative`, `raw competitive no_tolerance` and `raw competitive no_target`), then
+`py tests\mutation_tests.py <competitive out> tools\check_outputs.py <cooperative out> <no_tolerance out> <no_target out>`.

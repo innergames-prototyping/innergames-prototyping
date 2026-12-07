@@ -2,10 +2,13 @@
 v1.3 (contract v2.2): adds d1_source, the id exemption in readings/strategies, and RUNLOG files_failed.
 v1.4 (contract v2.3): duration table and event durations, D11, outcome modes, focus items, test-id repeats,
 per-engine D8 baselines, operator files and archives as game material.
-usage: python mutation_tests.py <good_competitive_out> <check_outputs.py> <good_cooperative_out>"""
+v1.5 (contract v2.4): D4 and D7 at the largest player count, a target without tolerance, no target.
+usage: python mutation_tests.py <good_competitive_out> <check_outputs.py> <good_cooperative_out>
+       <good_no_tolerance_out> <good_no_target_out>"""
 import json, os, shutil, subprocess, sys, tempfile, zipfile
 
-good, checker, good_coop = sys.argv[1], sys.argv[2], sys.argv[3]
+good, checker, good_coop, good_no_tol, good_no_target = sys.argv[1:6]
+BASES = {None: good, "coop": good_coop, "no_tolerance": good_no_tol, "no_target": good_no_target}
 ORDER = ["REPORT.md", "headline.json", "summary.json", "run_manifest.json", "D01_rules_dossier.md",
          "D01_board_layout.json", "D02_engine_v1.py", "D02_engine_v2.py", "D02_run.py", "D03_playtime_model.md",
          "D03_duration_table.json", "D04_single_vs_batch.md", "D05_playtime.md", "D06_game_statistics.md",
@@ -209,7 +212,7 @@ def _(o):
 @case("play_min not reproducible from events", "D4")
 def _(o):
     def f(r):
-        if r["game_id"] == "D5/v2/2p/520001":
+        if r["game_id"] == "D5/v2/4p/540001":
             r["time"]["play_min"]["typical"] += 1.0
         return r
     edit_zip(os.path.join(o, "per_game_D05.jsonl.zip"), f)
@@ -289,12 +292,35 @@ def _(o): edit_json(os.path.join(o, "headline.json"), lambda d: d["outcome"][0].
 @case("cooperative: team success wrong", "H4", base="coop")
 def _(o): edit_json(os.path.join(o, "headline.json"), lambda d: d["outcome"][1]["team_success_share"].__setitem__("share", 0.99))
 
+# ---- new in v1.5
+def move_to_4p(r):
+    r["player_count"] = 4; r["game_id"] = r["game_id"].replace("/7p/", "/4p/")
+    return r
+
+@case("D4 batch not at the largest player count", "S1")
+def _(o): edit_zip(os.path.join(o, "per_game_D04.jsonl.zip"), move_to_4p)
+
+@case("D7 rerun not at the largest player count", "S1")
+def _(o): edit_zip(os.path.join(o, "per_game_D07.jsonl.zip"), move_to_4p)
+
+@case("no tolerance: verdict given", "H4", base="no_tolerance")
+def _(o): edit_json(os.path.join(o, "headline.json"), lambda d: d["playtime"][0].__setitem__("verdict", "on_target"))
+
+@case("no tolerance: tolerance share given", "H4", base="no_tolerance")
+def _(o): edit_json(os.path.join(o, "headline.json"), lambda d: d["playtime"][0]["p_play_within_tolerance"].__setitem__("typical", 0.5))
+
+@case("no tolerance: share over target missing", "H4", base="no_tolerance")
+def _(o): edit_json(os.path.join(o, "headline.json"), lambda d: d["playtime"][0]["p_play_exceeds_target"].__setitem__("typical", None))
+
+@case("no target: share over target given", "H4", base="no_target")
+def _(o): edit_json(os.path.join(o, "headline.json"), lambda d: d["playtime"][0]["p_play_exceeds_target"].__setitem__("typical", 0.5))
+
 
 tmp = tempfile.mkdtemp()
 ok_all = True
 # positive controls: the untouched runs with a correct RUNLOG must pass
-for label, src in (("competitive", good), ("cooperative", good_coop)):
-    d = os.path.join(tmp, "control_" + label, "out"); shutil.copytree(src, d)
+for label, src in (("competitive", good), ("cooperative", good_coop), ("no tolerance", good_no_tol), ("no target", good_no_target)):
+    d = os.path.join(tmp, "control_" + label.replace(" ", "_"), "out"); shutil.copytree(src, d)
     g_ = json.load(open(os.path.join(src, "run_manifest.json")))["totals"]["games_executed"]
     rc, items, rep = run(d, "--runlog", runlog(g_))
     fails = sorted({i for i, l in items if l == "FAIL"})
@@ -303,7 +329,7 @@ for label, src in (("competitive", good), ("cooperative", good_coop)):
 for name, expect, fn, extra, base in cases:
     extra = tuple(x.replace("games_simulated=None", f"games_simulated={games}") for x in extra)
     d = os.path.join(tmp, name.replace(" ", "_").replace(",", "").replace("/", "_").replace(":", ""), "out")
-    shutil.copytree(good_coop if base == "coop" else good, d)
+    shutil.copytree(BASES[base], d)
     fn(d)
     rc, items, rep = run(d, *extra)
     if expect is None:
