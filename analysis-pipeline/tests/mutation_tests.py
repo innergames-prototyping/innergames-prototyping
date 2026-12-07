@@ -167,7 +167,7 @@ def _(o): edit_json(MAN(o), lambda d: (d["run"].__setitem__("d1_source", "raw"),
 def _(o): edit_json(MAN(o), lambda d: d["run"].__setitem__("game_material_files", ["01_rules.txt", "preview.webp"]))
 
 @case("upper-case name outside readings/strategies", "M7")
-def _(o): edit_json(MAN(o), lambda d: d["vocabulary"]["roles"].__setitem__("Shovel", "item"))
+def _(o): edit_json(MAN(o), lambda d: d["vocabulary"]["roles"].__setitem__("Role_A", "item"))
 
 @case("id-style key in a category without the exemption", "M7")
 def _(o): edit_json(MAN(o), lambda d: d["vocabulary"]["roles"].__setitem__("I3", "not a role"))
