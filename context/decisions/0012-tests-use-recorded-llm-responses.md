@@ -14,8 +14,15 @@ Tests do not use the network or a real LLM. They use recorded LLM responses.
 ## Rules
 
 - Never call a real LLM or the network in a test.
-- Store recorded responses next to the tests that use them.
+- Store recorded responses next to the tests that use them, in `backend/tests/recorded/<game>/`. `backend/tests/recorded/README.md` says which run each file came from.
+- A hand-written fake answer is allowed for control flow: a session that fails, stops or ends without a result.
+- A test that depends on the content of a real answer uses a recorded answer.
+- Replace Claude at the seam the code uses: the module's `query` for an Agent SDK session, a fake skill or analysis function and `RecordedReader` for `RunManager`, a fake `claude` on the `PATH` for code that starts the CLI.
+- A real Claude call is an end-to-end run by hand, never part of the suite.
+- Details and examples: `docs/project/TestingStrategy.md`.
 
 ## Consequences
 
 - A test suite run costs no tokens and gives the same result each time.
+- When a prompt or a skill changes, record new responses in the same pull request.
+- Nothing blocks the network in tests yet; the review checks it.

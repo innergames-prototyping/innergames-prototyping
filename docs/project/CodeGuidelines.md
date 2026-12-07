@@ -180,7 +180,7 @@ seed += 1
 
 ## Tests
 
-The kinds of test and how to run them are defined in #113.
+The kinds of test, how to run them and when a task needs one are in the [Testing Strategy](TestingStrategy.md).
 
 | Rule | Check |
 | --- | --- |
@@ -194,4 +194,3 @@ The kinds of test and how to run them are defined in #113.
 
 - The limits (40 lines per function, 4 parameters, 3 levels of nesting, 300 lines per file) are a proposal. The team must agree to the numbers.
 - The tools and their exact rules are chosen in #111.
-- Where tests live in the repository waits for the repository layout (#103).
