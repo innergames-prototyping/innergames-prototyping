@@ -170,7 +170,7 @@ The run API is under `/api/v1`. `/openapi.json` describes every call and respons
 | `GET /api/v1/runs/{id}/designer-questions` | Returns the D10 designer questions from `headline.json` |
 | `GET /api/v1/runs/{id}/missing-numbers` | Returns the assumed and inferred rows of `D03_duration_table.json`, written before B |
 
-The last four return typed JSON with a `schema_version` and the `run_id`. They give 404 while the run has not written the file yet, and 500 when the file does not match its model. The Markdown files (`D10_designer_questions.md`, `D11_data_needed.md`, `REPORT.md`) stay available through the files call.
+The last four return typed JSON with a `schema_version` and the `run_id`. They give 404 while the run has not written the file yet, and 500 when the file does not match its model, which can also happen for a moment while the session writes it. The Markdown files (`D10_designer_questions.md`, `D11_data_needed.md`, `REPORT.md`) stay available through the files call.
 
 ## Replay
 

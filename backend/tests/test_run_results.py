@@ -10,9 +10,9 @@ from fake_results import PROPOSAL
 from fastapi.testclient import TestClient
 
 from app.analysis.kit import KIT
+from app.extraction.headline_file import Headline
 from app.extraction.reader import RecordedReader
 from app.extraction.run_models import RunStatus
-from app.extraction.run_results import Headline
 from app.extraction.runs import RunManager
 from app.main import create_app
 from app.settings import Settings
@@ -75,26 +75,8 @@ def same_keys(expected, actual) -> bool:
     return True
 
 
-def test_a_result_the_run_has_not_written_yet_is_404(client, run_folder):
-    (run_folder / "analysis" / "out" / "headline.json").unlink()
-
-    response = client.get(f"/api/v1/runs/{RUN_ID}/headline")
-
-    assert response.status_code == 404
-    assert "headline.json" in response.json()["detail"]
-
-
 def test_an_unknown_run_is_404(client):
     assert client.get("/api/v1/runs/20261122-120000-ffff/headline").status_code == 404
-
-
-def test_a_result_that_breaks_its_format_is_500(client, run_folder):
-    (run_folder / "analysis" / "out" / "headline.json").write_text('{"schema": "headline_v2"')
-
-    response = client.get(f"/api/v1/runs/{RUN_ID}/headline")
-
-    assert response.status_code == 500
-    assert "headline.json" in response.json()["detail"]
 
 
 def test_components_are_typed_json(client):
@@ -139,19 +121,33 @@ def test_missing_numbers_are_the_durations_the_run_did_not_get(client, run_folde
     assert body["scale_factors"] == {"low": 1.0, "typical": 1.0, "high": 1.0}
 
 
-@pytest.mark.parametrize(
-    "endpoint,file",
-    [
-        ("headline", "analysis/out/headline.json"),
-        ("components", "results/components.json"),
-        ("designer-questions", "analysis/out/headline.json"),
-        ("missing-numbers", "analysis/out/D03_duration_table.json"),
-    ],
-)
+ENDPOINT_FILES = [
+    ("headline", "analysis/out/headline.json"),
+    ("components", "results/components.json"),
+    ("designer-questions", "analysis/out/headline.json"),
+    ("missing-numbers", "analysis/out/D03_duration_table.json"),
+]
+
+
+@pytest.mark.parametrize("endpoint,file", ENDPOINT_FILES)
 def test_each_result_is_404_until_its_file_exists(client, run_folder, endpoint, file):
+    assert client.get(f"/api/v1/runs/{RUN_ID}/{endpoint}").status_code == 200
     (run_folder / file).unlink()
 
-    assert client.get(f"/api/v1/runs/{RUN_ID}/{endpoint}").status_code == 404
+    response = client.get(f"/api/v1/runs/{RUN_ID}/{endpoint}")
+
+    assert response.status_code == 404
+    assert Path(file).name in response.json()["detail"]
+
+
+@pytest.mark.parametrize("endpoint,file", ENDPOINT_FILES)
+def test_a_result_that_breaks_its_format_is_500(client, run_folder, endpoint, file):
+    (run_folder / file).write_text('{"schema": "headline_v2"}')
+
+    response = client.get(f"/api/v1/runs/{RUN_ID}/{endpoint}")
+
+    assert response.status_code == 500
+    assert f"{Path(file).name} does not match" in response.json()["detail"]
 
 
 def test_openapi_lists_the_result_models(client):
