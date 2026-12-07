@@ -18,7 +18,7 @@ This folder explains each architecture decision for people: the context, the opt
 | [0013](0013-claude-agent-sdk.md) | Claude calls go through the Claude Agent SDK | accepted |
 | [0014](0014-reuse-one-extraction-across-runs.md) | Reuse one extraction across runs | accepted |
 
-ADR 0011 (module boundaries) waits for the C4 component diagram (#105).
+ADR 0011 (module boundaries) is not written yet. Its source is the component diagram in the [C4 Model](../architecture/c4.md) (#105).
 
 ## Template
 
