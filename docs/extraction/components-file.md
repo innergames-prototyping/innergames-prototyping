@@ -1,6 +1,6 @@
 # Component File
 
-The extraction writes two files for every run: the rules text and the component file. The analysis reads only these two (as `01_rules.txt` and `01_components.json`), and a person can correct either at checkpoint A. This page describes both. How a run produces them is in [Pipeline Flow](../backend/pipeline-flow.md); how the extraction was tested is in the [Extraction Dev Log](./extraction-dev-log.md).
+The extraction writes two files for every run: the rules text and the component file. Of the extraction's files, the analysis reads only these two (as `01_rules.txt` and `01_components.json`), and a person can correct either at checkpoint A. This page describes both. How a run produces them is in [Pipeline Flow](../backend/pipeline-flow.md); how the extraction was tested is in the [Extraction Dev Log](./extraction-dev-log.md).
 
 ## Where the files are
 
