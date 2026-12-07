@@ -21,7 +21,7 @@ def reader():
 
 
 async def good_skill(ws, settings, on_event):
-    on_event("tool", "Bash Render PDFs to survey sheets")
+    on_event("tool_call", "Bash Render PDFs to survey sheets")
     on_event("text", "Done.")
     write_results(ws)
     return SkillResult("All done.", 0.25, is_error=False)
@@ -46,8 +46,14 @@ def test_run_goes_through_agent_and_proposal(settings):
     assert "results/game_model_v1.json" in status.results
     assert "results/rules.md" in status.results
     assert (settings.runs_dir / run_id / "input" / "rules.pdf").exists()
-    assert [e.kind for e in manager.events(run_id)] == ["tool", "text", "step"]
-    assert [e.index for e in manager.events(run_id, after=1)] == [2, 3]
+    assert [e.kind for e in manager.events(run_id)] == [
+        "phase_started",
+        "tool_call",
+        "text",
+        "step_started",
+        "run_finished",
+    ]
+    assert [e.index for e in manager.events(run_id, after=1)] == [2, 3, 4, 5]
     assert manager.list_runs()[0].id == run_id
 
 

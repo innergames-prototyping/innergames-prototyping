@@ -12,7 +12,7 @@ from app.settings import Settings
 
 
 async def fake_skill(ws, settings, on_event):
-    on_event("tool", "Bash Render PDFs to survey sheets")
+    on_event("tool_call", "Bash Render PDFs to survey sheets")
     write_results(ws)
     return SkillResult("All done.", 0.5, is_error=False)
 
@@ -69,7 +69,7 @@ def test_upload_runs_and_results_are_served(client):
     assert client.get("/api/v1/extractions").json()[0]["id"] == run_id
 
     events = client.get(f"/api/v1/extractions/{run_id}/events").json()
-    assert events[0]["kind"] == "tool"
+    assert events[0]["kind"] == "phase_started"
     assert client.get(f"/api/v1/extractions/{run_id}/events?after=1").json() == events[1:]
 
     rules = client.get(f"/api/v1/extractions/{run_id}/files/results/rules.md")

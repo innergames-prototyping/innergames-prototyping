@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ..settings import Settings
-from .run_models import RUN_ID, RunEvent, RunNotFoundError, RunStatus
+from .run_models import RUN_ID, EventKind, RunEvent, RunNotFoundError, RunStatus
 from .workspace import Workspace
 
 
@@ -77,7 +77,7 @@ class EventLog:
         self.path = path
         self.count = len(path.read_text().splitlines()) if path.exists() else 0
 
-    def add(self, kind: str, text: str) -> None:
+    def add(self, kind: EventKind, text: str) -> None:
         self.count += 1
         event = RunEvent(index=self.count, at=now(), kind=kind, text=text)
         with self.path.open("a") as file:

@@ -354,7 +354,7 @@ def test_a_finished_session_puts_its_results_in_the_run(uploaded: Workspace, mon
     assert Path(seen["options"].cwd) == uploaded.skill
     assert (uploaded.results / "rules.md").read_text() == "On your turn, play one card.\n"
     assert json.loads((uploaded.results / "components.json").read_text()) == {"components": []}
-    assert events == [("tool", "Bash x"), ("text", "Round 1 done.")]
+    assert events == [("tool_call", "Bash x"), ("text", "Round 1 done.")]
 
 
 def test_a_session_without_results_fails(uploaded: Workspace, monkeypatch):

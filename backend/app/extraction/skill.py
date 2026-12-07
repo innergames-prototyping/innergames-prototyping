@@ -30,6 +30,7 @@ from claude_agent_sdk import (
 from ..claude import SessionExtras, isolated_options
 from ..settings import Settings
 from .guard import guard
+from .run_models import EventKind
 from .workspace import ExtractionError, Workspace
 
 SKILL = Path(__file__).resolve().parents[3] / ".claude" / "skills" / "extract-game-components"
@@ -45,8 +46,8 @@ RESULTS = {"rules.txt": "rules.md", "components.json": "components.json"}
 MAX_BUDGET_USD = 12.0
 """Only stops a run that loops; a normal run's orchestrator costs a few dollars."""
 
-EventSink = Callable[[str, str], None]
-"""`on_event(kind, text)`: kind is `tool` (a tool call) or `text` (a text block)."""
+EventSink = Callable[[EventKind, str], None]
+"""`on_event(kind, text)`: the session sends `tool_call` and `text` events."""
 
 
 @dataclass(frozen=True)
@@ -186,7 +187,7 @@ def _show(message: AssistantMessage, on_event: EventSink) -> str:
     text = ""
     for block in message.content:
         if isinstance(block, ToolUseBlock):
-            on_event("tool", describe(block))
+            on_event("tool_call", describe(block))
         elif isinstance(block, TextBlock) and block.text.strip():
             text = block.text.strip()
             on_event("text", text)

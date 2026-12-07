@@ -15,6 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 from claude_agent_sdk import (
     AssistantMessage,
@@ -49,7 +50,7 @@ CHECKPOINT_NOTE = (
 )
 CHECKPOINT_FILES = ["D01_rules_dossier.md", "D03_duration_table.json"]
 
-EventSink = Callable[[str, str], None]
+EventSink = Callable[[Literal["tool_call", "text"], str], None]
 
 
 @dataclass(frozen=True)
@@ -186,7 +187,7 @@ def _log_blocks(message: AssistantMessage, session_log: _SessionLog) -> str:
     reply = ""
     for block in message.content:
         if isinstance(block, ToolUseBlock):
-            session_log.add("tool", f"{block.name} {json.dumps(block.input)[:300]}")
+            session_log.add("tool_call", f"{block.name} {json.dumps(block.input)[:300]}")
         elif isinstance(block, TextBlock) and block.text.strip():
             reply = block.text.strip()
             session_log.add("text", reply)

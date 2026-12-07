@@ -41,10 +41,12 @@ def frame(status: RunStatus, events: list[RunEvent], elapsed_s: float) -> Replay
     activity = "start"
     for event in visible:
         activity = f"{event.kind}: {event.text}"[:200]
-        if event.kind == "phase":
-            phase, checkpoint = "analysis", None
-        elif event.kind == "checkpoint":
-            checkpoint = event.text
+        if event.phase is not None:
+            phase, checkpoint = event.phase, None
+        elif event.kind == "checkpoint_reached":
+            checkpoint = event.checkpoint
+        elif event.kind == "checkpoint_continued":
+            checkpoint = None
     return ReplayFrame(
         run_id=status.id,
         elapsed_s=elapsed,
