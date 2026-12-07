@@ -1,7 +1,7 @@
 """Extraction runs: one run is one folder under `settings.runs_dir/<id>`.
 
     <run>/run.json       the `RunStatus`, saved on every change
-    <run>/events.jsonl   one `RunEvent` per line: each tool call and text block of the session
+    <run>/events.jsonl   one `RunEvent` per line, of a kind in `EventKind`
     <run>/input/ work/ results/   see `workspace.py`
 
 A run does the extraction flow: the skill session (`skill.py`), then `propose_model` when the
@@ -143,21 +143,27 @@ class RunManager(RunPhases):
             raise RunNotWaitingError(f"run {run_id} is {status.state}")
         self._check_free()
         workspace = Workspace(self._folder(run_id))
-        if status.checkpoint == "A":
+        checkpoint: Checkpoint = "A" if status.checkpoint == "A" else "B"
+        if checkpoint == "A":
             if isinstance(steering, Steering):
                 raise AnalysisError("checkpoint A takes a replaced rules.md or components.json")
             _replace_results(workspace, steering)
             analysis = _load_request(workspace)
-            flow = partial(self._run_analysis, workspace, status, analysis)
+            resume = partial(self._run_analysis, workspace, status, analysis)
         else:
             if isinstance(steering, CheckpointASteering):
                 raise AnalysisError("checkpoint B takes numbers, answers or a note, not files")
             steering = steering or Steering()
             check_designer_numbers(steering.timings, steering.focus)
-            flow = partial(self._resume_analysis, workspace, status, steering)
+            resume = partial(self._resume_analysis, workspace, status, steering)
         status.state, status.checkpoint, status.checkpoint_files = "running", None, []
         status.finished = None
         self._save(workspace, status)
+
+        async def flow(on_event: EventSink) -> None:
+            on_event("checkpoint_continued", checkpoint)
+            await resume(on_event)
+
         self._active_id = run_id
         self._task = asyncio.create_task(self._run(workspace, status, flow))
         return status
@@ -182,7 +188,7 @@ class RunManager(RunPhases):
                     self._wait(
                         workspace, status, "A", ["results/rules.md", "results/components.json"]
                     )
-                    on_event("checkpoint", "A")
+                    on_event("checkpoint_reached", "A")
                     return
             if analysis:
                 await self._run_analysis(workspace, status, analysis, on_event)
@@ -201,7 +207,7 @@ class RunManager(RunPhases):
             status.finished = now()
             workspace = Workspace(self._folder(run_id))
             self._save(workspace, status)
-            EventLog(workspace.root / "events.jsonl").add("end", "cancelled")
+            EventLog(workspace.root / "events.jsonl").add("run_cancelled", "cancelled")
         elif self._active_id == run_id and self._task is not None:
             self._task.cancel()
         return status

@@ -19,10 +19,10 @@ def event(index, seconds, kind, text):
 
 
 EVENTS = [
-    event(1, 10, "tool", "Bash Render PDFs to survey sheets"),
-    event(2, 20, "phase", "analysis"),
-    event(3, 30, "checkpoint", "B"),
-    event(4, 40, "phase", "analysis continues"),
+    event(1, 10, "tool_call", "Bash Render PDFs to survey sheets"),
+    event(2, 20, "phase_started", "analysis"),
+    event(3, 30, "checkpoint_reached", "B"),
+    event(4, 40, "checkpoint_continued", "B"),
     event(5, 50, "text", "Done"),
 ]
 
