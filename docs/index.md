@@ -23,6 +23,7 @@ Documentation for the InnerGames Prototyping project.
 
 ## Extraction
 
+- [Component File](./extraction/components-file.md)
 - [Extraction Dev Log](./extraction/extraction-dev-log.md)
 
 ## Team
