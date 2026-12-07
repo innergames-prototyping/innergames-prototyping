@@ -18,6 +18,11 @@ transcript (lower bound: hidden thinking isn't logged). "Reads" = the script's h
 
 ## Where the skills and runs are
 
+The `~/…` paths in this log, the skill repo with its tags and branches, and the optimizer, eval and
+experiment kits of steps 52–56 are the author's own skill and test repos. They are kept outside this
+repository and are not part of it. A commit hash in the steps names a commit in either this
+repository or the skill repo; the runs and tags are all in the skill repo.
+
 Since 18 November 2026 the skill and its tests are in one local git repo, `~/Documents/extraction-skill`
 (see its README). A skill version is a commit (tagged by step), the latest test of each game is in
 `runs/<game>/run-N/` with its `scores.md` and transcripts, and older tests are in the history. New
