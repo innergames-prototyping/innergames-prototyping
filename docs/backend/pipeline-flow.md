@@ -152,6 +152,8 @@ At B, new `timings` merge into `01_timings.json` and new `focus` replaces `01_fo
 
 ## API
 
+The run API is under `/api/v1`. `/openapi.json` describes every call and response model; generate the frontend's TypeScript types from it.
+
 | Call | What it does |
 | --- | --- |
 | `POST /api/v1/runs` | Starts extraction and analysis |
@@ -163,8 +165,12 @@ At B, new `timings` merge into `01_timings.json` and new `focus` replaces `01_fo
 | `POST /api/v1/runs/{id}/continue` | Approves or steers a waiting run |
 | `POST /api/v1/runs/{id}/cancel` | Cancels a running or waiting run |
 | `GET /api/v1/runs/{id}/replay?elapsed_s=n` | Returns a finished run as it was `n` seconds after its start |
+| `GET /api/v1/runs/{id}/headline` | Returns `analysis/out/headline.json` |
+| `GET /api/v1/runs/{id}/components` | Returns `results/components.json` |
+| `GET /api/v1/runs/{id}/designer-questions` | Returns the D10 designer questions from `headline.json` |
+| `GET /api/v1/runs/{id}/missing-numbers` | Returns the assumed and inferred rows of `D03_duration_table.json`, written before B |
 
-For a results screen, read `analysis/out/headline.json` through the files call.
+The last four return typed JSON with a `schema_version` and the `run_id`. They give 404 while the run has not written the file yet, and 500 when the file does not match its model. The Markdown files (`D10_designer_questions.md`, `D11_data_needed.md`, `REPORT.md`) stay available through the files call.
 
 ## Replay
 

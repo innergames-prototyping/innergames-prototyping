@@ -4,6 +4,7 @@ The `RunManager` lives in `request.app.state.runs` (set in `app/main.py`).
 """
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated
 
@@ -25,6 +26,18 @@ from .run_models import (
     RunNotFoundError,
     RunNotWaitingError,
     RunStatus,
+)
+from .run_results import (
+    ComponentsResult,
+    DesignerQuestionsResult,
+    HeadlineResult,
+    MissingNumbersResult,
+    ResultInvalidError,
+    ResultNotReadyError,
+    components,
+    designer_questions,
+    headline,
+    missing_numbers,
 )
 from .runs import RunManager
 from .workspace import ExtractionError, refused_files
@@ -210,6 +223,44 @@ async def replay_run(
         raise _not_found(run_id) from error
     except ValueError as error:
         raise HTTPException(409, str(error)) from error
+
+
+def _result[T](request: Request, run_id: str, read: Callable[[str, Path], T]) -> T:
+    """One result of the run: 404 while the run has not written it, 500 when it is malformed."""
+    try:
+        folder = _runs(request).workspace(run_id).root
+    except RunNotFoundError as error:
+        raise _not_found(run_id) from error
+    try:
+        return read(run_id, folder)
+    except ResultNotReadyError as error:
+        raise HTTPException(404, f"run {run_id} has no {error} yet") from error
+    except ResultInvalidError as error:
+        raise HTTPException(500, str(error)) from error
+
+
+@runs_router.get("/{run_id}/headline")
+async def get_headline(request: Request, run_id: str) -> HeadlineResult:
+    """The key aggregates of the analysis, from `analysis/out/headline.json`."""
+    return _result(request, run_id, headline)
+
+
+@runs_router.get("/{run_id}/components")
+async def get_components(request: Request, run_id: str) -> ComponentsResult:
+    """The components the extraction found, from `results/components.json`."""
+    return _result(request, run_id, components)
+
+
+@runs_router.get("/{run_id}/designer-questions")
+async def get_designer_questions(request: Request, run_id: str) -> DesignerQuestionsResult:
+    """The D10 designer questions, from `analysis/out/headline.json`."""
+    return _result(request, run_id, designer_questions)
+
+
+@runs_router.get("/{run_id}/missing-numbers")
+async def get_missing_numbers(request: Request, run_id: str) -> MissingNumbersResult:
+    """The assumed and inferred durations, from `analysis/out/D03_duration_table.json`."""
+    return _result(request, run_id, missing_numbers)
 
 
 runs_router.add_api_route("", list_extractions, methods=["GET"])
