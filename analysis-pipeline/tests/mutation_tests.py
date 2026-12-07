@@ -315,6 +315,11 @@ def _(o): edit_json(os.path.join(o, "headline.json"), lambda d: d["playtime"][0]
 @case("no target: share over target given", "H4", base="no_target")
 def _(o): edit_json(os.path.join(o, "headline.json"), lambda d: d["playtime"][0]["p_play_exceeds_target"].__setitem__("typical", 0.5))
 
+@case("no target: config targets from the 00g template", None, "--skip-events", base="no_target")
+def _(o):
+    tpl = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "system", "00g_template_run_manifest.json")))
+    edit_json(MAN(o), lambda d: d["config"].update({k: tpl["config"][k] for k in ("target_min", "tolerance_pct")}))
+
 
 tmp = tempfile.mkdtemp()
 ok_all = True

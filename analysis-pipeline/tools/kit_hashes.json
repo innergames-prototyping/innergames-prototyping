@@ -2,8 +2,8 @@
   "kit": "v5.3",
   "system": {
     "00a_START_HERE.md": {
-      "bytes": 10039,
-      "sha256": "3c9e628298c4f80b29ca1e170908ac170e3e81868807f563a04958432baa5ed4"
+      "bytes": 10046,
+      "sha256": "96592e3fffb62f7b47afccb2bcf1516f0227f876e4f288539127519f9b1a8e77"
     },
     "00b_output_contract.md": {
       "bytes": 20227,
@@ -26,8 +26,8 @@
       "sha256": "772f6243e8301960593dad6a475cb67d13506b2b24ed1ceab91557c172a2e39d"
     },
     "00g_template_run_manifest.json": {
-      "bytes": 2393,
-      "sha256": "497b24ef0e06fb62a78a57dd0c0f21260fe0e13b90761a190da650ddd4f60d36"
+      "bytes": 2338,
+      "sha256": "b7d5e2335acd75d2255ee33210abcd610fddf58d96a61f35a180bae756e9e59f"
     },
     "00h_template_per_game.json": {
       "bytes": 2683,

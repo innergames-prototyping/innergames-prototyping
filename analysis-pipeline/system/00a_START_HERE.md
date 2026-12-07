@@ -76,8 +76,8 @@ the target playtime:
 - **Target playtime:** only a playing time the rules state. Record it per player count in
   `run_manifest.json → config` (`target_min`, `target_basis`, and `tolerance_pct` only if the
   rules give one), and quote in D5 where the rules state it. If the rules state no playing time,
-  there is no target: `target_min` stays empty, and every share and verdict that compares with a
-  target is `null`.
+  there is no target: `target_min` stays empty (`{}`), and every share and verdict that compares
+  with a target is `null`.
 
 ## TASK
 Produce a quantitative analysis of this game by building and running a simulation of it.
