@@ -18,6 +18,7 @@ This folder explains each architecture decision for people: the context, the opt
 | [0012](0012-tests-use-recorded-llm-responses.md) | Tests use recorded LLM responses | proposed |
 | [0013](0013-claude-agent-sdk.md) | Claude calls go through the Claude Agent SDK | accepted |
 | [0014](0014-reuse-one-extraction-across-runs.md) | Reuse one extraction across runs | accepted |
+| [0015](0015-one-claude-session-module.md) | One module starts every Claude session | accepted |
 
 ## Template
 
