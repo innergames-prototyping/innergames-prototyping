@@ -51,6 +51,11 @@ second opinions, rules audit and the handover after Round 3.
 uv run uvicorn app.main:app --host 127.0.0.1
 ```
 
+Run it only on your own machine, and only with PDFs you trust. The analysis session runs Python
+that the model wrote, on this machine, with Bash, Read, Write and Edit and no guard like the
+extraction session's (#156). What the model writes comes from the uploaded PDFs. The API has no
+login and no limit on the size of an upload, so keep it bound to `127.0.0.1`.
+
 ## Test it
 
 Three ways. Run all commands from `backend/`.
