@@ -12,6 +12,7 @@ to the run's `results/` as `rules.md` and `components.json`.
 """
 
 import filecmp
+import hashlib
 import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -98,6 +99,16 @@ def session_options(workdir: Path, model: str) -> ClaudeAgentOptions:
         env={**options.env, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"},
         extra_args={"safe-mode": None, "no-chrome": None},
     )
+
+
+def skill_version(skill: Path = SKILL) -> str:
+    """A hash of the skill's files. SKILL.md has no version; the hash changes with every edit."""
+    manifest = hashlib.sha256()
+    for path in sorted(skill.rglob("*")):
+        if path.is_file() and "__pycache__" not in path.parts:
+            file_hash = hashlib.sha256(path.read_bytes()).hexdigest()
+            manifest.update(f"{path.relative_to(skill).as_posix()} {file_hash}\n".encode())
+    return manifest.hexdigest()[:12]
 
 
 def prepare(workspace: Workspace) -> Path:

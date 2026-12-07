@@ -7,7 +7,7 @@ import pytest
 from claude_agent_sdk import ResultMessage
 
 from app.analysis import session
-from app.analysis.kit import verify_kit
+from app.analysis.kit import kit_version, verify_kit
 from app.analysis.session import AnalysisError, find_runlog, prepare, session_options
 
 
@@ -109,3 +109,11 @@ def test_cancelling_the_validator_stops_it_before_it_writes(tmp_path, monkeypatc
 
     asyncio.run(scenario())
     assert not (folder / "check.json").exists()
+
+
+def test_kit_version_is_the_one_its_hash_list_names(tmp_path):
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools" / "kit_hashes.json").write_text('{"kit": "v9.1", "system": {}}')
+
+    assert kit_version(tmp_path) == "v9.1"
+    assert kit_version() == "v5.2"

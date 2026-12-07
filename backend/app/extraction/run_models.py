@@ -55,6 +55,18 @@ class RunStatus(BaseModel):
     analysis_runlog: str | None = None
     analysis_validator: int | None = None
     """Exit code of the kit's validator: 0 passed, 1 failed, 2 could not finish."""
+    # What made the run's results. None when the run did not use it, and in runs saved before
+    # these were recorded.
+    skill_version: str | None = None
+    """Hash of the extraction skill's files (`skill.skill_version`)."""
+    agent_model: str | None = None
+    """Model of the skill session's orchestrator."""
+    reader_model: str | None = None
+    """Model of the game model proposal."""
+    kit_version: str | None = None
+    """The analysis kit's version in its `kit_hashes.json`."""
+    analysis_model: str | None = None
+    """Model of the analysis session."""
 
 
 @dataclass(frozen=True)
