@@ -6,9 +6,10 @@
 
 A run does the extraction flow: the skill session (`skill.py`), then `propose_model` when the
 session made `results/components.json`. When asked, the analysis follows in `<run>/analysis/`, or
-starts alone on a copy of an earlier run's results. A run can wait at checkpoint A (after
-extraction) or B (before the simulation). A waiting run frees the slot and survives a restart. One
-run at a time: the machine is busy with reader calls during a run.
+starts alone on a copy of an earlier run's results. A run with an analysis on PDFs that a source
+run already extracted copies that extraction instead (`reuse.py`). A run can wait at checkpoint A
+(after extraction) or B (before the simulation). A waiting run frees the slot and survives a
+restart. One run at a time: the machine is busy with reader calls during a run.
 
 This module starts, continues and cancels runs. The data of a run is in `run_models.py`, reading
 and saving runs on disk in `run_store.py`, and the phases of a running run in `run_phases.py`.
@@ -16,13 +17,16 @@ and saving runs on disk in `run_store.py`, and the phases of a running run in `r
 
 import asyncio
 import json
+import logging
 import secrets
 import shutil
+from collections.abc import Iterator
 from functools import partial
 from pathlib import Path
 
 from ..analysis.kit import UPSTREAM, AnalysisError, check_designer_numbers, kit_version
 from ..analysis.session import Steering
+from .reuse import REUSED_FILES, extraction_key, find_source_run, run_key
 from .run_models import (
     AnalysisRequest,
     Checkpoint,
@@ -37,6 +41,8 @@ from .skill import EventSink, skill_version
 from .work_files import load_analysis_request
 from .workspace import ExtractionError, Workspace, save_json
 
+log = logging.getLogger(__name__)
+
 REQUEST_FILE = "analysis_request.json"
 
 
@@ -49,9 +55,10 @@ def _load_request(workspace: Workspace) -> AnalysisRequest:
     return AnalysisRequest(request.get("timings"), request.get("focus"))
 
 
-def _replace_results(workspace: Workspace, steering: CheckpointASteering | None) -> None:
-    if steering is None:
-        return
+def _replace_results(workspace: Workspace, steering: CheckpointASteering | None) -> bool:
+    """Writes the files a person replaced at checkpoint A. True when there was one."""
+    if steering is None or (steering.rules is None and steering.components is None):
+        return False
     if steering.components is not None:
         try:
             if not isinstance(json.loads(steering.components), dict):
@@ -67,6 +74,7 @@ def _replace_results(workspace: Workspace, steering: CheckpointASteering | None)
         (workspace.results / "rules.md").write_bytes(steering.rules)
     if steering.components is not None:
         (workspace.results / "components.json").write_bytes(steering.components)
+    return True
 
 
 class RunManager(RunPhases):
@@ -79,34 +87,68 @@ class RunManager(RunPhases):
         files: dict[str, bytes],
         analysis: AnalysisRequest | None = None,
         verify: list[Checkpoint] | None = None,
+        should_extract_again: bool = False,
     ) -> RunStatus:
         """Saves the files in a new run folder and starts the run. Call it inside the event loop.
 
-        With `analysis`, the analysis phase follows the extraction."""
+        With `analysis`, the analysis phase follows the extraction. Such a run reuses the
+        extraction of a source run on the same PDFs, unless `should_extract_again` is set."""
         self._check_free()
         if not files:
             raise ExtractionError("no files to extract")
         if analysis:
             check_designer_numbers(analysis.timings, analysis.focus)
-        run_id = _new_id()
-        workspace = Workspace(self.settings.runs_dir / run_id).create()
-        for name, data in files.items():
-            (workspace.input / Path(name).name).write_bytes(data)
+        version = skill_version()
+        key = extraction_key(files.values(), version, self.settings.agent_model)
+        source = self._find_source(key) if analysis and not should_extract_again else None
+        workspace = self._new_workspace(files, source)
         status = RunStatus(
-            id=run_id,
+            id=workspace.root.name,
             state="running",
-            files=workspace.uploaded_files(),
+            files=sorted({Path(name).name for name in files}),
             started=now(),
             activity="start",
             verify=verify or [],
-            skill_version=skill_version(),
+            source_run=source.id if source else None,
+            extraction_key=key,
+            skill_version=version,
             agent_model=self.settings.agent_model,
-            reader_model=self.settings.reader_model,
+            # A run that reuses has no game model proposal.
+            reader_model=None if source else self.settings.reader_model,
             kit_version=kit_version() if analysis else None,
             analysis_model=self.settings.analysis_model if analysis else None,
         )
         self._launch(workspace, status, analysis)
         return status
+
+    def _find_source(self, key: str) -> RunStatus | None:
+        """The source run for `key`, also among the runs saved before keys were recorded."""
+        return find_source_run(
+            self._readable_runs(), key, lambda run: run_key(run, Workspace(self._folder(run.id)))
+        )
+
+    def _readable_runs(self) -> Iterator[RunStatus]:
+        """The runs whose `run.json` reads. A backend killed mid-write leaves a cut-off file: that
+        run is no source run, and it must not stop new runs from starting."""
+        for run_id in self._run_ids():
+            try:
+                yield self.get(run_id)
+            except ValueError as error:
+                log.warning(
+                    "run %s is no source run: its run.json does not read: %s", run_id, error
+                )
+
+    def _new_workspace(self, files: dict[str, bytes], source: RunStatus | None) -> Workspace:
+        """A run folder with the uploaded PDFs, or with the extraction results of `source`."""
+        workspace = Workspace(self.settings.runs_dir / _new_id()).create()
+        if source is None:
+            for name, data in files.items():
+                (workspace.input / Path(name).name).write_bytes(data)
+            return workspace
+        source_results = self.workspace(source.id).results
+        for name in REUSED_FILES:
+            shutil.copy(source_results / name, workspace.results / name)
+        return workspace
 
     def start_analysis(
         self,
@@ -159,7 +201,8 @@ class RunManager(RunPhases):
         if checkpoint == "A":
             if isinstance(steering, Steering):
                 raise AnalysisError("checkpoint A takes a replaced rules.md or components.json")
-            _replace_results(workspace, steering)
+            if _replace_results(workspace, steering):
+                status.corrected_at_a = now()
             analysis = _load_request(workspace)
             status.kit_version = kit_version()
             resume = partial(self._run_analysis, workspace, status, analysis)
@@ -196,7 +239,10 @@ class RunManager(RunPhases):
 
         async def flow(on_event: EventSink) -> None:
             if status.phase == "extraction":
-                await self._run_extraction(workspace, status, on_event)
+                if status.source_run is None:
+                    await self._run_extraction(workspace, status, on_event)
+                else:
+                    on_event("extraction_reused", status.source_run)
                 if status.state != "running" or not analysis:
                     return
                 if "A" in status.verify:
