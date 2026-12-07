@@ -182,7 +182,7 @@ tolerances are rounding only (minutes ±0.011, shares ±0.0025, points ±0.011, 
   with you.
 - **Whether delivery reached you.** The validator sees only the folder you made. A run's delivery
   tool can report files as sent that never appear in the chat. Count the
-  downloaded files against `files_written` yourself (instruments §3, step D2).
+  downloaded files against `files_written` yourself (`docs/project/AnalysisKit-Instruments-v5.2.md` §3, step D2).
 - The text of the Markdown deliverables (D11 included), `summary.json` beyond the D5 playtime and
   the strategy list, statistic labels, event content beyond `game`, `type` and `dur`, and the CI
   values themselves.
@@ -215,7 +215,7 @@ tolerances are rounding only (minutes ±0.011, shares ±0.0025, points ±0.011, 
 | `No 'runs' folder found` | The kit folder isn't next to `runs\`. Move it, or add `--runs <folder>` once |
 | `matches 2 run folders` | Two folder names contain the number or text you gave; give more of the name |
 | F3 failures for files ending in ` (1)` | `after_run.py` undoes these itself. If two different files share a name, its summary says which one it used |
-| F2 for files the RUNLOG lists | They never reached the chat, or weren't downloaded. `_check\RESEND.md` is the filled-in message to attach, before RUN-END (instruments §3 D) |
+| F2 for files the RUNLOG lists | They never reached the chat, or weren't downloaded. `_check\RESEND.md` is the filled-in message to attach, before RUN-END (`docs/project/AnalysisKit-Instruments-v5.2.md` §3 D) |
 | Z4 "damaged or truncated" | Incomplete download; download it again |
 | M10 hash mismatch on one file | The file changed after the manifest, or the download is damaged; re-download first |
 | "the checker itself crashed", exit 2 | A checker bug or a very unusual file; send me the error text |

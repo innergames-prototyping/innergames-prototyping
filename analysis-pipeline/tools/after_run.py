@@ -281,14 +281,16 @@ def main(argv=None):
         early = [h for n, h in ops if n == 1]
         if early:
             L += [f"- **Operator file in the start upload:** {', '.join(early[0])}. It was in front of the model "
-                  "for the whole run; log it as a deviation (instruments §3 B1)."]
+                  "for the whole run; log it as a deviation "
+                  "(docs/project/AnalysisKit-Instruments-v5.2.md §3 B1)."]
         other = [(n, h[0]) for n, h in ops if h[0].startswith(("text:", "attachments only"))]
         if other:
             L += ["- **Other human messages** (a deviation unless logged): "
                   + "; ".join(f"message {n}: {t}" for n, t in other)]
         n_cont = sum("CONTINUE" in h for _, h in ops)
         if n_cont:
-            L += [f"- CONTINUE sent {n_cont}x: log each usage-limit stop and restart time (instruments §3 C)."]
+            L += [f"- CONTINUE sent {n_cont}x: log each usage-limit stop and restart time "
+                  "(docs/project/AnalysisKit-Instruments-v5.2.md §3 C)."]
     warn_lines = [l for l in usage_txt.splitlines() if l.startswith("warn")]
     L += ["", "## Files", f"- Contract files present: {len(rep['files'])} of {len(want)} expected (from {want_from})"]
     if missing:
@@ -303,7 +305,8 @@ def main(argv=None):
     if missing and any(m.endswith(".py") for m in missing):
         L += ["- **Code files missing.** In the run's chat, check that a file card shows for each `.py` file, "
               "and that your browser actually saved it (the downloads list: Ctrl+J in Chrome/Edge on Windows and Linux, Option+Cmd+L on macOS; "
-              "look for 'blocked', 'Keep' or a warning). Log which of the two it was (instruments §3 D2)."]
+              "look for 'blocked', 'Keep' or a warning). Log which of the two it was "
+              "(docs/project/AnalysisKit-Instruments-v5.2.md §3 D2)."]
     if rep["extras"]:
         L += ["- Files that are not in the contract (copied, so the validator reports them): " + ", ".join(rep["extras"])
               + ". If they are yours, move them into a subfolder such as `mine`."]
