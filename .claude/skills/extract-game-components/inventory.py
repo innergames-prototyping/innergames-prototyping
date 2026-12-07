@@ -171,11 +171,30 @@ def validate(inv):
 
 # ---------------------------------------------------------------- the documents' text
 
+def doctext_path(work, file):
+    return Path(work) / "doctext" / f"{Path(file).stem}.json"
+
+
 def doc_pages(work, file):
     """{page: {"layer": text in reading order, "layout": text as laid out, "ocr": Tesseract's or None}}."""
-    d = json.loads((Path(work) / "doctext" / f"{Path(file).stem}.json").read_text()) \
-        if (Path(work) / "doctext" / f"{Path(file).stem}.json").exists() else {"pages": []}
+    path = doctext_path(work, file)
+    d = json.loads(path.read_text()) if path.exists() else {"pages": []}
     return {p["page"]: p for p in d["pages"]}
+
+
+def rendered(work):
+    """The names of the rendered documents, or None for a replay of a run from before work/doctext."""
+    d = Path(work) / "doctext"
+    return sorted(json.loads(p.read_text())["file"] for p in d.glob("*.json")) if d.is_dir() else None
+
+
+def not_rendered(work, file):
+    """A message when `file` is not a rendered document (a misspelled or invented name), else None."""
+    have = rendered(work)
+    if have is None or doctext_path(work, file).exists():
+        return None
+    return (f"{file!r} was not rendered (work/doctext has: {', '.join(have) or 'nothing'}): name the file as "
+            "the folder names it")
 
 
 def rules_text(work, cfg, file, page):
@@ -195,9 +214,12 @@ def find_quote(work, cfg, quote, source, exact):
     q = tokens(quote)
     if not q:
         return None
+    missing = not_rendered(work, source["file"])
+    if missing:
+        return missing
     pages = doc_pages(work, source["file"])
     if not pages:
-        return None  # not rendered (a replay without doctext): nothing to compare with
+        return None  # a replay without doctext: nothing to compare with
     pg = pages.get(source["page"])
     if pg is None:
         return f"{source['file']} has no page {source['page']}"
@@ -254,6 +276,10 @@ def page_break(work, quote, source, slack=3):
 def document_flags(work, inv, cfg=None):
     """Flags from comparing the inventory with the documents and with itself."""
     flags = []
+    for d in inv["documents"]:
+        missing = not_rendered(work, d["file"])
+        if missing:
+            flags.append((f"file:{slug(d['file'])}", f"documents: {missing}"))
     for t in inv["types"]:
         tid = t["id"]
         if t.get("says") and t.get("source"):

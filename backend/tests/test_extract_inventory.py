@@ -105,6 +105,23 @@ def test_a_text_that_stops_where_its_page_stops_is_flagged_short(work):
     assert "two spaces in any direction" in msg
 
 
+def test_a_quote_from_a_file_that_was_not_rendered_is_flagged(work):
+    why = inventory.find_quote(work, {}, "There are 999 cards", src(3, "nope.pdf"), False)
+    assert "'nope.pdf' was not rendered" in why
+    assert "rules.pdf" in why
+
+
+def test_a_document_that_was_not_rendered_is_flagged(work):
+    inv = inv_of(elements())
+    inv["documents"].append({"file": "rulez.pdf", "what": "rules, misspelled"})
+    assert ids(inventory.document_flags(work, inv)) == ["file:rulez_pdf"]
+
+
+def test_a_replay_without_the_documents_text_skips_the_quote_check(tmp_path):
+    assert inventory.find_quote(tmp_path, {}, "There are 999 cards", src(3), False) is None
+    assert ids(inventory.document_flags(tmp_path, inv_of(elements(count=7)))) == ["sum:elements"]
+
+
 def test_designs_that_add_up_to_the_count_raise_no_flag(work):
     assert inventory.document_flags(work, inv_of(elements())) == []
 
