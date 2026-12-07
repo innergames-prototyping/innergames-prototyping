@@ -2,7 +2,7 @@
 
 A session uses only what the app gives it. It loads nothing from the user's own Claude
 Code setup: no CLAUDE.md, settings, skills, hooks, memory or MCP servers. It has no built-in tools
-unless the caller adds them to these options, as the extraction skill's session does.
+unless the caller adds them to these options, as the extraction and analysis sessions do.
 """
 
 import shutil
@@ -10,11 +10,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from claude_agent_sdk import ClaudeAgentOptions
-from claude_agent_sdk.types import McpServerConfig
+from claude_agent_sdk.types import McpServerConfig, SystemPromptPreset
 
 from .json_types import JsonObject
 
+# The SDK starts the CLI with the backend's own environment plus these. "0" overrides an inherited
+# "1" (set by a developer's Claude Code settings), which would remove the built-in agents and
+# break the skill's handover subagent.
 ISOLATED_ENV = {
+    "CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS": "0",
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
     "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
 }
@@ -37,7 +41,11 @@ NO_EXTRAS = SessionExtras()
 
 
 def isolated_options(
-    *, system_prompt: str, model: str, cwd: Path, extras: SessionExtras = NO_EXTRAS
+    *,
+    system_prompt: str | SystemPromptPreset,
+    model: str,
+    cwd: Path,
+    extras: SessionExtras = NO_EXTRAS,
 ) -> ClaudeAgentOptions:
     """Options for a session that sees only the app's system prompt and the app's own tools."""
     return ClaudeAgentOptions(

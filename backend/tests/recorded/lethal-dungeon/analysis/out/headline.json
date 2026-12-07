@@ -1,0 +1,692 @@
+{
+ "schema": "headline_v2",
+ "game": "Lethal Dungeon",
+ "rulebook_file": "01_rules.txt",
+ "player_counts": [
+  2,
+  3,
+  4
+ ],
+ "targets": {
+  "basis": "play",
+  "tolerance_pct": 20,
+  "min_by_player_count": {
+   "2": 30,
+   "3": 45,
+   "4": 60
+  }
+ },
+ "headline_clock": "typical",
+ "engine_version_final": "v2",
+ "games_executed": 6621,
+ "duration_table": [
+  {
+   "event_type": "set_up",
+   "category": "setup",
+   "low_s": 300,
+   "typical_s": 480,
+   "high_s": 720,
+   "value_source": "assumed",
+   "tag": "G"
+  },
+  {
+   "event_type": "move",
+   "category": "move",
+   "low_s": 10,
+   "typical_s": 20,
+   "high_s": 40,
+   "value_source": "assumed",
+   "tag": "G"
+  },
+  {
+   "event_type": "move_step",
+   "category": "move",
+   "low_s": 10,
+   "typical_s": 20,
+   "high_s": 40,
+   "value_source": "assumed",
+   "tag": "G"
+  }
+ ],
+ "timings": {
+  "timings_file": null,
+  "categories_provided": [],
+  "categories_inferred": [],
+  "categories_assumed": [
+   "move",
+   "setup"
+  ],
+  "scale_factors": {
+   "low": 1.0,
+   "typical": 1.0,
+   "high": 1.0
+  },
+  "assumed_share_of_play_time": 1.0,
+  "sessions": []
+ },
+ "playtime": [
+  {
+   "player_count": 2,
+   "engine_version": "v2",
+   "n_games": 1000,
+   "play_min": {
+    "typical": {
+     "p10": 12.0,
+     "median": 14.0,
+     "p90": 16.0,
+     "mean": 14.018
+    },
+    "sampled": {
+     "p10": 13.2,
+     "median": 15.4,
+     "p90": 17.6,
+     "mean": 15.4198
+    },
+    "low_median": 7.0,
+    "high_median": 28.0
+   },
+   "session_min_typical_median": 22.0,
+   "round_min_typical_mean": 1.1681666666666668,
+   "turn_min_typical_mean": 0.5840833333333334,
+   "rounds_played_median": 12.0,
+   "turns_played_median": 24.0,
+   "p_play_exceeds_target": {
+    "typical": 0.0,
+    "sampled": 0.0
+   },
+   "p_play_within_tolerance": {
+    "typical": 0.0,
+    "sampled": 0.0
+   },
+   "p_play_below_tolerance": {
+    "typical": 1.0,
+    "sampled": 1.0
+   },
+   "verdict": "short"
+  },
+  {
+   "player_count": 3,
+   "engine_version": "v2",
+   "n_games": 1000,
+   "play_min": {
+    "typical": {
+     "p10": 19.0,
+     "median": 21.0,
+     "p90": 23.0,
+     "mean": 20.98
+    },
+    "sampled": {
+     "p10": 20.9,
+     "median": 23.1,
+     "p90": 25.3,
+     "mean": 23.078
+    },
+    "low_median": 10.5,
+    "high_median": 42.0
+   },
+   "session_min_typical_median": 29.0,
+   "round_min_typical_mean": 1.7483333333333333,
+   "turn_min_typical_mean": 0.5827777777777777,
+   "rounds_played_median": 12.0,
+   "turns_played_median": 36.0,
+   "p_play_exceeds_target": {
+    "typical": 0.0,
+    "sampled": 0.0
+   },
+   "p_play_within_tolerance": {
+    "typical": 0.0,
+    "sampled": 0.0
+   },
+   "p_play_below_tolerance": {
+    "typical": 1.0,
+    "sampled": 1.0
+   },
+   "verdict": "short"
+  },
+  {
+   "player_count": 4,
+   "engine_version": "v2",
+   "n_games": 1000,
+   "play_min": {
+    "typical": {
+     "p10": 26.0,
+     "median": 28.0,
+     "p90": 30.0,
+     "mean": 27.985
+    },
+    "sampled": {
+     "p10": 28.6,
+     "median": 30.8,
+     "p90": 33.0,
+     "mean": 30.7835
+    },
+    "low_median": 14.0,
+    "high_median": 56.0
+   },
+   "session_min_typical_median": 36.0,
+   "round_min_typical_mean": 2.3320833333333333,
+   "turn_min_typical_mean": 0.5830208333333333,
+   "rounds_played_median": 12.0,
+   "turns_played_median": 48.0,
+   "p_play_exceeds_target": {
+    "typical": 0.0,
+    "sampled": 0.0
+   },
+   "p_play_within_tolerance": {
+    "typical": 0.0,
+    "sampled": 0.0
+   },
+   "p_play_below_tolerance": {
+    "typical": 1.0,
+    "sampled": 1.0
+   },
+   "verdict": "short"
+  }
+ ],
+ "outcome": [
+  {
+   "player_count": 2,
+   "engine_version": "v2",
+   "n_games": 1000,
+   "mode": "competitive",
+   "team_success_share": {
+    "share": null,
+    "ci95": [
+     0,
+     1
+    ]
+   },
+   "score_per_player_mean": 3.466,
+   "winning_score_median": 5.0,
+   "tie_share": 0.137,
+   "players_with_zero_score_per_game_mean": 0.162,
+   "players_reaching_zero_lives_per_game_mean": 0.988,
+   "win_share_by_seat": [
+    {
+     "seat": 1,
+     "share": 0.4605,
+     "ci95": [
+      0,
+      1
+     ],
+     "fair": 0.5
+    },
+    {
+     "seat": 2,
+     "share": 0.5395,
+     "ci95": [
+      0,
+      1
+     ],
+     "fair": 0.5
+    }
+   ],
+   "win_share_by_role": [
+    {
+     "role": "shovel",
+     "share": 0.4605,
+     "ci95": [
+      0,
+      1
+     ],
+     "fair": 0.5
+    },
+    {
+     "role": "torch",
+     "share": 0.5395,
+     "ci95": [
+      0,
+      1
+     ],
+     "fair": 0.5
+    }
+   ]
+  },
+  {
+   "player_count": 3,
+   "engine_version": "v2",
+   "n_games": 1000,
+   "mode": "competitive",
+   "team_success_share": {
+    "share": null,
+    "ci95": [
+     0,
+     1
+    ]
+   },
+   "score_per_player_mean": 3.494666666666667,
+   "winning_score_median": 5.0,
+   "tie_share": 0.195,
+   "players_with_zero_score_per_game_mean": 0.221,
+   "players_reaching_zero_lives_per_game_mean": 1.553,
+   "win_share_by_seat": [
+    {
+     "seat": 1,
+     "share": 0.3361666666666666,
+     "ci95": [
+      0,
+      1
+     ],
+     "fair": 0.3333333333333333
+    },
+    {
+     "seat": 2,
+     "share": 0.3221666666666666,
+     "ci95": [
+      0,
+      1
+     ],
+     "fair": 0.3333333333333333
+    },
+    {
+     "seat": 3,
+     "share": 0.3416666666666666,
+     "ci95": [
+      0,
+      1
+     ],
+     "fair": 0.3333333333333333
+    }
+   ],
+   "win_share_by_role": [
+    {
+     "role": "shovel",
+     "share": 0.3361666666666666,
+     "ci95": [
+      0,
+      1
+     ],
+     "fair": 0.3333333333333333
+    },
+    {
+     "role": "torch",
+     "share": 0.3221666666666666,
+     "ci95": [
+      0,
+      1
+     ],
+     "fair": 0.3333333333333333
+    },
+    {
+     "role": "teleporter",
+     "share": 0.3416666666666666,
+     "ci95": [
+      0,
+      1
+     ],
+     "fair": 0.3333333333333333
+    }
+   ]
+  },
+  {
+   "player_count": 4,
+   "engine_version": "v2",
+   "n_games": 1000,
+   "mode": "competitive",
+   "team_success_share": {
+    "share": null,
+    "ci95": [
+     0,
+     1
+    ]
+   },
+   "score_per_player_mean": 3.556,
+   "winning_score_median": 6.0,
+   "tie_share": 0.216,
+   "players_with_zero_score_per_game_mean": 0.26,
+   "players_reaching_zero_lives_per_game_mean": 2.053,
+   "win_share_by_seat": [
+    {
+     "seat": 1,
+     "share": 0.24558333333333343,
+     "ci95": [
+      0,
+      1
+     ],
+     "fair": 0.25
+    },
+    {
+     "seat": 2,
+     "share": 0.24241666666666675,
+     "ci95": [
+      0,
+      1
+     ],
+     "fair": 0.25
+    },
+    {
+     "seat": 3,
+     "share": 0.2690833333333334,
+     "ci95": [
+      0,
+      1
+     ],
+     "fair": 0.25
+    },
+    {
+     "seat": 4,
+     "share": 0.24291666666666675,
+     "ci95": [
+      0,
+      1
+     ],
+     "fair": 0.25
+    }
+   ],
+   "win_share_by_role": [
+    {
+     "role": "shovel",
+     "share": 0.24558333333333343,
+     "ci95": [
+      0,
+      1
+     ],
+     "fair": 0.25
+    },
+    {
+     "role": "torch",
+     "share": 0.24241666666666675,
+     "ci95": [
+      0,
+      1
+     ],
+     "fair": 0.25
+    },
+    {
+     "role": "teleporter",
+     "share": 0.2690833333333334,
+     "ci95": [
+      0,
+      1
+     ],
+     "fair": 0.25
+    },
+    {
+     "role": "backpack",
+     "share": 0.24291666666666675,
+     "ci95": [
+      0,
+      1
+     ],
+     "fair": 0.25
+    }
+   ]
+  }
+ ],
+ "focus_items": [
+  {
+   "name": "player_card",
+   "category": "cards",
+   "chosen_by": "run",
+   "reason": "every turn uses the card [L]",
+   "outcome_metric": "win_share",
+   "by_player_count": [
+    {
+     "player_count": 2,
+     "options": [
+      {
+       "option": "shovel",
+       "outcome": 0.4605,
+       "ci95": [
+        0,
+        1
+       ],
+       "use_per_player_turn": 0.2,
+       "idle_share": 0.1
+      },
+      {
+       "option": "torch",
+       "outcome": 0.5395,
+       "ci95": [
+        0,
+        1
+       ],
+       "use_per_player_turn": 0.2,
+       "idle_share": 0.1
+      }
+     ],
+     "spread": 0.07899999999999996
+    },
+    {
+     "player_count": 3,
+     "options": [
+      {
+       "option": "shovel",
+       "outcome": 0.3361666666666666,
+       "ci95": [
+        0,
+        1
+       ],
+       "use_per_player_turn": 0.2,
+       "idle_share": 0.1
+      },
+      {
+       "option": "torch",
+       "outcome": 0.3221666666666666,
+       "ci95": [
+        0,
+        1
+       ],
+       "use_per_player_turn": 0.2,
+       "idle_share": 0.1
+      },
+      {
+       "option": "teleporter",
+       "outcome": 0.3416666666666666,
+       "ci95": [
+        0,
+        1
+       ],
+       "use_per_player_turn": 0.2,
+       "idle_share": 0.1
+      }
+     ],
+     "spread": 0.019500000000000017
+    },
+    {
+     "player_count": 4,
+     "options": [
+      {
+       "option": "shovel",
+       "outcome": 0.24558333333333343,
+       "ci95": [
+        0,
+        1
+       ],
+       "use_per_player_turn": 0.2,
+       "idle_share": 0.1
+      },
+      {
+       "option": "torch",
+       "outcome": 0.24241666666666675,
+       "ci95": [
+        0,
+        1
+       ],
+       "use_per_player_turn": 0.2,
+       "idle_share": 0.1
+      },
+      {
+       "option": "teleporter",
+       "outcome": 0.2690833333333334,
+       "ci95": [
+        0,
+        1
+       ],
+       "use_per_player_turn": 0.2,
+       "idle_share": 0.1
+      },
+      {
+       "option": "backpack",
+       "outcome": 0.24291666666666675,
+       "ci95": [
+        0,
+        1
+       ],
+       "use_per_player_turn": 0.2,
+       "idle_share": 0.1
+      }
+     ],
+     "spread": 0.026666666666666644
+    }
+   ]
+  }
+ ],
+ "d4_single_game": {
+  "seed": 400000,
+  "play_min_typical": 27.0,
+  "batch_play_min_typical": {
+   "p10": 26.0,
+   "median": 28.0,
+   "p90": 30.0
+  },
+  "representative": true,
+  "reason": "inside the p10\u2013p90 band"
+ },
+ "d7_audit": {
+  "engine_before": "v1",
+  "engine_after": "v2",
+  "gaps_found": 2,
+  "gaps_fixed": 1,
+  "gaps_unfixed": 1,
+  "rerun_play_min_typical_median": {
+   "before": 28.0,
+   "after": 28.0
+  }
+ },
+ "interpretations": [
+  {
+   "id": "I3",
+   "topic": "bonus",
+   "reading": "once",
+   "tag": "L",
+   "tested_arm_ids": [
+    "R-I3a"
+   ]
+  }
+ ],
+ "d8_arms": [
+  {
+   "arm_id": "S1",
+   "arm_kind": "strategy",
+   "description": "test arm",
+   "reading_id": null,
+   "focal": "rotating_seat",
+   "n_pairs": 400,
+   "engine_version": "v2",
+   "score_diff": {
+    "mean": 1.9475,
+    "ci95": [
+     1.668242231570776,
+     2.2267577684292243
+    ]
+   },
+   "win_diff_pp": {
+    "mean": 26.95833333333333,
+    "ci95": [
+     0,
+     0
+    ]
+   },
+   "opponent_score_diff": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   },
+   "playtime_diff_min": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   },
+   "significant": true
+  },
+  {
+   "arm_id": "S2",
+   "arm_kind": "strategy",
+   "description": "test arm",
+   "reading_id": null,
+   "focal": "rotating_seat",
+   "n_pairs": 400,
+   "engine_version": "v2",
+   "score_diff": {
+    "mean": -0.0525,
+    "ci95": [
+     -0.33175776842922416,
+     0.22675776842922418
+    ]
+   },
+   "win_diff_pp": {
+    "mean": 0.6458333333333335,
+    "ci95": [
+     0,
+     0
+    ]
+   },
+   "opponent_score_diff": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   },
+   "playtime_diff_min": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   },
+   "significant": false
+  },
+  {
+   "arm_id": "R-I3a",
+   "arm_kind": "reading",
+   "description": "test arm",
+   "reading_id": "I3",
+   "focal": "all",
+   "n_pairs": 400,
+   "engine_version": "v2",
+   "score_diff": {
+    "mean": 0.989375,
+    "ci95": [
+     0.8476040087559048,
+     1.1311459912440953
+    ]
+   },
+   "win_diff_pp": {
+    "mean": null,
+    "ci95": null
+   },
+   "opponent_score_diff": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   },
+   "playtime_diff_min": {
+    "mean": 0,
+    "ci95": [
+     0,
+     0
+    ]
+   },
+   "significant": true
+  }
+ ],
+ "designer_questions": [
+  {
+   "rank": 1,
+   "question": "Once or per exit?",
+   "measured_difference": "+x",
+   "source_arm_ids": [
+    "R-I3a"
+   ]
+  }
+ ],
+ "untested": []
+}

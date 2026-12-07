@@ -4,11 +4,11 @@
 
 ## Context
 
-The extraction and the analysis kit both run Claude sessions. The analysis kit was built for `claude -p`. The backend needs one way to start these sessions that works on a developer's machine and later for end users.
+The extraction and the analysis kit both run Claude sessions. The analysis kit was written for the Claude app, and an earlier backend runner started it with `claude -p`. The backend needs one way to start these sessions that works on a developer's machine and later for end users.
 
 ## Decision
 
-Every Claude call in the backend goes through the Claude Agent SDK. Every `claude -p` flag the kit uses maps to an SDK option (#128).
+Every Claude call in the backend goes through the Claude Agent SDK. Every session starts from the options in `backend/app/claude.py`, which load nothing from the user's own Claude Code setup. Every `claude -p` flag that runner used maps to an SDK option (#128).
 
 ## Consequences
 

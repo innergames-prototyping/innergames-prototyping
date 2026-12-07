@@ -43,7 +43,8 @@ Environment variables:
 | `INNERGAMES_ANALYSIS_MODEL` | `claude-opus-5-5` | Model of the analysis session                |
 
 The skill picks the models of its own calls: Haiku for the bulk reading, Sonnet for the arbiter,
-second opinions, rules audit and the handover after Round 3.
+second opinions, rules audit and the handover after Round 3, and Opus for the whole-page reads on
+pages without a text layer.
 
 ## Run the server
 
@@ -75,12 +76,12 @@ game model from `results/` of a finished run.
 **3. API**, with the server running:
 
 ```
-curl -F files=@rules.pdf -F files=@cards.pdf http://127.0.0.1:8000/api/extractions
-curl http://127.0.0.1:8000/api/extractions
-curl http://127.0.0.1:8000/api/extractions/<id>
-curl 'http://127.0.0.1:8000/api/extractions/<id>/events?after=0'
-curl http://127.0.0.1:8000/api/extractions/<id>/files/results/rules.md
-curl -X POST http://127.0.0.1:8000/api/extractions/<id>/cancel
+curl -F files=@rules.pdf -F files=@cards.pdf http://127.0.0.1:8000/api/v1/extractions
+curl http://127.0.0.1:8000/api/v1/extractions
+curl http://127.0.0.1:8000/api/v1/extractions/<id>
+curl 'http://127.0.0.1:8000/api/v1/extractions/<id>/events?after=0'
+curl http://127.0.0.1:8000/api/v1/extractions/<id>/files/results/rules.md
+curl -X POST http://127.0.0.1:8000/api/v1/extractions/<id>/cancel
 ```
 
 Only PDF files (a `.pdf` that is a real PDF) are accepted, since the skill reads PDFs only; otherwise
