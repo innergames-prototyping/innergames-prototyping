@@ -199,7 +199,7 @@ def test_api_continue_at_each_checkpoint(tmp_path):
 
     def wait_for(client, run_id, state):
         for _ in range(200):
-            status = client.get(f"/api/runs/{run_id}").json()
+            status = client.get(f"/api/v1/runs/{run_id}").json()
             if status["state"] == state:
                 return status
             asyncio.run(asyncio.sleep(0.01))
@@ -207,25 +207,25 @@ def test_api_continue_at_each_checkpoint(tmp_path):
 
     with TestClient(create_app(runs.settings, runs)) as client:
         response = client.post(
-            "/api/runs",
+            "/api/v1/runs",
             files=[("files", ("a.pdf", b"%PDF-x"))],
             data={"verify": ["A", "B"]},
         )
         run_id = response.json()["id"]
         assert wait_for(client, run_id, "waiting")["checkpoint"] == "A"
-        assert client.post(f"/api/runs/{run_id}/continue", json={"note": "x"}).status_code == 422
+        assert client.post(f"/api/v1/runs/{run_id}/continue", json={"note": "x"}).status_code == 422
         response = client.post(
-            f"/api/runs/{run_id}/continue", files={"rules": ("rules.md", b"New rules")}
+            f"/api/v1/runs/{run_id}/continue", files={"rules": ("rules.md", b"New rules")}
         )
         assert response.status_code == 200
         for _ in range(200):
-            status = client.get(f"/api/runs/{run_id}").json()
+            status = client.get(f"/api/v1/runs/{run_id}").json()
             if status["checkpoint"] == "B":
                 break
             asyncio.run(asyncio.sleep(0.01))
-        response = client.post(f"/api/runs/{run_id}/continue", json={"note": "Go"})
+        response = client.post(f"/api/v1/runs/{run_id}/continue", json={"note": "Go"})
         assert response.status_code == 200
         wait_for(client, run_id, "done")
-        assert client.post(f"/api/runs/{run_id}/continue").status_code == 409
+        assert client.post(f"/api/v1/runs/{run_id}/continue").status_code == 409
     assert fake.started == [("New rules", True)]
     assert fake.resumed[0][1].note == "Go"

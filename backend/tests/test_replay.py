@@ -72,6 +72,6 @@ def test_api_serves_a_frame_of_a_saved_run(tmp_path):
     (folder / "run.json").write_text(status().model_dump_json())
     (folder / "events.jsonl").write_text("".join(e.model_dump_json() + "\n" for e in EVENTS))
     with TestClient(create_app(settings, runs)) as client:
-        body = client.get(f"/api/runs/{status().id}/replay", params={"elapsed_s": 35}).json()
+        body = client.get(f"/api/v1/runs/{status().id}/replay", params={"elapsed_s": 35}).json()
         assert (body["state"], body["checkpoint"], len(body["events"])) == ("waiting", "B", 3)
-        assert client.get("/api/runs/20261122-120000-ffff/replay").status_code == 404
+        assert client.get("/api/v1/runs/20261122-120000-ffff/replay").status_code == 404

@@ -1,4 +1,4 @@
-"""HTTP API of the extraction: start a run with uploaded files, follow it, fetch its files.
+"""HTTP API of a run under `/api/v1`: start it with uploaded files, follow it, fetch its results.
 
 The `RunManager` lives in `request.app.state.runs` (set in `app/main.py`).
 """
@@ -29,8 +29,8 @@ from .run_models import (
 from .runs import RunManager
 from .workspace import ExtractionError, refused_files
 
-router = APIRouter(prefix="/api/extractions", tags=["extractions"])
-runs_router = APIRouter(prefix="/api/runs", tags=["runs"])
+router = APIRouter(prefix="/api/v1/extractions", tags=["extractions"])
+runs_router = APIRouter(prefix="/api/v1/runs", tags=["runs"])
 
 
 def _runs(request: Request) -> RunManager:
