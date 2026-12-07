@@ -4123,6 +4123,7 @@ def cmd_assemble(a):
            "component_kinds": kind_list, "items": out_items,
            "extraction_notes": cfg.get("extraction_notes", []) + [
                f"Inventory line left open by decision ({fid}): {msg} Reason: {why}" for fid, msg, why in waived] + [
+               f"Inventory line unresolved ({fid}): {msg}" for fid, msg in opened] + [
                f"Each of {len(designs)} unique designs (pixel-identical fronts grouped) was read by independent "
                f"single-component model calls until every value had a majority; {sum(1 for v in designs.values() if v.get('unanimous'))} "
                f"designs were unanimous, {sum(1 for v in designs.values() if v.get('overridden'))} were resolved by hand.",
@@ -4140,7 +4141,8 @@ def cmd_assemble(a):
     print_inventory(opened, waived)
     if opened:
         sys.exit(f"NOT FINISHED: {len(opened)} INVENTORY line{'s' if len(opened) > 1 else ''} open. The files above are "
-                 "written, but the output doesn't yet agree with what the documents say the game has. Close each line "
+                 "written, with these lines in the notes of work/components.json as unresolved, but the output doesn't "
+                 "yet agree with what the documents say the game has. Close each line "
                  "(fix it, or waive it with the reason) and run `assemble` again.")
 
 

@@ -48,9 +48,9 @@ Your job is the judgment, and it starts with **what the game has**. Before any l
 inventory (`work/inventory.json`) from the documents' words: every type of piece, how many, what its
 designs are called and what tells them apart. The script then checks the inventory against the
 documents, makes the pieces it fully describes (those no file shows, the copies a count asks for),
-and holds the config and the output to it: `assemble` doesn't finish while they disagree. After
-that your judgment is the layout, the fields, checking the overlays, and resolving what the script
-flags. **Don't read component values yourself, and don't open item crops in bulk**: each image
+and holds the config and the output to it: while they disagree, `assemble` ends with NOT FINISHED
+and notes each disagreement in the output as unresolved. After that your judgment is the layout,
+the fields, checking the overlays, and resolving what the script flags. **Don't read component values yourself, and don't open item crops in bulk**: each image
 you open costs more than dozens of script reads. Open only previews, overlays, contact sheets and
 flagged crops. Don't hand work to subagents, except the one handover after Round 3; the script
 already parallelises the reading.
@@ -477,8 +477,9 @@ doesn't cover, a property no field reads, a name a board should carry. Each line
 has an id in brackets. Close every one: fix the config where the output is wrong, or correct the
 inventory from the page where the inventory is wrong. A line the files themselves leave open is
 closed with `"inventory_waive": [{"flag": "<id>", "reason": "<what the files show>"}]`, which goes
-into the output's notes. A `quote:` or `file:` line can't be waived: correct the inventory. `assemble` writes the files but ends with NOT FINISHED while a line is open:
-the run is not done until `assemble` ends without it.
+into the output's notes. A `quote:` or `file:` line can't be waived: correct the inventory.
+`assemble` writes the files but ends with NOT FINISHED while a line is open, and writes each open
+line into the output's notes as unresolved: the run is not done until `assemble` ends without it.
 
 Decide every reading flag from the image alone. An override or rules fix records only what the image
 shows: never guess, and never set a read value to agree with the rules or a count. If the image

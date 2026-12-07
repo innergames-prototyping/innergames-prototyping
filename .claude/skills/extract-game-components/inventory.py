@@ -79,8 +79,9 @@ HELP = (
     "where the output is wrong, fix the config (a kind's `type`, a field's `property`, `names`, `copies`, an "
     "override from the image); where the inventory is wrong, correct it from the page that shows it and run "
     "`inventory` again (every version is kept in work/inventory.log). Never change the inventory just to "
-    "make a line go away. `assemble` refuses while a line is open. A line the files really leave open (they "
-    "contradict each other, a piece is covered on the only picture of it) is closed with "
+    "make a line go away. `assemble` ends with NOT FINISHED while a line is open, and notes it as unresolved. "
+    "A line the files really leave open (they contradict each other, a piece is covered on the only picture of "
+    "it) is closed with "
     "`\"inventory_waive\": [{\"flag\": \"<the id in brackets>\", \"reason\": \"<what the files show>\"}]`; "
     "it is then written into the output's notes. A quote: or file: line can't be waived.")
 

@@ -4,6 +4,7 @@ the output to it, on hand-made document text, inventories and configs."""
 import importlib.util
 import json
 import sys
+from argparse import Namespace
 from pathlib import Path
 
 import pytest
@@ -219,6 +220,31 @@ def test_a_quote_or_file_line_cannot_be_waived():
     assert waived == []
     assert ids(opened) == ["quote:elements", "file:rulez_pdf"]
     assert all("can't be waived" in msg for _, msg in opened)
+
+
+def test_assemble_notes_the_inventory_lines_it_leaves_open(work):
+    (work / "rules").mkdir()
+    (work / "rules" / "regions.json").write_text("{}")
+    (work / "groups.json").write_text(json.dumps({"designs": {}}))
+    (work / "items.json").write_text("[]")
+    (work / "inventory.json").write_text(json.dumps(inv_of(elements())))
+    cfg = {
+        "game": {"title": "Elements"},
+        "output": str(work / "results"),
+        "sources": [{"file": "rules.pdf", "content": "rules"}],
+        "kinds": [{"id": "element", "name": "Element card", "type": "elements", "fields": []}],
+        "inventory_waive": [{"flag": "name:elements", "reason": "the sheet is cut off"}],
+    }
+    (work / "config.json").write_text(json.dumps(cfg))
+
+    with pytest.raises(SystemExit, match="NOT FINISHED"):
+        extract.cmd_assemble(Namespace(work=str(work), force=False, jobs=1))
+
+    notes = json.loads((work / "components.json").read_text())["extraction_notes"]
+    assert [n.split(":")[0] for n in notes if n.startswith("Inventory line")] == [
+        "Inventory line left open by decision (name",
+        "Inventory line unresolved (count",
+    ]
 
 
 def test_join_parts_merges_the_parts_into_the_first():
