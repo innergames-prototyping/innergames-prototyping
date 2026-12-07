@@ -13,6 +13,7 @@
     "0008-one-orchestrator",
     "0009-model-per-call-kind",
     "0010-one-model-per-data-format",
+    "0011-module-boundaries",
     "0012-tests-use-recorded-llm-responses",
     "0013-claude-agent-sdk",
     "0014-reuse-one-extraction-across-runs",

@@ -14,8 +14,7 @@ Read the ADR that covers the area you change. `accepted` is binding, `proposed` 
 | [0008](0008-one-orchestrator.md) | One orchestrator watches every run | proposed |
 | [0009](0009-model-per-call-kind.md) | One model setting per kind of call | proposed |
 | [0010](0010-one-model-per-data-format.md) | One Pydantic model per data format | proposed |
+| [0011](0011-module-boundaries.md) | Module boundaries of the backend | accepted |
 | [0012](0012-tests-use-recorded-llm-responses.md) | Tests use recorded LLM responses | proposed |
 | [0013](0013-claude-agent-sdk.md) | Claude calls go through the Claude Agent SDK | accepted |
 | [0014](0014-reuse-one-extraction-across-runs.md) | Reuse one extraction across runs | accepted |
-
-ADR 0011 (module boundaries) is not written yet. Its source is the component diagram in `docs/architecture/c4.md` (#105).
