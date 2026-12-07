@@ -18,4 +18,4 @@ Each kind of Claude call the backend starts has its own model setting: the extra
 ## Consequences
 
 - Defaults: `opus` for the extraction orchestrator, `haiku` for the proposal, `claude-opus-5-5` for the analysis.
-- The extraction skill picks the models of its own calls (Haiku readers, Sonnet checks); they are not in `settings.py`.
+- The extraction skill picks the models of its own calls (Haiku readers, Sonnet checks, Opus whole-page reads); they are not in `settings.py`.

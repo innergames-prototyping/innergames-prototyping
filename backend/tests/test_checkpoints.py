@@ -1,5 +1,6 @@
 import asyncio
 import json
+import stat
 
 import pytest
 from fake_results import PROPOSAL, write_results
@@ -11,6 +12,7 @@ from app.analysis.session import (
     Steering,
     apply_steering,
     is_at_checkpoint,
+    prepare,
 )
 from app.extraction.reader import RecordedReader
 from app.extraction.run_models import (
@@ -20,7 +22,7 @@ from app.extraction.run_models import (
     RunNotWaitingError,
 )
 from app.extraction.runs import RunManager
-from app.extraction.skill import SkillResult
+from app.extraction.skill import SkillResult, skill_version
 from app.main import create_app
 from app.settings import Settings
 
@@ -182,6 +184,20 @@ def test_steering_merges_timings_and_builds_the_message(tmp_path):
     assert "Yes, every round" in message and "Check the final round" in message
 
 
+def test_steering_replaces_read_only_designer_numbers(tmp_path):
+    rules, components = tmp_path / "rules.md", tmp_path / "components.json"
+    rules.write_text("# Rules")
+    components.write_text("{}")
+    folder = tmp_path / "analysis"
+    prepare(folder, rules, components, focus={"schema": "focus_v1", "items": []})
+
+    apply_steering(folder, Steering(focus={"schema": "focus_v1", "items": ["boss"]}))
+
+    focus = folder / "01_focus.json"
+    assert json.loads(focus.read_text())["items"] == ["boss"]
+    assert not focus.stat().st_mode & stat.S_IWUSR
+
+
 def test_checkpoint_needs_the_marker_and_the_files(tmp_path):
     out = tmp_path / "out"
     out.mkdir()
@@ -199,7 +215,7 @@ def test_api_continue_at_each_checkpoint(tmp_path):
 
     def wait_for(client, run_id, state):
         for _ in range(200):
-            status = client.get(f"/api/runs/{run_id}").json()
+            status = client.get(f"/api/v1/runs/{run_id}").json()
             if status["state"] == state:
                 return status
             asyncio.run(asyncio.sleep(0.01))
@@ -207,25 +223,119 @@ def test_api_continue_at_each_checkpoint(tmp_path):
 
     with TestClient(create_app(runs.settings, runs)) as client:
         response = client.post(
-            "/api/runs",
+            "/api/v1/runs",
             files=[("files", ("a.pdf", b"%PDF-x"))],
             data={"verify": ["A", "B"]},
         )
         run_id = response.json()["id"]
         assert wait_for(client, run_id, "waiting")["checkpoint"] == "A"
-        assert client.post(f"/api/runs/{run_id}/continue", json={"note": "x"}).status_code == 422
+        assert client.post(f"/api/v1/runs/{run_id}/continue", json={"note": "x"}).status_code == 422
         response = client.post(
-            f"/api/runs/{run_id}/continue", files={"rules": ("rules.md", b"New rules")}
+            f"/api/v1/runs/{run_id}/continue", files={"rules": ("rules.md", b"New rules")}
         )
         assert response.status_code == 200
         for _ in range(200):
-            status = client.get(f"/api/runs/{run_id}").json()
+            status = client.get(f"/api/v1/runs/{run_id}").json()
             if status["checkpoint"] == "B":
                 break
             asyncio.run(asyncio.sleep(0.01))
-        response = client.post(f"/api/runs/{run_id}/continue", json={"note": "Go"})
+        response = client.post(f"/api/v1/runs/{run_id}/continue", json={"note": "Go"})
         assert response.status_code == 200
         wait_for(client, run_id, "done")
-        assert client.post(f"/api/runs/{run_id}/continue").status_code == 409
+        assert client.post(f"/api/v1/runs/{run_id}/continue").status_code == 409
     assert fake.started == [("New rules", True)]
     assert fake.resumed[0][1].note == "Go"
+
+
+def test_analysis_alone_keeps_the_versions_of_its_extraction(tmp_path):
+    runs = manager(tmp_path, FakeAnalysis())
+
+    async def scenario():
+        first = runs.start({"a.png": b"x"}).id
+        await runs.wait()
+        old = runs.settings.runs_dir / first / "run.json"
+        saved = json.loads(old.read_text())
+        saved["skill_version"], saved["agent_model"] = "abc123abc123", "older-model"
+        old.write_text(json.dumps(saved))
+        second = runs.start_analysis(first, AnalysisRequest()).id
+        await runs.wait()
+        return runs.get(second)
+
+    status = asyncio.run(scenario())
+
+    assert status.skill_version == "abc123abc123"
+    assert status.agent_model == "older-model"
+    assert status.reader_model == "r"
+    assert status.kit_version == "v5.2"
+    assert status.analysis_model == "claude-opus-5-5"
+
+
+def test_analysis_alone_on_a_run_saved_before_versions_has_no_extraction_versions(tmp_path):
+    runs = manager(tmp_path, FakeAnalysis())
+
+    async def scenario():
+        first = runs.start({"a.png": b"x"}).id
+        await runs.wait()
+        old = runs.settings.runs_dir / first / "run.json"
+        saved = json.loads(old.read_text())
+        for key in (
+            "skill_version",
+            "agent_model",
+            "reader_model",
+            "kit_version",
+            "analysis_model",
+        ):
+            del saved[key]
+        old.write_text(json.dumps(saved))
+        second = runs.start_analysis(first, AnalysisRequest()).id
+        await runs.wait()
+        return runs.get(second)
+
+    status = asyncio.run(scenario())
+
+    assert status.skill_version is None
+    assert status.agent_model is None
+    assert status.reader_model is None
+    assert status.kit_version == "v5.2"
+    assert status.analysis_model == "claude-opus-5-5"
+
+
+def test_run_with_analysis_shows_its_versions_and_models(tmp_path):
+    runs = manager(tmp_path, FakeAnalysis())
+
+    with TestClient(create_app(runs.settings, runs)) as client:
+        run_id = client.post("/api/v1/runs", files=[("files", ("a.pdf", b"%PDF-x"))]).json()["id"]
+        for _ in range(200):
+            status = client.get(f"/api/v1/runs/{run_id}").json()
+            if status["state"] != "running":
+                break
+            asyncio.run(asyncio.sleep(0.01))
+
+    assert status["state"] == "done"
+    assert status["skill_version"] == skill_version()
+    assert status["agent_model"] == "a"
+    assert status["reader_model"] == "r"
+    assert status["kit_version"] == "v5.2"
+    assert status["analysis_model"] == "claude-opus-5-5"
+
+
+@pytest.mark.parametrize("checkpoint", ["A", "B"])
+def test_continued_run_records_the_analysis_model_it_continues_with(tmp_path, checkpoint):
+    fake = FakeAnalysis()
+    runs = manager(tmp_path, fake)
+
+    async def scenario():
+        run_id = runs.start({"a.png": b"x"}, AnalysisRequest(), [checkpoint]).id
+        await runs.wait()
+        settings = Settings(tmp_path / "data", "a", "r", analysis_model="newer-model")
+        reader = RecordedReader(lambda *_: PROPOSAL)
+        restarted = RunManager(settings, reader, skill, analyse=fake.analyse, resume=fake.resume)
+        restarted.continue_run(run_id)
+        await restarted.wait()
+        return restarted.get(run_id)
+
+    status = asyncio.run(scenario())
+
+    assert status.state == "done"
+    assert status.analysis_model == "newer-model"
+    assert status.kit_version == "v5.2"

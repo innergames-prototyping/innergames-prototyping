@@ -36,15 +36,19 @@ def frame(status: RunStatus, events: list[RunEvent], elapsed_s: float) -> Replay
     cutoff = status.started + timedelta(seconds=elapsed)
     visible = events if ended else [event for event in events if event.at <= cutoff]
 
-    phase = "analysis" if status.source_run else "extraction"
+    # A run with a source run and no PDFs of its own (no key) does only the analysis.
+    is_analysis_only = status.source_run is not None and status.extraction_key is None
+    phase = "analysis" if is_analysis_only else "extraction"
     checkpoint: Checkpoint | None = None
     activity = "start"
     for event in visible:
         activity = f"{event.kind}: {event.text}"[:200]
-        if event.kind == "phase":
-            phase, checkpoint = "analysis", None
-        elif event.kind == "checkpoint":
-            checkpoint = event.text
+        if event.phase is not None:
+            phase, checkpoint = event.phase, None
+        elif event.kind == "checkpoint_reached":
+            checkpoint = event.checkpoint
+        elif event.kind == "checkpoint_continued":
+            checkpoint = None
     return ReplayFrame(
         run_id=status.id,
         elapsed_s=elapsed,

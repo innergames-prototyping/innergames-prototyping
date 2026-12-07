@@ -97,12 +97,12 @@ def test_api_refuses_wrong_designer_numbers_with_422(tmp_path):
     with TestClient(create_app(runs.settings, runs)) as client:
         for timings in ('{"schema": "other"}', "not json", "[]"):
             response = client.post(
-                "/api/runs",
+                "/api/v1/runs",
                 files=[("files", ("a.pdf", b"%PDF-x"))],
                 data={"timings": timings},
             )
             assert response.status_code == 422
-        assert client.get("/api/runs").json() == []
+        assert client.get("/api/v1/runs").json() == []
 
 
 def test_api_starts_one_run_and_reports_it(tmp_path):
@@ -111,14 +111,14 @@ def test_api_starts_one_run_and_reports_it(tmp_path):
     focus = {"schema": "focus_v1", "focus_items": []}
     with TestClient(create_app(runs.settings, runs)) as client:
         response = client.post(
-            "/api/runs",
+            "/api/v1/runs",
             files=[("files", ("a.pdf", b"%PDF-x"))],
             data={"focus": json.dumps(focus)},
         )
         assert response.status_code == 201
         run_id = response.json()["id"]
         for _ in range(100):
-            status = client.get(f"/api/runs/{run_id}").json()
+            status = client.get(f"/api/v1/runs/{run_id}").json()
             if status["state"] != "running":
                 break
             asyncio.run(asyncio.sleep(0.02))
