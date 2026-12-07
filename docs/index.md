@@ -16,6 +16,10 @@ Documentation for the InnerGames Prototyping project.
 
 - [Architecture decisions](./decisions/index.md)
 
+## Architecture
+
+- [C4 Model](./architecture/c4.md)
+
 ## Backend
 
 - [How It Works](./backend/how-it-works.md)
