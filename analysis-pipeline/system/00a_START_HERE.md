@@ -102,9 +102,8 @@ Produce a quantitative analysis of this game by building and running a simulatio
 - **D5.** Playtime results per supported player count, from 1,000 simulated games at each player
   count: total minutes, minutes per round, minutes per turn, and, if there is a target, the
   probability that a game exceeds it.
-- **D6.** Game statistics: resources gained, player eliminations or deaths, combat or hazard
-  events, use of each player ability or role, and the share of games each player position or role
-  wins. Cover every statistic family in the attached definitions that applies to this game.
+- **D6.** Game statistics: every statistic family in the attached definitions that applies to this
+  game, and the share of games each player position or role wins.
   Report the focus items (`00b_output_contract.md` §8). If the players win or lose together, or
   nobody wins, report the outcome by its mode (§4.5).
 - **D7.** Self-audit: list every ability, role and card type, and state for each whether it

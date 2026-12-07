@@ -2,20 +2,20 @@
   "kit": "v5.3",
   "system": {
     "00a_START_HERE.md": {
-      "bytes": 10157,
-      "sha256": "2b966daa319f018f9311966bdf4c1149af51a6f7fe51511f5d6fb743f7ee893c"
+      "bytes": 10039,
+      "sha256": "3c9e628298c4f80b29ca1e170908ac170e3e81868807f563a04958432baa5ed4"
     },
     "00b_output_contract.md": {
-      "bytes": 20231,
-      "sha256": "5b85168f3c0ad54252c396bedec88232b25cfbe24b66b275139f5ea68741d2ee"
+      "bytes": 20227,
+      "sha256": "b5b0bc11c6059b57609d15b8acb688f425e9e5edd9d900a5fe5e5c0413fa157f"
     },
     "00c_reporting_standard.md": {
       "bytes": 4338,
       "sha256": "284698f01be3035c816b80a2f8742d187fd4f71dcda7f0e711395630c335b810"
     },
     "00d_stat_definitions.md": {
-      "bytes": 16831,
-      "sha256": "0ba0018de63da8f6a3935c678e2ccc9e57645f41e7f25038e8e5f0e8a64855c4"
+      "bytes": 16785,
+      "sha256": "99fc9488702d605acec4bc6b4a2ad7107cdf8680c32e3795c957be52a963562d"
     },
     "00e_template_headline.json": {
       "bytes": 4455,
@@ -34,5 +34,5 @@
       "sha256": "bab86335bc4ced9a90082e96dff43ad11e5ac12b01630db508714234ea43e423"
     }
   },
-  "note": "v5.3: player counts and targets come from the rules, not from 00a"
+  "note": "v5.3: player counts and targets come from the rules, and 00a, 00b and 00d hold no names or examples from a specific game"
 }

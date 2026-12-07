@@ -4,9 +4,9 @@
 Project Pipeline / InnerGames, 2026-10-24; v1.3 2026-10-26 (brief v5); v1.4 2026-11-19 (brief v5.1); v1.4.1 2026-11-19 (kit v5.2, F3 hint only); v1.5 2026-12-07 (kit v5.3, player counts and targets from the manifest only). Standard library only (Python 3.8+). Read-only:
 it never changes, moves or creates anything in the folder it checks.
 
-    py check_outputs.py "E:\\...\\runs\\Run11_Single\\out"
+    py check_outputs.py "E:\\...\\runs\\Run14_<label>\\out"
     py check_outputs.py FOLDER --runlog "RUNLOG: phases=... games_simulated=... files_written=[...]"
-    py check_outputs.py FOLDER --json E:\\reports\\Run11_check.json
+    py check_outputs.py FOLDER --json E:\\reports\\Run14_check.json
     py check_outputs.py FOLDER --skip-events          (faster: skips the event-log checks)
 
 Exit code: 0 = no failures (warnings allowed), 1 = at least one failure, 2 = could not run.

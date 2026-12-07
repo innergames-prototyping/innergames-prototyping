@@ -1,7 +1,7 @@
 """playtime_recompute.py: play time of a finished run under measured human timings. No AI involved.
 
     python tools/playtime_recompute.py                 # newest run; finds 01_timings.json itself
-    python tools/playtime_recompute.py 14              # Run14_...
+    python tools/playtime_recompute.py 14              # Run14_<label>
     python tools/playtime_recompute.py 14 --timings my_timings.json
 
 Where it looks for the timings (first hit wins): --timings, the run folder, then

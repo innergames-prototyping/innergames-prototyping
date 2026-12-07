@@ -3,7 +3,7 @@
 JSON stays the source of truth (team decision); the database is a read copy you can rebuild.
 
     python tools/import_sqlite.py              # newest run -> runs/pipeline.sqlite
-    python tools/import_sqlite.py 14           # Run14_...
+    python tools/import_sqlite.py 14           # Run14_<label>
     python tools/import_sqlite.py 14 --events  # also the event logs (large)
     python tools/import_sqlite.py 12 --force   # import a run that did not pass the validator
 

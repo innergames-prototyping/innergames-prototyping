@@ -113,8 +113,8 @@ below, with exactly these names (upper/lower case included), and no other output
 ### 4.2 Names of game things
 This covers vocabulary entries, roles, statistic parameters, event types and readings.
 1. Lowercase ASCII `snake_case`.
-2. **Take the name from the rulebook, word by word, in the same order:** "Monster Rush" →
-   `monster_rush`. Never reorder, abbreviate or invent a name. If the rulebook uses more than one
+2. **Take the name from the rulebook, word by word, in the same order:** "Market Day" →
+   `market_day`. Never reorder, abbreviate or invent a name. If the rulebook uses more than one
    name for the same thing, use the name in its component list. If the thing is not in the
    component list, use the first name the rules text gives it. On the extraction path, the
    component list is `01_components.json`.
