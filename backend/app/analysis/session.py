@@ -26,6 +26,7 @@ from claude_agent_sdk import (
 )
 
 from ..claude import SessionExtras, isolated_options
+from ..guard import guard
 from ..json_types import JsonObject
 from .kit import KIT, UPSTREAM, AnalysisError, check_designer_numbers, prepare
 
@@ -110,6 +111,7 @@ def session_options(
         effort="high",
         tools=list(TOOLS),
         permission_mode="acceptEdits",
+        hooks={"PreToolUse": [guard(folder.resolve())]},
         env={**options.env, "PYTHONDONTWRITEBYTECODE": "1"},
         extra_args={"safe-mode": None, "no-chrome": None, "disable-slash-commands": None},
         resume=resume,

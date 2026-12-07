@@ -70,8 +70,25 @@ def test_the_session_starts_from_the_isolated_options(tmp_path, monkeypatch):
         f.name for f in fields(options) if getattr(options, f.name) != getattr(isolated, f.name)
     }
 
-    assert differs == {"effort", "tools", "permission_mode", "env", "extra_args"}
+    assert differs == {"effort", "tools", "permission_mode", "hooks", "env", "extra_args"}
     assert options.env == {**isolated.env, "PYTHONDONTWRITEBYTECODE": "1"}
+
+
+def test_the_session_runs_every_tool_call_past_the_guard(tmp_path):
+    [matcher] = session_options(tmp_path, "claude-opus-5-5").hooks["PreToolUse"]
+    assert matcher.matcher is None
+    assert matcher.on_failure == "block"
+
+    def decide(command):
+        hook_input = {"tool_name": "Bash", "tool_input": {"command": command}}
+        return asyncio.run(matcher.hooks[0](hook_input, "t1", {"signal": None}))
+
+    assert decide("python3 -I -B out/D02_run.py --games 1000 > out/log.txt") == {}
+    denied = decide("cp out/D02_engine_v1.py /home/someone/")["hookSpecificOutput"]
+    assert denied["permissionDecision"] == "deny"
+    assert denied["permissionDecisionReason"] == (
+        "/home/someone/ is outside the working directory and /tmp"
+    )
 
 
 def test_find_runlog_takes_the_last_line():
