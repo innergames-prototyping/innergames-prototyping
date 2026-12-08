@@ -5,7 +5,8 @@
     python tools/playtime_recompute.py 14 --timings my_timings.json
 
 Where it looks for the timings (first hit wins): --timings, the run folder, then
-games/<game>/01_timings.json at the repo root for the run's game. Without any timings file it still runs and
+games/<game>/01_timings.json for the run's game, in the kit folder or next to it (a repository's
+root). Without any timings file it still runs and
 lists which categories carry most of the play time: the ones to time first.
 
 It applies contract section 7.3 to the run's own D03_duration_table.json and events_D05:
@@ -41,7 +42,8 @@ def find_timings(arg, run, game):
     p = os.path.join(run, "01_timings.json")
     if os.path.isfile(p):
         return p
-    cands = glob.glob(os.path.join(os.path.dirname(RF.KIT), "games", "*", "01_timings.json"))
+    cands = [c for base in (RF.KIT, os.path.dirname(RF.KIT))
+             for c in glob.glob(os.path.join(base, "games", "*", "01_timings.json"))]
     for c in cands:
         try:
             g = (load(c).get("game") or "").strip().lower()
@@ -100,7 +102,7 @@ def main(argv=None):
     lacking = [f for f in need if not os.path.isfile(os.path.join(src, f))]
     if lacking:
         sys.exit(f"{os.path.basename(run)}: {', '.join(lacking)} not found in {src}. "
-                 "Run after_run.py first; runs before contract v2.3 (v5.1) have no duration table to recompute.")
+                 "Runs before contract v2.3 (v5.1) have no duration table to recompute.")
     table = load(os.path.join(src, "D03_duration_table.json"))
     probs = T.table_problems(table)
     if probs:

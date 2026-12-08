@@ -1,22 +1,21 @@
 """runfolder.py: find the run folder and the files in it, so no command needs a path.
 
-Layout this assumes (the kit folder, e.g. v5.2, sits next to the runs folder):
+Layout this assumes (the kit folder sits next to the runs folder, or you pass --runs):
     tokens/
-      v5.2/tools/<this file>
-      runs/Run14_<label>/... <- one folder per run, downloads straight into it
+      v5.3/tools/<this file>
+      runs/<run>/...         <- one folder per run
 
-Shared by after_run.py, playtime_recompute.py and import_sqlite.py. Standard library only.
+A run's outputs are found in <run>/analysis/out (a backend run folder), <run>/out, <run>/_check/out
+(runs checked with kit v5.2), or <run> itself. Shared by playtime_recompute.py and import_sqlite.py.
+Standard library only.
 """
 import os
 import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KIT = os.path.dirname(HERE)                                   # the kit folder (v5.2)
-CHECK_DIR = "_check"                                          # what after_run.py writes, inside the run folder
-# files in a run folder that are ours, not the run's: never copied into _check/out
-OPERATOR_FILES = re.compile(r"^(RUN_ID.*\.jsonl|.*transcript.*\.jsonl|usage.*\.csv|01_timings.*\.json|01_focus.*\.json"
-                            r"|run_?log.*\.(md|txt)|notes?.*\.(md|txt)|desktop\.ini|thumbs\.db|\.ds_store)$", re.I)
+KIT = os.path.dirname(HERE)                                   # the kit folder
+CHECK_DIR = "_check"                                          # where the kit's tools write, inside the run folder
 
 
 def runs_dir(override=None):
@@ -60,21 +59,18 @@ def find_run(arg=None, runs=None):
     sys.exit(f"'{arg}' matches {len(hits)} run folders in {base} ({names}). Give more of the name.")
 
 
-def transcript(run):
-    """The exported session log: RUN_ID.jsonl, or another .jsonl that is not a run output."""
-    names = [n for n in os.listdir(run) if n.lower().endswith(".jsonl")]
-    pref = [n for n in names if n.upper().startswith("RUN_ID")]
-    pick = pref or names
-    if not pick:
-        return None
-    return os.path.join(run, max(pick, key=lambda n: os.path.getmtime(os.path.join(run, n))))
-
-
-def own_folders(run):
-    """Subfolders of a run folder other than _check: the operator's own files (guides, notes), never checked."""
-    return sorted(d for d in os.listdir(run) if d != CHECK_DIR and os.path.isdir(os.path.join(run, d)))
-
-
 def check_out(run):
-    """The clean copy of the outputs that after_run.py builds."""
-    return os.path.join(run, CHECK_DIR, "out")
+    """The folder holding the run's outputs (the one with REPORT.md)."""
+    for cand in (os.path.join(run, "analysis", "out"), os.path.join(run, "out"), os.path.join(run, CHECK_DIR, "out"), run):
+        if os.path.isfile(os.path.join(cand, "REPORT.md")):
+            return cand
+    return os.path.join(run, "analysis", "out")
+
+
+def check_json(run):
+    """The output check's result for the run (check.json), or None."""
+    for cand in (os.path.join(run, "analysis", "check.json"), os.path.join(run, "check.json"),
+                 os.path.join(run, CHECK_DIR, "check.json")):
+        if os.path.isfile(cand):
+            return cand
+    return None
