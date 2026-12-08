@@ -14,9 +14,9 @@ The backend in `backend/app/` has four parts: `run/`, `extraction/`, `analysis/`
 ## Rules
 
 - `run/`: the Run API, `RunManager`, `RunPhases`, `RunStore`, replay, the result models, the cost sum and the work files. The run orchestrator (#148) goes here.
-- `extraction/`: the skill session, the game model proposal and the components file model. The guard and the reader are shared modules (ADR 0015).
+- `extraction/`: the skill session, the game model proposal and the components file model.
 - `analysis/`: the analysis kit and the analysis session.
-- Shared modules at the top of `app/`: `claude.py` with the guard and the reader (ADR 0015), `settings.py`, `json_types.py`, `workspace.py` (`Workspace`, `ExtractionError`, `save_json`, `refused_files`) and `events.py` (`EventKind`).
+- Shared modules at the top of `app/`: `claude.py`, `settings.py`, `json_types.py`, `workspace.py` (`Workspace`, `ExtractionError`, `save_json`, `refused_files`), `events.py` (`EventKind`), `guard.py` (the `PreToolUse` guard of every session) and `reader.py` (the reader, ADR 0015).
 - `main.py` imports only `run/` and the shared modules. This rule covers direct imports only.
 - `run/` may import `extraction/`, `analysis/` and the shared modules.
 - `extraction/` and `analysis/` import only the shared modules. They do not import each other and do not import `run/`.

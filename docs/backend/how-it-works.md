@@ -8,10 +8,11 @@ flowchart TD
 
     subgraph extraction["Part 1: Extraction - reading the game"]
         look["The AI looks through every page"]
+        inventory["It writes down every piece the files name or show,<br/>how many there are and what the files say about them"]
         cut["It cuts out each card, tile and board"]
         read["It reads the rules and every component<br/>several times, and keeps the answer most reads agree on<br/>a stronger AI checks what the reads disagree on"]
         list["Result: the rules text<br/>and a list of all components"]
-        look --> cut --> read --> list
+        look --> inventory --> cut --> read --> list
     end
 
     checkA{"Did you ask to check<br/>the work in between?"}

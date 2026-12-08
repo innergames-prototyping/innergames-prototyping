@@ -140,6 +140,15 @@ def test_reader_calls_have_the_options_of_isolated_sessions():
     assert differs == {"cwd", "extra_args", "effort"}
 
 
+def test_a_call_runs_at_the_effort_it_asks_for(claude):
+    claude.plan(answer(0.01), answer(0.01))
+    extract.ask([], "read it")
+    extract.ask([], "read it", model="opus", effort="max")
+    efforts = [call["argv"][call["argv"].index("--effort") + 1] for call in claude.calls]
+    # High unless asked otherwise, as the tested claude -p calls got it from the user settings.
+    assert efforts == ["high", "max"]
+
+
 def test_a_call_without_a_schema_returns_text(claude):
     claude.plan(answer(0.01))
     assert extract.ask([], "read it", model="sonnet")[0] == "text"

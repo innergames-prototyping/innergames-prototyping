@@ -6,6 +6,8 @@ Layout, cropping, de-duplication, voting and checks are done here in code. Readi
 independent `claude -p` calls (Haiku by default) that each see one component or one rules region.
 
     extract.py render <pdf>...      page renders + small previews + text layer
+    extract.py inventory            validate work/inventory.json (what the game has, written from the
+                                    documents), check its quotes and sums, print it back short
     extract.py stitch <name> <pdf> <grid>
                                     join pages printed as parts of one component (a board in
                                     tiles), each cut to its trim box, into page 1 of <name>
@@ -67,6 +69,9 @@ import pypdfium2.raw as pdfium_c
 from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKError, ResultMessage, query
 from scipy import ndimage
 from PIL import Image, ImageDraw
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import inventory  # noqa: E402  (next to this file)
 
 SKILL_DIR = Path(__file__).resolve().parent
 MAX_SIDE = 1568  # the API downsizes larger images anyway
@@ -498,13 +503,13 @@ def png_b64(img):
     return base64.b64encode(buf.getvalue()).decode()
 
 
-def ask(images, prompt, schema=None, model="haiku", tries=3, cache=True):
+def ask(images, prompt, schema=None, model="haiku", tries=3, cache=True, effort="high"):
     """One independent, tool-less Agent SDK session. Returns (structured output or text, cost, usage).
     cache=False for a call whose images no later call repeats: a cache write is billed above plain input."""
     content = [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": png_b64(im)}}
                for im in images]
     content.append({"type": "text", "text": prompt})
-    options = reader_options(schema, model, cache)
+    options = reader_options(schema, model, cache, effort)
     cost, err, failures, pause = 0.0, None, 0, 30
     while failures < tries:
         r, err = asyncio.run(session(content, options))
@@ -525,7 +530,7 @@ def ask(images, prompt, schema=None, model="haiku", tries=3, cache=True):
     raise RuntimeError(f"claude -p failed: {err}")
 
 
-def reader_options(schema, model, cache):
+def reader_options(schema, model, cache, effort="high"):
     """The options of one reading session: those of the backend's isolated sessions in
     backend/app/claude.py, which load nothing from the user's Claude Code setup."""
     env = {"CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS": "0", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
@@ -534,7 +539,7 @@ def reader_options(schema, model, cache):
         env["DISABLE_PROMPT_CACHING"] = "1"
     return ClaudeAgentOptions(
         # High effort, as the tested claude -p calls got it from the user settings of the machine.
-        system_prompt=SYSTEM, model=model, effort="high", setting_sources=[], strict_mcp_config=True, tools=[],
+        system_prompt=SYSTEM, model=model, effort=effort, setting_sources=[], strict_mcp_config=True, tools=[],
         permission_mode="dontAsk", env=env,
         output_format={"type": "json_schema", "schema": schema} if schema else None,
         max_buffer_size=2**26, extra_args={"safe-mode": None, "no-session-persistence": None},
@@ -707,13 +712,58 @@ def cmd_render(a):
             small.save(work / "preview" / out.name)
             print(f"{pdf.name} page {n}: {im.size[0]}x{im.size[1]} px at {a.dpi} dpi ({size}) -> {out}")
         subprocess.run(["pdftotext", "-layout", str(pdf), str(work / "text" / f"{pdf.stem}.txt")])
+        print(document_text(work, pdf, pages))
         for i in range(0, pages, SURVEY_PAGES):
             entries = [(f"p{n}", Image.open(work / "preview" / page_path(work, pdf.stem, n).name))
                        for n in range(i + 1, min(pages, i + SURVEY_PAGES) + 1)]
             print("survey sheet:", contact_sheet(entries, work / "survey" / f"{pdf.stem}_{i // SURVEY_PAGES + 1}.png",
                                                  width=1600, thumb=390))
     print(f"Previews (max {PREVIEW_SIDE} px) in {work / 'preview'}; survey sheets of {SURVEY_PAGES} pages each in "
-          f"{work / 'survey'}; text layer in {work / 'text'}.")
+          f"{work / 'survey'}; each document's words page by page in {work / 'doctext'}/<pdf stem>.txt.")
+
+
+def layer_garbled(text):
+    """A text layer that isn't the page's words (a broken font map): few of its tokens look like words."""
+    toks = text.split()
+    good = sum(bool(re.fullmatch(r"[^\W\d_]{2,}[.,;:!?)]*|\(?\d+[.,:%)]*|[^\W\d_]", t)) for t in toks)
+    return len(toks) >= 20 and good / len(toks) < 0.7
+
+
+def document_text(work, pdf, pages):
+    """The document's words page by page, for reading before any layout: the text layer in reading
+    order, or Tesseract's words for a page without a usable layer (a scan, a photo, a broken font map).
+    `work/doctext/<stem>.txt` is for reading; `<stem>.json` is what the inventory's quotes are checked
+    against. Kept apart from `work/text`, whose words decide line-end hyphens."""
+    out = work / "doctext"
+    out.mkdir(parents=True, exist_ok=True)
+
+    def one(n):
+        page = ["-f", str(n), "-l", str(n), "-nopgbrk"]
+        layer = subprocess.run(["pdftotext", *page, str(pdf), "-"], capture_output=True, text=True).stdout
+        layout = subprocess.run(["pdftotext", "-layout", *page, str(pdf), "-"], capture_output=True, text=True).stdout
+        layer = unicodedata.normalize("NFKC", layer).replace("\xad", "")
+        ocr = None
+        if len(re.findall(r"\w+", layer)) < 15 or layer_garbled(layer):
+            ocr = tesseract(Image.open(page_path(work, pdf.stem, n)).convert("RGB"), 3)
+        return {"page": n, "layer": "" if ocr is not None and layer_garbled(layer) else layer.strip(),
+                "layout": "" if ocr is not None and layer_garbled(layer) else layout, "ocr": ocr}
+
+    with ThreadPoolExecutor(os.cpu_count()) as ex:
+        found = list(ex.map(one, range(1, pages + 1)))
+    save_json(out / f"{pdf.stem}.json", {"file": pdf.name, "pages": found})
+    parts = []
+    for p in found:
+        how = "text layer" if p["ocr"] is None else "OCR of the page image: letters can be wrong, so check what matters on the page"
+        if p["ocr"] is not None and p["layer"]:
+            how += "; the few words of the text layer come first"
+        body = "\n".join(x for x in (p["layer"], (p["ocr"] or "").strip()) if x)
+        parts.append(f"=== {pdf.name} page {p['page']} ({how}) ===\n{body or '(no words found)'}\n")
+    (out / f"{pdf.stem}.txt").write_text("\n".join(parts))
+    ocr_pages = [p["page"] for p in found if p["ocr"] is not None]
+    words = sum(len((p["layer"] + " " + (p["ocr"] or "")).split()) for p in found)
+    return (f"{pdf.name}: {words} words in {out / (pdf.stem + '.txt')}"
+            + (f"; no usable text layer on page{'s' if len(ocr_pages) > 1 else ''} "
+               f"{', '.join(map(str, ocr_pages[:12]))}{' ...' if len(ocr_pages) > 12 else ''} (OCR)" if ocr_pages else ""))
 
 
 def trim_fractions(pdf, page):
@@ -809,11 +859,44 @@ def region_box(box, size):
     return tuple(int(round(v)) for v in (x0, y0, x1, y1))
 
 
+CONFIG_KEYS = {
+    "config": {"game", "output", "sources", "layouts", "kinds", "rules_items", "copies", "names", "back_kinds", "expect",
+               "separate", "join", "overrides", "rules_regions", "rules_fixes", "rules_excluded", "extraction_notes",
+               "inventory_waive"},
+    "kinds": {"id", "name", "type", "description", "reader", "fields", "count_in_rules", "back", "notes"},
+    "fields": {"name", "type", "enum_values", "description", "property"},
+    "rules_items": {"kind", "count", "source", "title", "text", "fields"},
+    "copies": {"kind", "where", "each", "says", "source"},
+    "names": {"kind", "where", "design"},
+    "expect": {"kind", "where", "count", "distribution", "says", "source"},
+    "inventory_waive": {"flag", "reason"},
+}
+
+
 def load_config(a):
+    """The config, refused when it has a key the script doesn't know: a mistyped key was ignored
+    silently, and with it the decision it stood for. Types no file shows get their kind from the
+    inventory, and kinds told apart by pictures or marks their stronger reader."""
     cfg = load_json(Path(a.work) / "config.json")
     if cfg is None:
         sys.exit(f"missing {Path(a.work) / 'config.json'}")
+    bad = [f"`{k}`" for k in sorted(set(cfg) - CONFIG_KEYS["config"])]
+    for name in ("kinds", "rules_items", "copies", "names", "expect", "inventory_waive"):
+        for i, e in enumerate(cfg.get(name, [])):
+            bad += [f"`{k}` in {name}[{i}]" for k in sorted(set(e) - CONFIG_KEYS[name])]
+    for k in cfg.get("kinds", []):
+        for f in k.get("fields", []):
+            bad += [f"`{x}` in field {f.get('name')} of kind {k.get('id')}" for x in sorted(set(f) - CONFIG_KEYS["fields"])]
+    if bad:
+        sys.exit("work/config.json has keys the script doesn't know: " + ", ".join(bad) + ". The format is at the end "
+                 "of the instructions.")
+    inventory.inject_kinds(cfg, inventory.load(a.work))
     return cfg
+
+
+def printed_kinds(cfg):
+    """The kinds readers can meet: not those of pieces no file shows."""
+    return [k for k in cfg["kinds"] if not k.get("unprinted")]
 
 
 def detect_segment(page, L):
@@ -1406,7 +1489,7 @@ def field_schema(f):
 
 
 def reader_schema(cfg, own_back=False):
-    kinds = cfg["kinds"]
+    kinds = printed_kinds(cfg)
     schema = {
         "type": "object", "additionalProperties": False,
         "required": ["observations", "text_direction", "kind", "title", "fields", "mismatch", "text", "misspelled",
@@ -1448,7 +1531,7 @@ def reader_prompt(cfg, has_back, own_back=False, grid=(0, 0), layer=None):
         lines.append("This back is printed for this component alone, not shared with other components, so its text "
                      "is part of the component.")
     lines += ["", "Possible kinds of component:"]
-    for k in cfg["kinds"]:
+    for k in printed_kinds(cfg):
         lines.append(f"- kind `{k['id']}` ({k['name']}): {k.get('description', '')}")
         for f in k.get("fields", []):
             ev = f" Allowed values: {', '.join(f['enum_values'])}." if f["type"] == "enum" else ""
@@ -1641,8 +1724,11 @@ def image_id(work, key):
 
 def kind_hashes(cfg):
     """What readers are told about each kind. `other` depends on every kind's description."""
-    h = {k["id"]: hashlib.sha1(json.dumps([k.get(x) for x in ("name", "description", "fields")]).encode()).hexdigest()[:12]
-         for k in cfg["kinds"]}
+    def told(k):  # a field's `property` links it to the inventory; readers never see it
+        return [k.get("name"), k.get("description"),
+                None if k.get("fields") is None else [{x: v for x, v in f.items() if x != "property"} for f in k["fields"]]]
+
+    h = {k["id"]: hashlib.sha1(json.dumps(told(k)).encode()).hexdigest()[:12] for k in printed_kinds(cfg)}
     h["other"] = hashlib.sha1(json.dumps(h, sort_keys=True).encode()).hexdigest()[:12]
     return h
 
@@ -1923,6 +2009,7 @@ def cmd_read(a):
     run_queue(queue, a.jobs)
     print(f"spent ${sum(spent):.4f} on reads this run")
     second_pass(a, work, cfg)
+    page_reads(a, work, cfg)
     index = read_index(work, cfg)
     stopped = mismatched_kinds({d: design_reads(index, ms) for d, ms in load_json(work / "groups.json")["designs"].items()})
     if stopped:
@@ -2358,6 +2445,11 @@ def spell_design(a, work, groups, own, design, vals, reads):
     save_json(path, rec)
 
 
+PAGE_READ_NOTE = ("PAGE READ lines: the strongest model read these fields once more with the whole page in view, "
+                  "each piece among its neighbours, and its value is used where it differs from the readers of the "
+                  "single cut-out item, except where it marks the piece partly hidden: there the item readers' value "
+                  "stands. Nothing to do for these, unless a crop shows plainly that the value used is wrong: then "
+                  "override it. Open the page, not only the crop, before you overrule a line marked (partly hidden).")
 SECOND_NOTE = ("SECOND OPINION lines: the second model ({model}) read every design once, and where its read differs "
                "from the majority it looked again at the image and decided (ARBITER lines). These lines are what it "
                "could not settle, and designs it read as another kind. Answer every one: open the crop, and override "
@@ -2812,6 +2904,206 @@ def cmd_audit(a):
         print(AUDIT_NOTE)
 
 
+# ---------------------------------------------------------------- whole-page reads
+# A value that only a picture gives (the shape of a drawn path, how many boxes a piece has) is where
+# readers of one cut-out item share mistakes: they see the piece without its neighbours, and what lies
+# on it or beside it looks like part of it. On a page without a text layer (a photo, a scan) the
+# strongest model therefore reads those fields once more with the whole page in view: one call per kind
+# and page, each piece outlined and numbered. Its value stands in place of the item readers' unless it
+# marks it unsure (an override still wins); `check` lists where the two differ (PAGE READ lines), and the readers' value is
+# kept beside it. It only fills fields of items that exist: it never adds, removes or renames a piece
+# and never writes text.
+
+PAGE_READ_MODEL = "opus"
+PAGE_READ_PROMPT = """Image 1 shows part of one page of a game's files. On it, {n} pieces of one sort are outlined in red and numbered 1 to {n}. The other images show the same part of the page larger, in {parts} overlapping part{s}: each part first as it is printed, then once more with the same outlines and numbers.
+
+The pieces are: {name}. {description}
+
+For every numbered piece, give:
+{fields}
+
+How to look. Read the print from the unmarked images; use the marked ones only to find which piece is which. Judge each piece from its own print, and use its neighbours to understand it: pieces laid side by side often continue each other's lines, and pieces of one sort are drawn in the same way, so compare a piece you doubt with the ones that are clear. A piece, token, card or label that lies on a piece or beside it is not part of it: judge from what still shows of the piece itself. Marks added by hand that are not part of the piece's design don't count. Give null only where what shows does not settle the value; where you gave your best reading of a piece that is partly hidden, also put the field's name in that piece's `unsure`. Decide from the images alone: never from what a game's rules say, and never to make the numbers of each value come out even. Give every number from 1 to {n} exactly once."""
+
+
+def page_read_fields(cfg, inv):
+    """{kind id: [fields]}: the fields that read a picture or mark property as one value per piece."""
+    if not inv:
+        return {}
+    sorts = {(t["id"], p["property"]): p["sort"] for t in inv["types"] for p in t.get("told_apart_by", [])}
+    out = {}
+    for k in printed_kinds(cfg):
+        fs = [f for f in k.get("fields") or [] if f["type"] in ("enum", "integer")
+              and sorts.get((k.get("type"), f.get("property"))) in ("picture", "mark")]
+        if fs:
+            out[k["id"]] = fs
+    return out
+
+
+def page_read_sig(kind, fields):
+    told = [kind.get("name"), kind.get("description"), [{x: v for x, v in f.items() if x != "property"} for f in fields]]
+    return hashlib.sha1(json.dumps(told, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def image_only(work, file, page):
+    pg = inventory.doc_pages(work, file).get(page)
+    return bool(pg) and not (pg.get("layer") or "").strip()
+
+
+def page_read_images(work, its):
+    """The overview with outlines and numbers, then the same region in parts: plain, then marked."""
+    from PIL import ImageDraw, ImageFont
+    page = Image.open(page_path(work, Path(its[0]["file"]).stem, its[0]["page"])).convert("RGB")
+    W, H = page.size
+    x0, y0 = min(i["box"][0] for i in its), min(i["box"][1] for i in its)
+    x1, y1 = max(i["box"][2] for i in its), max(i["box"][3] for i in its)
+    mx, my = int(0.03 * W), int(0.03 * H)
+    region = (max(0, x0 - mx), max(0, y0 - my), min(W, x1 + mx), min(H, y1 + my))
+    plain = page.crop(region)
+    marked = plain.copy()
+    draw = ImageDraw.Draw(marked)
+    small = min(min(i["box"][2] - i["box"][0], i["box"][3] - i["box"][1]) for i in its)
+    size = int(max(18, min(44, small * 0.16)))
+    try:
+        font = ImageFont.load_default(size)
+    except TypeError:
+        font = ImageFont.load_default()
+    for n, i in enumerate(its, 1):
+        b = [i["box"][0] - region[0], i["box"][1] - region[1], i["box"][2] - region[0], i["box"][3] - region[1]]
+        draw.rectangle(b, outline=(230, 0, 0), width=max(2, size // 9))
+        label = str(n)
+        tw = draw.textlength(label, font=font)
+        draw.rectangle([b[0], b[1], b[0] + tw + 8, b[1] + size + 6], fill=(230, 0, 0))
+        draw.text((b[0] + 4, b[1] + 2), label, fill=(255, 255, 255), font=font)
+    w, h = plain.size
+    cols, rows = math.ceil(w / (MAX_SIDE * 0.9)), math.ceil(h / (MAX_SIDE * 0.9))
+    if cols * rows == 1:
+        return [marked, plain], 1
+    while cols * rows > 9:  # at most nine parts: shrink the region rather than send more images
+        plain, marked = (im.resize((int(im.width * 0.85), int(im.height * 0.85))) for im in (plain, marked))
+        w, h = plain.size
+        cols, rows = math.ceil(w / (MAX_SIDE * 0.9)), math.ceil(h / (MAX_SIDE * 0.9))
+    tw, th = w / cols, h / rows
+    out = [marked]
+    for r in range(rows):
+        for c in range(cols):
+            box = (int(max(0, c * tw - 0.1 * tw)), int(max(0, r * th - 0.1 * th)),
+                   int(min(w, (c + 1) * tw + 0.1 * tw)), int(min(h, (r + 1) * th + 0.1 * th)))
+            out += [plain.crop(box), marked.crop(box)]
+    return out, cols * rows
+
+
+def page_read_jobs(work, cfg, designs):
+    """[(path, kind, fields, items)] for every kind and image-only page with such fields."""
+    fields = page_read_fields(cfg, inventory.load(work))
+    if not fields:
+        return []
+    items = {i["key"]: i for i in load_json(work / "items.json", [])}
+    by = defaultdict(list)
+    for v in designs.values():
+        if v.get("kind") in fields:
+            for key in v["members"]:
+                it = items.get(key)
+                if it and (work / "pages" / f"{Path(it['file']).stem}_p{it['page']}.png").exists() \
+                        and image_only(work, it["file"], it["page"]):
+                    by[(v["kind"], it["file"], it["page"])].append(it)
+    kinds = {k["id"]: k for k in cfg["kinds"]}
+    return [(work / "calls" / "pageread" / f"{kind}_{Path(file).stem}_p{page}.json", kinds[kind], fields[kind],
+             sorted(its, key=lambda i: (i["row"], i["col"])))
+            for (kind, file, page), its in sorted(by.items())]
+
+
+def page_reads(a, work, cfg):
+    """Run the whole-page reads that are missing or were made for other boxes or another description."""
+    jobs = []
+    for path, kind, fields, its in page_read_jobs(work, cfg, build_resolved(work, cfg)[1]):
+        rec = load_json(path)
+        boxes = {i["key"]: i["box"] for i in its}
+        if not (rec and rec.get("sig") == page_read_sig(kind, fields) and rec.get("boxes") == boxes):
+            jobs.append((path, kind, fields, its, boxes))
+
+    def one(job):
+        path, kind, fields, its, boxes = job
+        images, parts = page_read_images(work, its)
+        props = {f["name"]: field_schema(f) for f in fields}
+        schema = {"type": "object", "additionalProperties": False, "required": ["pieces"], "properties": {"pieces": {
+            "type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["n"] + list(props),
+                                       "properties": {"n": {"type": "integer"}, **props,
+                                                      "unsure": {"type": "array", "items": {"type": "string"}}}}}}}
+        prompt = PAGE_READ_PROMPT.format(
+            n=len(its), parts=parts, s="" if parts == 1 else "s", name=kind.get("name") or kind["id"],
+            description=kind.get("description") or "",
+            fields="\n".join(f"- `{f['name']}`: {f.get('description') or ''}"
+                             + (f" One of: {', '.join(map(str, f['enum_values']))}." if f["type"] == "enum" else " A whole number.")
+                             for f in fields))
+        try:
+            out, cost, usage = ask(images, prompt, schema, PAGE_READ_MODEL, cache=False, effort="high")
+        except RuntimeError as e:
+            print(f"whole-page read of {kind['id']} failed ({e}); the item readers' values stand", file=sys.stderr)
+            return 0
+        numbers, wanted = Counter(p.get("n") for p in out.get("pieces", [])), range(1, len(its) + 1)
+        wrong = [f"{what} {', '.join(map(str, ns))}" for what, ns in (
+            ("missing", [n for n in wanted if not numbers[n]]),
+            ("more than once", sorted(n for n, c in numbers.items() if c > 1 and n in wanted)),
+            ("not a piece", [n for n in numbers if n not in wanted])) if ns]
+        if wrong:
+            print(f"WARNING: the whole-page read of {kind['id']} on {its[0]['file']} page {its[0]['page']} didn't give "
+                  f"each number from 1 to {len(its)} once ({'; '.join(wrong)}), so some of its values may belong to "
+                  "another piece: compare its PAGE READ lines with the page", flush=True)
+        values, unsure = {}, {}
+        for p in out.get("pieces", []):
+            if isinstance(p.get("n"), int) and 1 <= p["n"] <= len(its):
+                key = its[p["n"] - 1]["key"]
+                values[key] = {f["name"]: p.get(f["name"]) for f in fields}
+                if p.get("unsure"):
+                    unsure[key] = [u for u in p["unsure"] if u in props]
+        save_json(path, {"kind": kind["id"], "file": its[0]["file"], "page": its[0]["page"], "model": PAGE_READ_MODEL,
+                         "sig": page_read_sig(kind, fields), "boxes": boxes, "values": values, "unsure": unsure,
+                         "images": len(images), "cost_usd": cost, "usage": usage})
+        return cost
+
+    if jobs:
+        with ThreadPoolExecutor(min(4, len(jobs))) as ex:
+            spent = sum(ex.map(one, jobs))
+        print(f"whole-page reads ({PAGE_READ_MODEL}): {len(jobs)} calls, ${spent:.4f}", flush=True)
+
+
+def page_read_values(work, cfg):
+    """{item key: (kind, {field: value}, [unsure fields])} from the whole-page reads that still hold: made
+    for the item's present box and the kind's present description."""
+    out = {}
+    fields = page_read_fields(cfg, inventory.load(work))
+    if not fields:
+        return out
+    kinds = {k["id"]: k for k in cfg["kinds"]}
+    boxes = {i["key"]: i["box"] for i in load_json(work / "items.json", [])}
+    for p in sorted((work / "calls" / "pageread").glob("*.json")):
+        rec = load_json(p)
+        k = rec.get("kind")
+        if k in fields and rec.get("sig") == page_read_sig(kinds[k], fields[k]):
+            for key, vals in rec.get("values", {}).items():
+                if boxes.get(key) == rec["boxes"].get(key):
+                    out[key] = (k, vals, rec.get("unsure", {}).get(key, []))
+    return out
+
+
+def apply_page_read(vals, members, page_values):
+    """Put the whole-page reader's values on a design; `page_read` keeps what the item readers had. A
+    value the whole-page reader marks unsure (the piece is partly hidden) only fills a field the item
+    readers left empty."""
+    got = next((page_values[k] for k in members if k in page_values), None)
+    if not got or got[0] != vals.get("kind"):
+        return
+    kept = {}
+    for f, v in got[1].items():
+        old = (vals.get("fields") or {}).get(f)
+        if v is not None and v != old:
+            kept[f] = {"readers": old, "page": v, "unsure": f in got[2]}
+            if f not in got[2] or old is None:
+                vals.setdefault("fields", {})[f] = v
+    if kept:
+        vals["page_read"] = kept
+
+
 def apply_override(vals, ov):
     for k, v in ov.items():
         if k.startswith("fields."):
@@ -2824,6 +3116,7 @@ def build_resolved(work, cfg):
     groups = load_json(work / "groups.json")
     overrides = cfg.get("overrides", {})
     index = read_index(work, cfg)
+    page_values = page_read_values(work, cfg)
     designs = {}
     for design, members in groups["designs"].items():
         reads = design_reads(index, members)
@@ -2839,6 +3132,7 @@ def build_resolved(work, cfg):
         ok, majority, _ = vote([r["output"]["kind"] for r in reads])
         vals["read_kind"] = json.loads(majority) if ok else None
         vals["mismatch"] = [(r["output"]["kind"], r["output"].get("mismatch", "")) for r in reads]
+        apply_page_read(vals, members, page_values)
         overridden = design in overrides
         if overridden:
             apply_override(vals, overrides[design].get("set", {}))
@@ -2935,6 +3229,75 @@ def unprinted_check(cfg, shown):
     return out
 
 
+def join_parts(parts, title):
+    """Parts printed or cut apart that make one component, merged into the first: the join's title,
+    the parts' texts in order, list fields concatenated. A part's own title is print too (a reader
+    takes a name box on a board part for a title), so it stays in that part's text unless it is the
+    component's title or already in the text."""
+    whole = parts[0]
+    name = inventory.tokens(title or "")
+    texts = []
+    for p in parts:
+        t = inventory.tokens(p.get("title") or "")
+        own = p["title"] if t and t != name and not inventory.contains(inventory.tokens(p.get("text") or ""), t) else None
+        text = " / ".join(x for x in (own, p.get("text")) if x)
+        if text:
+            texts.append(text)
+    whole["title"] = title
+    whole["text"] = " / ".join(texts) or None
+    for f in list(whole.get("fields") or {}):
+        vals = [p["fields"].get(f) for p in parts if (p.get("fields") or {}).get(f) is not None]
+        whole["fields"][f] = ([x for v_ in vals for x in v_] if vals and isinstance(vals[0], list)
+                              else vals[0] if vals else None)
+    return whole
+
+
+def joined_items(cfg, keys, vals):
+    """`vals` (one per item key) with every `join` of the config merged into its first part."""
+    keys, vals = list(keys), list(vals)
+    for join in cfg.get("join", []):
+        ks = join["keys"] if isinstance(join, dict) else join
+        if any(k not in keys for k in ks):
+            continue
+        parts = [vals[keys.index(k)] for k in ks]
+        join_parts(parts, join["title"] if isinstance(join, dict) else parts[0].get("title"))
+        for part in parts[1:]:
+            i = next(n for n, v in enumerate(vals) if v is part)
+            del vals[i], keys[i]
+    return vals
+
+
+def print_inventory(opened, waived):
+    for fid, msg in opened:
+        print(f"INVENTORY [{fid}] {msg}")
+    for fid, msg, why in waived:
+        print(f"INVENTORY waived [{fid}]: {why}")
+    if opened:
+        print(inventory.HELP)
+
+
+def cmd_inventory(a):
+    """Validate work/inventory.json, check it against the documents, and print it back short."""
+    work = Path(a.work)
+    inv = inventory.load(work)
+    if inv is None:
+        sys.exit(f"missing {work / 'inventory.json'}: write it from the documents (the format is at the end of the instructions)")
+    errs = inventory.validate(inv)
+    if errs:
+        print("work/inventory.json is not in the format:")
+        for e in errs[:40]:
+            print("  ", e)
+        sys.exit(1)
+    inventory.log_version(work, inv)
+    cfg = load_json(work / "config.json", {})
+    print(f"inventory: {len(inv['types'])} types of piece, {sum(t['count'] or 0 for t in inv['types'])} pieces counted by the files")
+    print(inventory.summary(inv))
+    opened, waived = inventory.open_flags(cfg, inventory.document_flags(work, inv, cfg))
+    print_inventory(opened, waived)
+    if not opened:
+        print("The quotes are on their pages and the counts add up. `check` and `assemble` hold the output to this.")
+
+
 def cmd_check(a):
     work, cfg = Path(a.work), load_config(a)
     groups, designs = build_resolved(work, cfg)
@@ -2991,8 +3354,26 @@ def cmd_check(a):
             report["back_checks"].append(f"back group {b} (identical backs) holds several kinds: {dict(c)}")
 
     shown = [item_vals(k) for k in items]
+    inv, inv_flags = inventory.load(work), []
+    if inv:
+        inv_flags += inventory.apply_names(cfg, inv, shown)
     copies, copy_problems = expand_copies(cfg, shown)
     cands = shown + expand_rules_items(cfg) + copies
+    if inv:
+        inventory.log_version(work, inv)
+        # Parts joined into one component count as that one piece.
+        keys = list(items)
+        whole = joined_items(cfg, keys, [dict(v, fields=dict(v.get("fields") or {})) for v in shown])
+        pieces = whole + expand_rules_items(cfg) + copies
+        more, flags = inventory.expand(cfg, inv, pieces)
+        read = defaultdict(list)
+        for v in designs.values():
+            if not v["unsettled"]:
+                read[v.get("kind")].append(v)
+        inv_flags += flags + inventory.document_flags(work, inv, cfg) + inventory.output_flags(cfg, inv, pieces + more, read)
+        cands += more
+    report["inventory"], report["inventory_waived"] = inventory.open_flags(cfg, inv_flags) if inv else (
+        [("missing", "work/inventory.json is missing: write the inventory from the documents and run `inventory`")], [])
     report["count_checks"] += copy_problems + unprinted_check(cfg, shown)
     kind_count = Counter(v.get("kind") for v in cands)
     for k in cfg["kinds"]:
@@ -3120,6 +3501,15 @@ def cmd_check(a):
     for d, v in designs.items():
         for f in v.get("spelled", []):
             print(f"SPELLING FIXED {d}: {f['was']!r} -> {f['now']!r}, as the word alone shows it ({f['image']})")
+    paged = [(d, v) for d, v in designs.items() if v.get("page_read")]
+    for d, v in paged:
+        print(f"PAGE READ {d} ({v.get('kind')}): " + "; ".join(
+            f"{f}: item readers {json.dumps(x['readers'])}, whole page {json.dumps(x['page'])}"
+            + (" (partly hidden: the item readers' value stands)" if x["unsure"] and x["readers"] is not None
+               else " (partly hidden)" if x["unsure"] else "") for f, x in v["page_read"].items())
+            + f" image={work / 'items' / v['members'][0] / 'front.png'}")
+    if paged:
+        print(PAGE_READ_NOTE)
     second = load_json(work / "second.json", {})
     for s in second.get("differ", []):
         if s["design"] in designs and designs[s["design"]].get("kind") == s["kind"]:
@@ -3147,6 +3537,7 @@ def cmd_check(a):
         print(f"CHECK {c}")
     if report["count_checks"]:
         print(HELP["count"])
+    print_inventory(report["inventory"], report["inventory_waived"])
     print(f"total cost so far: ${total_cost(work):.4f}; details in {work / 'check.json'}")
 
 
@@ -3712,21 +4103,31 @@ def cmd_assemble(a):
         if missing:
             sys.exit(f"join: items {missing} not found (keys as in work/items)")
         parts = [out_items[out_keys.index(k)] for k in keys]
-        whole = parts[0]
-        whole["title"] = join["title"] if isinstance(join, dict) else parts[0].get("title")
-        whole["text"] = " / ".join(p["text"] for p in parts if p.get("text")) or None
-        for f, v in whole["fields"].items():
-            vals = [p["fields"].get(f) for p in parts if p["fields"].get(f) is not None]
-            whole["fields"][f] = ([x for v_ in vals for x in v_] if vals and isinstance(vals[0], list)
-                                  else vals[0] if vals else None)
+        whole = join_parts(parts, join["title"] if isinstance(join, dict) else parts[0].get("title"))
         whole["notes"] += f"; joined from {len(parts)} parts printed apart: {' '.join(keys)}"
         whole["confidence"] = min((p["confidence"] for p in parts), key=["low", "medium", "high"].index)
         for p in parts[1:]:
             i = out_items.index(p)
             del out_items[i], out_keys[i]
+    inv, inv_flags = inventory.load(work), []
+    if inv:
+        inventory.log_version(work, inv)
+        inv_flags += inventory.apply_names(cfg, inv, out_items)
     out_items += expand_rules_items(cfg) + expand_copies(cfg, [i for i in out_items if not i["from_rules"]])[0]
+    if inv:
+        more, flags = inventory.expand(cfg, inv, out_items)
+        out_items += more
+        read = defaultdict(list)
+        for v in designs.values():
+            if not v["unsettled"]:
+                read[v.get("kind")].append(v)
+        inv_flags += flags + inventory.document_flags(work, inv, cfg) + inventory.output_flags(cfg, inv, out_items, read)
+    opened, waived = inventory.open_flags(cfg, inv_flags) if inv else (
+        [("missing", "work/inventory.json is missing: write the inventory from the documents and run `inventory`")], [])
     count = Counter(i["kind"] for i in out_items)
-    kind_list = [{"id": k["id"], "name": k["name"], "fields": k.get("fields", []), "count_found": count[k["id"]],
+    kind_list = [{"id": k["id"], "name": k["name"],
+                  "fields": [{x: v for x, v in f.items() if x != "property"} for f in k.get("fields", [])],
+                  "count_found": count[k["id"]],
                   "count_in_rules": k.get("count_in_rules"), "back": k.get("back"), "notes": k.get("notes", "")}
                  for k in cfg["kinds"]]
     if count["other"]:
@@ -3735,6 +4136,8 @@ def cmd_assemble(a):
     doc = {"spec_version": "extraction-1.0", "game": cfg["game"], "sources": cfg["sources"],
            "component_kinds": kind_list, "items": out_items,
            "extraction_notes": cfg.get("extraction_notes", []) + [
+               f"Inventory line left open by decision ({fid}): {msg} Reason: {why}" for fid, msg, why in waived] + [
+               f"Inventory line unresolved ({fid}): {msg}" for fid, msg in opened] + [
                f"Each of {len(designs)} unique designs (pixel-identical fronts grouped) was read by independent "
                f"single-component model calls until every value had a majority; {sum(1 for v in designs.values() if v.get('unanimous'))} "
                f"designs were unanimous, {sum(1 for v in designs.values() if v.get('overridden'))} were resolved by hand.",
@@ -3749,6 +4152,12 @@ def cmd_assemble(a):
         print("  ", e)
     print("items per kind:", dict(count))
     cmd_audit(a)
+    print_inventory(opened, waived)
+    if opened:
+        sys.exit(f"NOT FINISHED: {len(opened)} INVENTORY line{'s' if len(opened) > 1 else ''} open. The files above are "
+                 "written, with these lines in the notes of work/components.json as unresolved, but the output doesn't "
+                 "yet agree with what the documents say the game has. Close each line "
+                 "(fix it, or waive it with the reason) and run `assemble` again.")
 
 
 def export(doc):
@@ -3773,7 +4182,10 @@ def export(doc):
     shown = dict(merged)
     for i in doc["items"]:
         if i["from_rules"]:
-            same = [k for k, e in shown.items() if e["kind"] == i["kind"] and e.get("fields", {}) == (i["fields"] or {})]
+            # A piece from the rules with a name of its own is not the printed piece with another name.
+            same = [k for k, e in shown.items() if e["kind"] == i["kind"] and e.get("fields", {}) == (i["fields"] or {})
+                    and (not i.get("title") or not e.get("title")
+                         or inventory.tokens(i["title"]) == inventory.tokens(e["title"]))]
             add(i, same[0] if len(same) == 1 else None)
     kinds = [{k: v for k, v in kind.items() if k in ("id", "name", "fields", "back") and v not in (None, [])}
              for kind in doc["component_kinds"]]
@@ -3839,7 +4251,8 @@ def cmd_cost(a):
     print(f"rules reads: {len(rules)} calls, ${sum(r['cost_usd'] for r in rules):.4f}")
     print(f"proofreading reads: {len(proofs)} calls, ${sum(r['cost_usd'] for r in proofs):.4f}")
     for step, what in (("arbiter", "arbiter (designs)"), ("rules_arbiter", "arbiter (rules)"), ("spell", "word images"),
-                       ("second", "second opinions"), ("opinion", "arbiter (second opinions)"), ("audit", "rules audit")):
+                       ("second", "second opinions"), ("opinion", "arbiter (second opinions)"), ("audit", "rules audit"),
+                       ("pageread", "whole-page reads")):
         calls = [load_json(p) for p in (work / "calls" / step).glob("*.json")]
         print(f"{what}: {len(calls)} calls, ${sum(r.get('cost_usd', 0) for r in calls):.4f}")
     print(f"total: ${total_cost(work):.4f}")
@@ -3863,6 +4276,7 @@ def main():
     s.add_argument("--min-frac", type=float, default=0.5)
     sub.add_parser("preview")
     sub.add_parser("crop")
+    sub.add_parser("inventory")
     s = sub.add_parser("export")
     s.add_argument("file", nargs="?")
     s.add_argument("out", nargs="?", default="results/components.json")

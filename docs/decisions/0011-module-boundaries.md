@@ -21,7 +21,7 @@ main.py  ->  run/  ->  extraction/, analysis/  ->  shared modules
 | `run/` | Run API, `RunManager`, `RunPhases`, `RunStore`, replay, result models, cost sum, work files; later the run orchestrator (#148) | `extraction/`, `analysis/`, shared modules |
 | `extraction/` | Skill session, game model proposal, components file model | Shared modules |
 | `analysis/` | Analysis kit, analysis session | Shared modules |
-| Shared modules | `claude.py` with the guard and the reader (ADR 0015), `settings.py`, `json_types.py`, `workspace.py`, `events.py` (`EventKind`) | Other shared modules |
+| Shared modules | `claude.py`, `settings.py`, `json_types.py`, `workspace.py`, `events.py` (`EventKind`), `guard.py` (the guard of every session), `reader.py` (the reader, ADR 0015) | Other shared modules |
 
 `extraction/` and `analysis/` do not import each other and do not import `run/`. `main.py` and the Run API import only `run/` and the shared modules. For those two, the rule covers direct imports only: the Run API reaches `analysis/` through `RunManager`, and that is allowed. Once #112 adds the check to CI, `import-linter` checks the rules, so a wrong import fails CI and not only review.
 
