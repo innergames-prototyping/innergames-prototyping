@@ -1,7 +1,7 @@
 """Run playtime_recompute.py on copies of fake runs and check its verdicts and report.
 Without a timings file the recomputed clocks equal the run's own, so every verdict must equal the
 run's headline verdict: null without a target or without a tolerance (00b_output_contract.md).
-It also checks that a 01_timings.json in games/<game>/ at the repo root is found for the run's game.
+It also checks that a 01_timings.json in games/<game>/, in the kit folder or next to it, is found for the run's game.
 usage: python recompute_tests.py <playtime_recompute.py> <good_out> [<good_out> ...]"""
 import importlib.util, json, os, shutil, subprocess, sys, tempfile
 
@@ -27,11 +27,13 @@ for i, src in enumerate(goods):
     print(f"{'PASSED' if not problems else 'BROKEN'}  {src}  tolerance={H['targets']['tolerance_pct']} {problems}")
 spec = importlib.util.spec_from_file_location("playtime_recompute", script)
 PR = importlib.util.module_from_spec(spec); spec.loader.exec_module(PR)
-repo = os.path.join(tmp, "repo"); PR.RF.KIT = os.path.join(repo, "analysis-pipeline")
-timings = os.path.join(repo, "games", "harbour", "01_timings.json")
-os.makedirs(os.path.dirname(timings)); json.dump({"game": "Harbour Run"}, open(timings, "w"))
-found = PR.find_timings(None, os.path.join(tmp, "no_run"), "Harbour Run")
-ok_all &= found == timings
-print(f"{'PASSED' if found == timings else 'BROKEN'}  timings file in games/<game>/ at the repo root found: {found}")
+for where, base in (("in the kit folder", ("repo", "kit")), ("next to the kit folder", ("repo",))):
+    root = os.path.join(tmp, where.replace(" ", "_"))
+    PR.RF.KIT = os.path.join(root, "repo", "kit")
+    timings = os.path.join(root, *base, "games", "harbour", "01_timings.json")
+    os.makedirs(os.path.dirname(timings)); json.dump({"game": "Harbour Run"}, open(timings, "w"))
+    found = PR.find_timings(None, os.path.join(tmp, "no_run"), "Harbour Run")
+    ok_all &= found == timings
+    print(f"{'PASSED' if found == timings else 'BROKEN'}  timings file in games/<game>/ {where} found: {found}")
 print("\nALL PASSED" if ok_all else "\nSOME BROKEN")
 sys.exit(0 if ok_all else 1)
