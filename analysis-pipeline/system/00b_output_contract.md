@@ -1,8 +1,8 @@
 # Output contract
-Output contract v2.3.
+Output contract v2.4.
 
 This file fixes which files you write, what they are called, how they are packaged, which
-names are used inside them, and how you check and deliver them. It works together with
+names are used inside them, and how you check them. It works together with
 `00c_reporting_standard.md` and `00d_stat_definitions.md`. Where any of them disagree, this file
 wins. A program reads your outputs, so follow the names and formats exactly.
 
@@ -63,28 +63,23 @@ below, with exactly these names (upper/lower case included), and no other output
    `Infinity`.
 5. No other file formats: no CSV, spreadsheets, images, HTML, PDF or notebooks.
 
-## 3. Final check and delivery
-1. **Check before delivering.** When every file is final, confirm all of these, fix anything that
-   fails, and only then deliver:
-   - every file in §1 exists in `out/` with its exact name, and there are no other files;
-   - no Markdown or Python file is empty;
-   - every JSON file parses as strict JSON (no `NaN` or `Infinity`);
-   - every zip opens, holds exactly one member named as in §2, and that member's line count
-     equals its `records` value in the manifest;
-   - every D5 game's `play_min` on the low, typical and high clocks equals the sum over its
-     events of the duration rows they were charged to (§7.2);
-   - the manifest's `files` list (§6) was computed after every other file was final, and its
-     sizes and SHA-256 values match the files.
-2. **Deliver at the end, in batches, in the order of §1.** Do not send files at any other time.
-   - First send: every file that is not a zip (files 1–18, with all engine files at row 7).
-   - Then each zip (files 19–27) in a send of its own.
-3. **Compare and retry.** After each send, compare the delivery tool's report with the files you
-   sent. Send any file reported as not delivered again, on its own. Each file gets at most three
-   attempts in total. Never resend a file reported as delivered.
-4. **Report the delivery.** In the final message, list every file that needed more than one
-   attempt, with its number of attempts and the outcome. The RUNLOG's `files_failed` lists every
-   file still undelivered after three attempts, or `none`. `files_written` lists exactly the file
-   names in §1, in that order.
+## 3. Final check
+1. **Run the output check.** When every file is final, run the attached output check from the
+   working folder: `python3 00i_check_outputs.py out`. It exits 0 when the output passes (warnings
+   allowed) and 1 when an item fails, and prints each failed item with its id and a fix. It is the
+   same check the output is held to after the run.
+   - **Fix a failure by producing the output again, never by editing it.** Simulation data
+     (per-game records, event logs, zips, ledger batches) only ever comes from running
+     `D02_run.py`: change the engine, the runner or their parameters and run the batch again.
+     Numbers derived from the data (headline and summary figures, `ci95`, `significant`) are
+     computed by code from the data. Names and ids are fixed in the code that writes them. After a
+     re-run, rebuild `summary.json`, `headline.json` and `run_manifest.json` from the files.
+   - Run the check at most five times. If items still fail after the fifth run, stop, and list the
+     failed item ids and what you tried in `REPORT.md` and in your final message.
+2. *(Removed in v2.4: delivery in batches.)*
+3. *(Removed in v2.4: delivery retries.)*
+4. **Report.** The RUNLOG's `files_failed` lists every file in §1 you could not write, or `none`.
+   `files_written` lists exactly the file names in §1, in that order.
 
 ## 4. Names
 ### 4.1 Fixed strings: use exactly these
@@ -92,7 +87,7 @@ below, with exactly these names (upper/lower case included), and no other output
 |---|---|
 | `purpose` | `D4_logged`, `D4_batch`, `D5`, `D7_rerun`, `D8_baseline`, `D8_arm`, `test`, `debug` |
 | `arm_kind` (D8 only) | `strategy` (one player plays differently), `reading` (an alternative reading of a rule, applied to every player) |
-| `arm_id` (D8 only) | `B0` for the baseline; `S1`, `S2`, … for strategies; `R-I<n>` for an alternative reading of interpretation I<n>, with a lowercase letter when one interpretation has several alternatives (`R-I3a`, `R-I3b`) |
+| `arm_id` (D8 only) | `B0` for the baseline (not an arm: it has no entry in `headline.json → d8_arms`; `summary.json → strategies` may list it); `S1`, `S2`, … for strategies; `R-I<n>` for an alternative reading of interpretation I<n>, with a lowercase letter when one interpretation has several alternatives (`R-I3a`, `R-I3b`) |
 | `engine_version` | `v0` for every development build before v1; then `v1`, `v2`, `v3`, …, whole numbers only |
 | `new_or_rerun` | `new`, `deterministic_rerun` |
 | `status` | `ok`, `na`, `nm`, `ni` |
@@ -108,11 +103,12 @@ below, with exactly these names (upper/lower case included), and no other output
 | `value_source` (duration rows) | `provided` (from `01_timings.json`), `inferred` (assumed, then scaled from provided values, §7.3), `assumed` (the run's own estimate, no data) |
 | `focus_chosen_by` | `input` (named in `01_focus.json`), `run` (chosen by the run) |
 | `focus_outcome_metric` | `win_share`, `team_success`, `mean_score` |
-| `game_id` | `<purpose>/<engine_version>/<player_count>p/<seed>`; for D8: `<purpose>/<engine_version>/<arm_id>/<seed>` |
+| `game_id` | `<purpose>/<engine_version>/<player_count>p/<seed>`; for D8: `<purpose>/<engine_version>/<arm_id>/<seed>`. A test or debug game of a D8 arm may use either form |
 
 ### 4.2 Names of game things
 This covers vocabulary entries, roles, statistic parameters, event types and readings.
-1. Lowercase ASCII `snake_case`.
+1. Lowercase ASCII `snake_case`. A name may start with a digit when the rulebook's name does
+   (card "1a" → `1a`, "6-sided dice" → `6_sided_dice`).
 2. **Take the name from the rulebook, word by word, in the same order:** "Market Day" →
    `market_day`. Never reorder, abbreviate or invent a name. If the rulebook uses more than one
    name for the same thing, use the name in its component list. If the thing is not in the
@@ -125,7 +121,7 @@ This covers vocabulary entries, roles, statistic parameters, event types and rea
    `action_types`, `event_types`, `readings`, `strategies`.
 5. **Exception to rule 1:** in `readings` and `strategies`, the keys are the ids fixed in §4.1 and
    the dossier, with their upper case: interpretation ids `I<n>`, reading arm ids `R-I<n>[a-z]`,
-   strategy arm ids `S<n>`.
+   strategy arm ids `S<n>` and the baseline id `B0`.
 6. Statistic labels are `family:param1:param2`, as in the statistics definitions.
 
 ### 4.3 Records
@@ -148,6 +144,9 @@ Use `null` where a key doesn't apply. `note` is one sentence or `null`.
 - **One D8 baseline per engine version.** If D8 arms run on more than one engine version, run the
   baseline (arm `B0`) on each of those versions, on the same seeds, and pair each arm with the
   baseline of its own version.
+- **A batch run again on a newer engine replaces the older one.** If you run a D4, D5, D7 or D8
+  batch again on a newer engine version, the older batch is superseded: leave it in its file and
+  the ledger, and take every figure from the newer batch. Never combine the two in one figure.
 
 ### 4.5 Outcome by mode
 | `outcome.mode` | `winner_seats` | `tie` | `team_result` | Headline outcome |
@@ -180,6 +179,9 @@ only as values and follow §4.2.
   - `win_diff_pp`: the same for win share (team success for cooperative games), in percentage
     points; `null` for `reading` arms.
   - `significant` is `true` when the `score_diff` ci95 excludes 0.
+  - **A game without scores** (every player's `score` is `null`): `score_diff` is `null` (mean and
+    ci95). For a `strategy` arm, `significant` is `true` when the `win_diff_pp` ci95 excludes 0; for
+    a `reading` arm it is `null`.
 - `designer_questions`: at most five, in rank order.
 - The same numbers in `summary.json` must agree with `headline.json`.
 
