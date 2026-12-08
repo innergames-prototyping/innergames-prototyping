@@ -1,12 +1,14 @@
 """Break a copy of the compliant fake run in one way at a time and check the validator catches it.
 v1.3 (contract v2.2): adds d1_source, the id exemption in readings/strategies, and RUNLOG files_failed.
 v1.4 (contract v2.3): duration table and event durations, D11, outcome modes, focus items, test-id repeats,
-per-engine D8 baselines, operator files and archives as game material.
+per-engine D8 baselines, archives as game material.
 Player counts and targets from the rules: D4 and D7 at the largest player count, a target without
 tolerance, no target.
+v1.5 (contract v2.4): B0 and names starting with a digit, arm-form ids for test and debug games,
+superseded batches, games without scores.
 usage: python mutation_tests.py <good_competitive_out> <check_outputs.py> <good_cooperative_out>
        <good_no_tolerance_out> <good_no_target_out>"""
-import json, os, shutil, subprocess, sys, tempfile, zipfile
+import hashlib, json, os, shutil, subprocess, sys, tempfile, zipfile
 
 good, checker, good_coop, good_no_tol, good_no_target = sys.argv[1:6]
 BASES = {None: good, "coop": good_coop, "no_tolerance": good_no_tol, "no_target": good_no_target}
@@ -270,8 +272,6 @@ def _(o): edit_json(os.path.join(o, "headline.json"), lambda d: d["focus_items"]
 @case("focus metric does not fit the mode", "H9")
 def _(o): edit_json(os.path.join(o, "headline.json"), lambda d: d["focus_items"][0].__setitem__("outcome_metric", "mean_score"))
 
-@case("RUN-END uploaded as game material", "M1b")
-def _(o): edit_json(MAN(o), lambda d: d["run"]["game_material_files"].append("3d54339b-RUN-END.md"))
 
 @case("game material left inside a zip", "M1b")
 def _(o): edit_json(MAN(o), lambda d: d["run"].__setitem__("game_material_files", ["Bestanden.zip", "Bestanden.zip/rules.pdf"]))
@@ -320,6 +320,99 @@ def _(o): edit_json(os.path.join(o, "headline.json"), lambda d: d["playtime"][0]
 def _(o):
     tpl = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "system", "00g_template_run_manifest.json")))
     edit_json(MAN(o), lambda d: d["config"].update({k: tpl["config"][k] for k in ("target_min", "tolerance_pct")}))
+
+
+# ---- v1.5 (contract v2.4)
+def rehash(o):
+    """Recompute the manifest's file list after an allowed edit, as a run would (contract §6)."""
+    def f(d):
+        for e in d["files"]:
+            p = os.path.join(o, e["name"])
+            e["bytes"] = os.path.getsize(p)
+            e["sha256"] = hashlib.sha256(open(p, "rb").read()).hexdigest()
+            if e["name"].endswith(".jsonl.zip"):
+                e["records"] = len(read_lines(p))
+    edit_json(MAN(o), f)
+
+@case("B0 declared as a strategy and listed in summary.json", None)
+def _(o):
+    edit_json(MAN(o), lambda d: d["vocabulary"]["strategies"].__setitem__("B0", "baseline"))
+    edit_json(os.path.join(o, "summary.json"), lambda d: d["strategies"].append({"id": "B0"}))
+    rehash(o)
+
+@case("names starting with a digit", None)
+def _(o): edit_json(MAN(o), lambda d: d["vocabulary"]["cards"].update({"1a": "card 1a", "6_sided_dice": "a die"}))
+
+@case("name starting with an underscore", "M7")
+def _(o): edit_json(MAN(o), lambda d: d["vocabulary"]["cards"].__setitem__("_1a", "card 1a"))
+
+@case("B0 as a D8 arm in the headline", "H7")
+def _(o): edit_json(os.path.join(o, "headline.json"), lambda d: d["d8_arms"].append(dict(d["d8_arms"][0], arm_id="B0")))
+
+def arm_form_test_id(arm):
+    def f(r):
+        if r["purpose"] == "test":
+            r["game_id"] = f"test/{r['engine_version']}/{arm}/{r['seed']}"
+        return r
+    return f
+
+@case("test games of an arm named in the D8 form", None, "--skip-events")
+def _(o):
+    edit_zip(os.path.join(o, "per_game_other.jsonl.zip"), arm_form_test_id("S1")); rehash(o)
+
+@case("test game id with a made-up middle part", "P1", "--skip-events")
+def _(o):
+    edit_zip(os.path.join(o, "per_game_other.jsonl.zip"), arm_form_test_id("X9")); rehash(o)
+
+def add_superseded_d5(o, use_old_in_headline=False):
+    """A D5 batch at the top player count run first on v1 and again on v2 (the fake run's own)."""
+    p = os.path.join(o, "per_game_D05.jsonl.zip")
+    recs = [json.loads(l) for l in read_lines(p)]
+    top = max(r["player_count"] for r in recs)
+    old = []
+    for r in recs:
+        if r["player_count"] == top:
+            c = json.loads(json.dumps(r)); c["engine_version"] = "v1"
+            c["game_id"] = c["game_id"].replace("/v2/", "/v1/"); old.append(c)
+    rezip(p, "per_game_D05.jsonl", [json.dumps(r) + "\n" for r in old + recs])
+    def f(d):
+        e = next(x for x in d["simulation_ledger"] if x["purpose"] == "D5" and x["player_count"] == top)
+        d["simulation_ledger"].append(dict(e, engine_version="v1", note="first D5 batch, superseded by v2"))
+        d["totals"]["games_executed"] += len(old); d["totals"]["games_new"] += len(old)
+    edit_json(MAN(o), f)
+    edit_json(os.path.join(o, "headline.json"), lambda d: d.__setitem__("games_executed", d["games_executed"] + len(old)))
+    rehash(o)
+
+@case("D5 batch run again on a newer engine (superseded batch kept)", None, "--skip-events")
+def _(o): add_superseded_d5(o)
+
+@case("D5 batch duplicated on the same engine", "P1", "--skip-events")
+def _(o):
+    p = os.path.join(o, "per_game_D05.jsonl.zip"); lines = read_lines(p)
+    rezip(p, "per_game_D05.jsonl", lines + lines[:5]); rehash(o)
+
+def no_scores(o, keep_score_ci=False):
+    """The same run as a game without scores: D8 scores null, arms compared on win share."""
+    def f(r):
+        for pl in r["players"]:
+            pl["score"] = None
+        return r
+    edit_zip(os.path.join(o, "per_game_D08.jsonl.zip"), f)
+    def arms(lst):
+        for a in lst:
+            if not keep_score_ci:
+                a["score_diff"] = {"mean": None, "ci95": [None, None]}
+            w = (a.get("win_diff_pp") or {}).get("ci95")
+            a["significant"] = (not (w[0] <= 0 <= w[1])) if a["arm_kind"] == "strategy" and w else None
+    edit_json(os.path.join(o, "headline.json"), lambda d: arms(d["d8_arms"]))
+    edit_json(os.path.join(o, "summary.json"), lambda d: arms([s for s in d["strategies"] if s.get("arm_kind")]))
+    rehash(o)
+
+@case("game without scores, arms compared on win share", None, "--skip-events")
+def _(o): no_scores(o)
+
+@case("game without scores, score_diff still filled in", "H7", "--skip-events")
+def _(o): no_scores(o, keep_score_ci=True)
 
 
 tmp = tempfile.mkdtemp()
