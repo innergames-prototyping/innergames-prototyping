@@ -39,7 +39,7 @@ main.py  ->  run/  ->  extraction/, analysis/  ->  shared modules
 - `run/` gets its own steering and error types, or passes on those of `analysis/`, so the Run API no longer imports `analysis/`.
 - `RunManager` creates its default `ClaudeReader` itself, so `main.py` no longer imports `extraction/`. Today `main.py` imports `extraction.reader.ClaudeReader` to build the `RunManager`.
 - `import-linter` is a new development dependency of `backend/`. Its contracts are in `backend/pyproject.toml`. The contracts for `main.py` and the Run API set `allow_indirect_imports = true`, because by default a `forbidden` contract also counts indirect imports. CI runs it from #112 on. Until then, review checks the rules.
-- The review in #162 can still change the parts. A change to a boundary needs a new ADR. ADR 0015 moved the guard and the reader from `extraction/` to the shared modules.
+- The review in #162 can still change the parts. A change to a boundary needs a new ADR. PR #157 moved the guard, and ADR 0015 moves the reader, from `extraction/` to the shared modules.
 
 ## Sources
 
