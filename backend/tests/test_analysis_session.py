@@ -44,7 +44,7 @@ def test_prepare_makes_the_input_read_only(tmp_path, extraction):
     folder = tmp_path / "analysis"
     prepare(folder, *extraction, timings={"schema": "timings_v1"})
     inputs = [p for p in folder.iterdir() if p.name.startswith(("00", "01"))]
-    assert len(inputs) == 11
+    assert len(inputs) == 12
     assert all(not p.stat().st_mode & stat.S_IWUSR for p in inputs)
 
 
@@ -205,4 +205,4 @@ def test_kit_version_is_the_one_its_hash_list_names(tmp_path):
     (tmp_path / "tools" / "kit_hashes.json").write_text('{"kit": "v9.1", "system": {}}')
 
     assert kit_version(tmp_path) == "v9.1"
-    assert kit_version() == "v5.2"
+    assert kit_version() == "v5.3-draft"
