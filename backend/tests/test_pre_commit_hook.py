@@ -49,7 +49,7 @@ def test_the_hook_blocks_a_forbidden_file_without_uv(tmp_path, without_uv):
 
 
 def test_the_hook_skips_the_checks_it_cannot_run(tmp_path, without_uv):
-    result = run_hook(tmp_path, "notes.md", without_uv)
+    result = run_hook(tmp_path, "backend/notes.md", without_uv)
 
     assert result.returncode == 0
     assert "skipped" in result.stderr
@@ -64,3 +64,19 @@ def test_the_hook_skips_the_checks_when_ruff_cannot_start(tmp_path, without_uv):
 
     assert result.returncode == 0
     assert "skipped" in result.stderr
+
+
+def test_the_hook_blocks_when_the_checks_run_and_fail(tmp_path, without_uv):
+    """When `uv` and Ruff can start, a failing check script stops the commit."""
+    (without_uv / "uv").write_text("#!/bin/sh\nexit 0\n")
+    (without_uv / "uv").chmod(0o755)
+    check_script = tmp_path / "scripts" / "check.sh"
+    check_script.parent.mkdir()
+    check_script.write_text("#!/bin/sh\necho 'check failed' >&2\nexit 3\n")
+    check_script.chmod(0o755)
+
+    result = run_hook(tmp_path, "backend/notes.md", without_uv)
+
+    assert result.returncode == 3
+    assert "check failed" in result.stderr
+    assert "skipped" not in result.stderr

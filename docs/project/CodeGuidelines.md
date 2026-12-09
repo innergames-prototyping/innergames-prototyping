@@ -91,7 +91,7 @@ def load_game(path: Path) -> GameModel:
 
 | Rule | Check |
 | --- | --- |
-| Python: no bare `except:` and no `except Exception:` that does not raise again. Suggestion: Ruff `E722`, `BLE001`. | tool (after #111) |
+| Python: no bare `except:` and no `except Exception:` that does not raise again. Suggestion: Ruff `E722`, `BLE001`. | tool for bare `except:` (Ruff `E722`), review for `except Exception:` |
 | Python: raise a specific exception class, not `Exception`. Suggestion: Ruff `TRY002`. | tool (after #111) |
 | TypeScript: no empty `catch` block. Suggestion: ESLint `no-empty`. | tool (after #111) |
 | TypeScript: every promise is awaited or handled. Suggestion: `@typescript-eslint/no-floating-promises`. | tool (after #111) |

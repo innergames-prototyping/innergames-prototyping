@@ -50,7 +50,7 @@ Success criteria:
 
 1. [x] Add `mypy` to `backend/pyproject.toml` dev dependencies, update `backend/uv.lock`, and configure `[tool.mypy]` in strict mode with `pydantic.mypy` on `app/` (excluding `app/extraction/components_file.py`).
    Check: `cd backend && uv lock --check && uv run mypy --version` exits 0.
-2. [x] Fix the 8 strict mypy errors in `backend/app/` without changing runtime behaviour.
+2. [x] Fix the 8 strict mypy errors in `backend/app/` without changing runtime behaviour, except that the session guard fails closed.
    Check: `cd backend && uv run mypy && uv run pytest -q` exits 0.
 3. [x] Add executable `scripts/check.sh` comparing the ADR folders and running `uv lock --check`, Ruff check, Ruff format check, mypy, and pytest in `backend/`.
    Check: `./scripts/check.sh` exits 0 from the repo root and from `backend/`, and exits non-zero when a temporary Ruff or mypy error or a one-sided ADR file is introduced.
