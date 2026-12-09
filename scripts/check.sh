@@ -5,9 +5,9 @@ ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 
 cd "$ROOT"
 adr_context=$(ls context/decisions)
-adr_docs=$(ls docs/decisions | grep -vx meta.json)
+adr_docs=$(ls docs/decisions | grep -vx meta.json || true)
 if [ "$adr_context" != "$adr_docs" ]; then
-    echo "scripts/check.sh: context/decisions/ and docs/decisions/ must hold the same files (see context/rules/adr-pairs.md)" >&2
+    echo "scripts/check.sh: context/decisions/ and docs/decisions/ must hold the same files (see .claude/rules/adr-pairs.md)" >&2
     for f in $adr_context; do
         [ -e "docs/decisions/$f" ] || echo "  only in context/decisions/: $f" >&2
     done
