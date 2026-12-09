@@ -5,6 +5,7 @@ import stat
 import pytest
 from fake_results import PROPOSAL, write_results
 from fastapi.testclient import TestClient
+from pdfs import pdf_bytes
 
 from app.analysis.session import (
     AnalysisError,
@@ -224,7 +225,7 @@ def test_api_continue_at_each_checkpoint(tmp_path):
     with TestClient(create_app(runs.settings, runs)) as client:
         response = client.post(
             "/api/v1/runs",
-            files=[("files", ("a.pdf", b"%PDF-x"))],
+            files=[("files", ("a.pdf", pdf_bytes()))],
             data={"verify": ["A", "B"]},
         )
         run_id = response.json()["id"]
@@ -304,7 +305,7 @@ def test_run_with_analysis_shows_its_versions_and_models(tmp_path):
     runs = manager(tmp_path, FakeAnalysis())
 
     with TestClient(create_app(runs.settings, runs)) as client:
-        run_id = client.post("/api/v1/runs", files=[("files", ("a.pdf", b"%PDF-x"))]).json()["id"]
+        run_id = client.post("/api/v1/runs", files=[("files", ("a.pdf", pdf_bytes()))]).json()["id"]
         for _ in range(200):
             status = client.get(f"/api/v1/runs/{run_id}").json()
             if status["state"] != "running":

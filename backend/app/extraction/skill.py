@@ -1,8 +1,8 @@
 """The extraction: the extract-game-components skill in an Agent SDK session.
 
-The session runs in `work/skill/` of the run, laid out as the skill's own test runs have it: a copy
-of the uploaded PDFs and a read-only copy of the skill at `.claude/skills/extract-game-components`.
-It starts from the isolated options of `claude.py` with the setup of the skill's test runs on top
+The session runs in `work/skill/` of the run, laid out as the skill's own test runs have it: the
+uploads as PDFs and a read-only copy of the skill at `.claude/skills/extract-game-components`. It
+starts from the isolated options of `claude.py` with the setup of the skill's test runs on top
 (`run.sh`, started by `batch.sh` in auto mode): Opus at medium effort as the orchestrator, SKILL.md
 as the whole system prompt, the prompt of the test runs. The bulk reading is done by `extract.py`,
 whose reader calls go through the Agent SDK instead of `claude -p`.
@@ -32,7 +32,7 @@ from ..claude import SessionExtras, isolated_options
 from ..guard import guard
 from ..settings import Settings
 from .run_models import EventKind
-from .workspace import ExtractionError, Workspace
+from .workspace import ExtractionError, Workspace, as_pdf
 
 SKILL = Path(__file__).resolve().parents[3] / ".claude" / "skills" / "extract-game-components"
 # The session runs the script through this relative path, as the test runs did: with an absolute
@@ -112,13 +112,15 @@ def skill_version(skill: Path = SKILL) -> str:
 
 
 def prepare(workspace: Workspace) -> Path:
-    """Makes `work/skill/`: the uploaded PDFs and a read-only copy of the skill."""
+    """Makes `work/skill/`: the uploads as PDFs (`board.png` as `board.png.pdf`) and a read-only
+    copy of the skill. Raises `UnreadableFileError` for an upload that is no longer readable."""
     workdir = workspace.skill
     if workdir.exists():
         raise ExtractionError(f"{workspace.rel(workdir)} already exists: use a new run folder")
     workdir.mkdir(parents=True)
-    for pdf in workspace.pdfs():
-        shutil.copy(pdf, workdir / pdf.name)
+    for upload in workspace.uploads():
+        name = upload.name if upload.suffix.lower() == ".pdf" else f"{upload.name}.pdf"
+        (workdir / name).write_bytes(as_pdf(upload.name, upload.read_bytes()))
     skill = workdir / SKILL_LINK
     shutil.copytree(SKILL, skill, ignore=shutil.ignore_patterns("__pycache__"))
     for path in skill.rglob("*"):

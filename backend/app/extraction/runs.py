@@ -139,7 +139,7 @@ class RunManager(RunPhases):
                 )
 
     def _new_workspace(self, files: dict[str, bytes], source: RunStatus | None) -> Workspace:
-        """A run folder with the uploaded PDFs, or with the extraction results of `source`."""
+        """A run folder with the uploaded files, or with the extraction results of `source`."""
         workspace = Workspace(self.settings.runs_dir / _new_id()).create()
         if source is None:
             for name, data in files.items():

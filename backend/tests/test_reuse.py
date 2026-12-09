@@ -5,6 +5,7 @@ import json
 
 import pytest
 from fake_results import write_results
+from pdfs import pdf_bytes
 from reuse_fakes import PDFS, Fakes, finish, manager
 
 from app.extraction import runs as runs_module
@@ -45,7 +46,7 @@ def test_other_names_and_order_match_and_one_changed_pdf_does_not(tmp_path):
     fakes = Fakes()
     runs = manager(tmp_path, fakes)
     renamed = {"b.pdf": PDFS["cards.pdf"], "a.pdf": PDFS["rules.pdf"]}
-    changed = {**PDFS, "cards.pdf": b"%PDF-cards, second edition"}
+    changed = {**PDFS, "cards.pdf": pdf_bytes(3)}
 
     async def scenario():
         first = await finish(runs, PDFS, AnalysisRequest())
@@ -173,7 +174,7 @@ def test_a_run_with_versions_but_no_key_matches_through_its_input_pdfs(tmp_path)
     runs = manager(tmp_path, fakes)
     first = asyncio.run(finish(runs, PDFS, AnalysisRequest()))
     save_without(runs, first.id, "extraction_key")
-    changed = {**PDFS, "cards.pdf": b"%PDF-cards, second edition"}
+    changed = {**PDFS, "cards.pdf": pdf_bytes(3)}
 
     renamed = {"b.pdf": PDFS["cards.pdf"], "a.pdf": PDFS["rules.pdf"]}
 

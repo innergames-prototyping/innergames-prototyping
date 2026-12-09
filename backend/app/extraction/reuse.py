@@ -1,9 +1,9 @@
-"""Reuse of an earlier extraction (ADR 0014): a run on PDFs that an earlier run already extracted
+"""Reuse of an earlier extraction (ADR 0014): a run on files that an earlier run already extracted
 copies that run's `rules.md` and `components.json` instead of extracting them again.
 
-The key of an extraction is the hash of the PDF contents, the skill version and the orchestrator
+The key of an extraction is the hash of the upload contents, the skill version and the orchestrator
 model. The run folders are the only store: the lookup reads every `run.json`. A run saved before
-keys were recorded gets its key from the PDFs in its `input/`.
+keys were recorded gets its key from the uploads in its `input/`.
 """
 
 import hashlib
@@ -17,7 +17,7 @@ REUSED_FILES = ("rules.md", "components.json")
 
 
 def extraction_key(pdfs: Iterable[bytes], skill_version: str, agent_model: str) -> str:
-    """The same for the same PDF contents, in any order and under any name."""
+    """The same for the same upload contents, in any order and under any name."""
     digests = sorted(hashlib.sha256(pdf).hexdigest() for pdf in pdfs)
     key = hashlib.sha256()
     for part in (*digests, f"skill {skill_version}", f"model {agent_model}"):
@@ -26,15 +26,15 @@ def extraction_key(pdfs: Iterable[bytes], skill_version: str, agent_model: str) 
 
 
 def run_key(run: RunStatus, workspace: Workspace) -> str | None:
-    """The key in `run.json`. For a run with versions but no stored key, the key of its PDFs."""
+    """The key in `run.json`. For a run with versions but no stored key, the key of its uploads."""
     if run.extraction_key is not None or run.skill_version is None or run.agent_model is None:
         return run.extraction_key
-    if not workspace.input.is_dir() or not (pdfs := workspace.pdfs()):
+    if not workspace.input.is_dir() or not (uploads := workspace.uploads()):
         return None
     try:
-        contents = [pdf.read_bytes() for pdf in pdfs]
+        contents = [upload.read_bytes() for upload in uploads]
     except OSError:
-        # A PDF that does not read gives no key, so the run is no source run.
+        # An upload that does not read gives no key, so the run is no source run.
         return None
     return extraction_key(contents, run.skill_version, run.agent_model)
 
