@@ -14,8 +14,9 @@ from ..analysis.session import (
     analyse_results,
     resume_analysis,
 )
+from ..claude import SessionError
 from ..json_types import JsonObject
-from ..reader import Reader, ReaderError
+from ..reader import Reader
 from ..settings import Settings
 from .proposal import propose_model
 from .run_models import AnalysisRequest, Checkpoint, EventKind, RunStatus
@@ -88,7 +89,7 @@ class RunPhases(RunStore):
         except asyncio.CancelledError:
             status.state = "cancelled"
             counter.add("run_cancelled", "cancelled")
-        except (ExtractionError, ReaderError, AnalysisError) as error:
+        except (ExtractionError, SessionError, AnalysisError) as error:
             status.state, status.error = "failed", str(error)
             counter.add("run_failed", str(error))
         except Exception as error:

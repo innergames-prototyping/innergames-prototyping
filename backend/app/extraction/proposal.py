@@ -6,13 +6,14 @@ what a later step needs:
 - action kinds: the things a player does on a turn (each gets a time later), and
 - game variables: the numbers or switches the rules set, with the default the rules print.
 
-The answer is validated with Pydantic. When it is invalid, the reader gets the error and one more
-try. The result is saved as `results/game_model_v1.json`.
+The answer is validated with Pydantic. An answer that is not a JSON object fails at once. When it
+is invalid, the reader gets the error and one more try. The result is saved as
+`results/game_model_v1.json`.
 """
 
 from pydantic import ValidationError
 
-from ..reader import Reader
+from ..reader import Reader, object_output
 from .models import ComponentsFile, GameModel, ModelProposal
 from .workspace import ExtractionError, Workspace, save_json
 
@@ -77,7 +78,7 @@ async def _ask_for_proposal(reader: Reader, rules: str) -> tuple[ModelProposal, 
         answer = await reader.ask(asked, schema)
         cost += answer.cost_usd
         try:
-            return ModelProposal.model_validate(answer.output), cost
+            return ModelProposal.model_validate(object_output(answer)), cost
         except ValidationError as invalid:
             error = str(invalid)
     raise ExtractionError(f"the model proposal is not valid after two tries:\n{error}")
