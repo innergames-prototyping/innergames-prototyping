@@ -16,6 +16,8 @@ permissions:
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
+    # Rerun on an edit only when the base branch changed.
+    if: github.event.action != 'edited' || github.event.changes.base
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
