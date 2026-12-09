@@ -35,6 +35,7 @@ Success criteria:
 - Constraints:
   - Stacked on `chore/local-checks` (#204) because CI invokes `./scripts/check.sh`.
   - Use least-privilege workflow `permissions` and pass GitHub event values through `env:` instead of direct `${{ }}` interpolation in shell scripts.
+  - An `edited` pull request event reruns the jobs only when the base branch changed; a title or body edit gets its own concurrency group, so it does not cancel a running check.
   - Keep `docs-site` build compatible both before and after PR #203 adds `docs-site/package-lock.json`.
   - No new external dependencies.
 - Decisions:
