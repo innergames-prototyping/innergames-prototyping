@@ -15,6 +15,7 @@ dependencies = [
 dev = [
     "datamodel-code-generator>=0.107.0",
     "httpx>=0.28.1",
+    "mypy>=2.4.1",
     "numpy>=2.5.5",
     "pillow>=13.0.0",
     "pypdfium2>=5.15.2",
@@ -34,3 +35,10 @@ extend-exclude = ["app/extraction/components_file.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["app"]
+exclude = ["^app/extraction/components_file\\.py$"]
