@@ -417,6 +417,8 @@ async def _run_session(
             raise SessionError(f"the session failed: {error}") from error
     except ClaudeSDKError as error:
         raise SessionError(f"the session failed: {error}") from error
+    except TimeoutError as error:
+        raise SessionError("the session failed: it timed out") from error
     if result is None:
         raise SessionError("the session ended without a result")
     return SessionOutcome(

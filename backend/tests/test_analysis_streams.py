@@ -123,6 +123,24 @@ def test_a_session_that_crashed_raises_a_session_error(tmp_path):
         asyncio.run(session.run_session(tmp_path, "m", stream=crashed))
 
 
+async def timed_out(prompt, options):
+    yield READ_BRIEF
+    raise TimeoutError
+
+
+def test_a_session_that_timed_out_raises_a_session_error(tmp_path):
+    with pytest.raises(SessionError, match="the session failed: it timed out"):
+        asyncio.run(session.run_session(tmp_path, "m", stream=timed_out))
+
+
+def test_a_session_that_timed_out_fails_the_run_with_an_unknown_cost(tmp_path):
+    status = run_with_analysis(tmp_path, timed_out)
+
+    assert status.state == "failed"
+    assert status.error == "the session failed: it timed out"
+    assert status.analysis_cost_usd is None
+
+
 def test_a_tool_call_is_logged_with_a_short_description(tmp_path):
     events = []
     stream = stream_of(READ_BRIEF, result_message())
