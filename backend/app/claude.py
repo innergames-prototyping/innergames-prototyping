@@ -214,6 +214,57 @@ class SessionOutcome:
         return self.error is not None
 
 
+SKILL_LINK = ".claude/skills/extract-game-components"
+"""Where the extraction session finds the skill, relative to its folder. The session runs the
+script through this relative path, as the skill's test runs did: with an absolute path the model
+starts aliasing it, and the aliased command no longer matches the allowed tool."""
+EXTRACTION_TOOLS = ["Bash", "Read", "Write", "Edit", "Agent"]
+EXTRACTION_BUDGET_USD = 12.0
+"""Only stops a run that loops; a normal run's orchestrator costs a few dollars."""
+
+
+def extraction_options(system_prompt: str, folder: Path, model: str) -> ClaudeAgentOptions:
+    """An extraction session: the setup of the skill's `run.sh` on top of the isolated options,
+    with the guard on its folder."""
+    options = isolated_options(
+        system_prompt=system_prompt,
+        model=model,
+        cwd=folder,
+        extras=SessionExtras(allowed_tools=[f"Bash({SKILL_LINK}/extract.py *)"]),
+    )
+    return replace(
+        options,
+        effort="medium",
+        tools=list(EXTRACTION_TOOLS),
+        # Edit rules cover every file tool.
+        disallowed_tools=["Edit(.claude/**)"],
+        # The skill's test runs ran in auto mode: batch.sh overrides the acceptEdits of run.sh.
+        permission_mode="auto",
+        hooks={"PreToolUse": [guard(folder.resolve())]},
+        max_budget_usd=EXTRACTION_BUDGET_USD,
+        # The subagent of the handover runs in the background and is cut off unless background
+        # tasks are disabled.
+        env={**options.env, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"},
+        extra_args={"safe-mode": None, "no-chrome": None},
+    )
+
+
+async def extraction_session(
+    prompt: str,
+    *,
+    system_prompt: str,
+    folder: Path,
+    model: str,
+    on_event: SessionEventSink | None = None,
+    stream: MessageStream | None = None,
+) -> SessionOutcome:
+    """Runs the extraction session until its final reply.
+
+    Raises `SessionError` when it ends without a result."""
+    options = extraction_options(system_prompt, folder, model)
+    return await _run_session(prompt, options, stream or sdk_stream, on_event)
+
+
 ANALYSIS_TOOLS = ["Bash", "Read", "Write", "Edit"]
 
 
