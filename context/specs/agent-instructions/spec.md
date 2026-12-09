@@ -30,7 +30,8 @@ Success criteria:
 
 - Stack and architecture:
   - Move `.claude/rules/adr-pairs.md` to `context/rules/adr-pairs.md` and replace `.claude/rules` with symlink `../context/rules`.
-  - Edit `AGENTS.md` (`## Context` and `## Workflow`).
+  - Move the `## Documentation` section of `AGENTS.md` to `context/rules/docs.md` and point to it under `## Repository`.
+  - Edit `AGENTS.md` (`## Context` and `## Workflow`). The docs-site build rule stays in `context/rules/docs.md` only.
 - Constraints:
   - Keep `AGENTS.md` short and do not repeat rules from `context/` or `docs/`.
   - Merge after PR #204 (#111) so `./scripts/check.sh` exists on `staging`.
@@ -43,6 +44,8 @@ Success criteria:
    Check: `readlink .claude/rules` outputs `../context/rules` and `diff -u context/rules/adr-pairs.md .claude/rules/adr-pairs.md` exits 0.
 2. [x] Document `context/rules/` and `./scripts/check.sh` in `AGENTS.md`.
    Check: `readlink CLAUDE.md` outputs `AGENTS.md` and `grep -F './scripts/check.sh' CLAUDE.md` and `grep -F 'context/rules/' CLAUDE.md` both match.
+3. [x] Move the `## Documentation` section of `AGENTS.md` to `context/rules/docs.md` with `paths:` for `docs/**` and `docs-site/**`, and point to it from `AGENTS.md`.
+   Check: `grep -F 'context/rules/docs.md' AGENTS.md` matches and `grep -c '^## Documentation' AGENTS.md` prints 0.
 
 ## Done
 

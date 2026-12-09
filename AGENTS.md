@@ -34,7 +34,7 @@
 - Work from the spec of the task. The full route is in `docs/project/DevelopmentWorkflow.md`.
 - Do one task at a time. Run its check and tick it in the spec before you start the next task.
 - If the code must differ from the spec, update the spec in the same branch.
-- Before reporting a task as done, run `./scripts/check.sh`, and run `cd docs-site && npm run build` when documentation changed.
+- Before reporting a task as done, run `./scripts/check.sh`.
 
 ## Leave to a person
 
