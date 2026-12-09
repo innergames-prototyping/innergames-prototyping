@@ -197,16 +197,19 @@ class FakeAnalysis:
         self.repair_runlog = repair_runlog
         self.repaired = []
         self.repair_runlogs = []
+        self.total = 0.0
 
     def _result(self, folder, session_id, reply, cost, runlog="RUNLOG: x"):
         exit_code, failing = self.exits.pop(0), self.failing.pop(0)
         if exit_code == 1:
             write_check(folder, failing)
-        return AnalysisResult(session_id, reply, cost, self.is_error, runlog, exit_code)
+        self.total += cost
+        return AnalysisResult(session_id, reply, self.total, self.is_error, runlog, exit_code)
 
     async def analyse(self, results, folder, model, timings, focus, on_event, stop_at_b=False):
         if stop_at_b:
-            return AnalysisResult("sid", "CHECKPOINT B", 1.0, False, None, None, True)
+            self.total = 1.0
+            return AnalysisResult("sid", "CHECKPOINT B", self.total, False, None, None, True)
         return self._result(folder, "sid", "Done", 3.0)
 
     async def resume(self, folder, model, session_id, steering, on_event):

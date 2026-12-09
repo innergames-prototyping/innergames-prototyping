@@ -44,7 +44,7 @@ class FakeAnalysis:
 
     async def resume(self, folder, model, session_id, steering, on_event):
         self.resumed.append((session_id, steering))
-        return AnalysisResult(session_id, "Done", 2.0, False, "RUNLOG: x", 0)
+        return AnalysisResult(session_id, "Done", 3.0, False, "RUNLOG: x", 0)
 
 
 def manager(tmp_path, fake):
