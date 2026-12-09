@@ -72,7 +72,7 @@ Choices for this story (1, 2 and 4 change ADR 0015, which this branch updates):
 5. [ ] Task: move the extraction session to the module.
    Check: `uv run pytest tests/test_skill.py tests/test_claude.py` without a `query` monkeypatch; the option tests still assert the same fields.
 6. [ ] Task: make an unknown analysis cost `None` in `AnalysisResult`, `RunStatus.analysis_cost_usd`, `_record_session` and the print in `analysis/__main__.py`. `_record_session` takes the latest value instead of the largest (#208), and its test for a round without a cost changes.
-   Check: a last round without a cost gives `analysis_cost_usd: null` in `run.json`.
+   Check: a last round without a cost, or one that raises `SessionError`, gives `analysis_cost_usd: null` in `run.json`.
 7. [ ] Task: add the recording setting, off by default.
    Check: a replay test per kind reads a hand-built file in the recorded format.
 8. [ ] Task (youridegraef): record the streams of choice 8.
