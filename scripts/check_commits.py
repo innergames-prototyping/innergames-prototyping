@@ -10,16 +10,16 @@ import sys
 
 ALLOWED_TYPES = "feat|fix|docs|refactor|test|chore|build|ci|perf|style"
 SUBJECT_RE = re.compile(
-    rf"^(?:{ALLOWED_TYPES})(?:\([a-z0-9][a-z0-9._/-]*\))?(?P<breaking>!)?:\s(?P<desc>[a-z0-9].*)$"
+    rf"^(?:{ALLOWED_TYPES})(?:\([a-z0-9][a-z0-9._/-]*\))?(?P<breaking>!)?:\x20(?P<desc>[a-z0-9].*)$"
 )
 ATTRIBUTION_RE = re.compile(r"^\s*(?:co-authored-by|claude-session):", re.IGNORECASE | re.MULTILINE)
-BREAKING_FOOTER_RE = re.compile(r"^BREAKING CHANGE:\s+\S", re.MULTILINE)
+BREAKING_FOOTER_RE = re.compile(r"^BREAKING[ -]CHANGE:\s+\S", re.MULTILINE)
 MAX_SUBJECT_LENGTH = 72
 
 
 def validate_message(message: str) -> list[str]:
-    lines = message.strip().splitlines()
-    if not lines:
+    lines = message.rstrip("\r\n").splitlines()
+    if not lines or not lines[0]:
         return ["commit message is empty"]
 
     subject = lines[0]

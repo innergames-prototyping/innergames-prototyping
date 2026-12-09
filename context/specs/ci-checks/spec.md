@@ -2,7 +2,7 @@
 
 Story: #112
 
-Status: ready
+Status: done
 
 ## Spec
 
@@ -18,12 +18,12 @@ Every pull request runs the repository checks automatically in GitHub Actions so
 
 Success criteria:
 
-- [ ] `scripts/check_commits.py` accepts valid Conventional Commits from `AGENTS.md` and rejects invalid types, uppercase descriptions, trailing periods, subjects over 72 characters, `!` without a `BREAKING CHANGE:` footer, and AI attribution trailers.
-- [ ] Unit tests in `backend/tests/test_check_commits.py` cover valid and invalid commit messages and pass under `./scripts/check.sh`.
-- [ ] `.github/workflows/ci.yml` runs `backend`, `docs-site`, and `commits` jobs on pull requests.
-- [ ] `.github/workflows/codeql.yml` runs CodeQL on Python and JavaScript/TypeScript.
-- [ ] CI and CodeQL are green on this pull request.
-- [ ] A temporary test pull request proves a bad commit message and a Ruff error each fail CI.
+- [x] `scripts/check_commits.py` accepts valid Conventional Commits from `AGENTS.md` and rejects invalid types, uppercase descriptions, trailing periods, subjects over 72 characters, `!` without a `BREAKING CHANGE:` footer, and AI attribution trailers.
+- [x] Unit tests in `backend/tests/test_check_commits.py` cover valid and invalid commit messages and pass under `./scripts/check.sh`.
+- [x] `.github/workflows/ci.yml` runs `backend`, `docs-site`, and `commits` jobs on pull requests.
+- [x] `.github/workflows/codeql.yml` runs CodeQL on Python and JavaScript/TypeScript.
+- [x] CI and CodeQL are green on this pull request.
+- [x] A temporary test pull request proves a bad commit message and a Ruff error each fail CI.
 
 ## Plan
 
@@ -49,17 +49,17 @@ Success criteria:
    Check: YAML parses cleanly and `./scripts/check.sh` passes.
 3. [x] Add `.github/workflows/codeql.yml` for Python and JavaScript/TypeScript.
    Check: YAML parses cleanly with minimal permissions.
-4. [ ] Open the pull request stacked on `chore/local-checks` (#204) and confirm CI and CodeQL are green on GitHub.
+4. [x] Open the pull request stacked on `chore/local-checks` (#204) and confirm CI and CodeQL are green on GitHub.
    Check: `gh pr checks` shows all jobs passing.
-5. [ ] Verify CI fails on a temporary test PR containing a bad commit message and a Ruff error, record the failing run URLs, then close the test PR and delete its branch.
+5. [x] Verify CI fails on a temporary test PR containing a bad commit message and a Ruff error, record the failing run URLs, then close the test PR and delete its branch.
    Check: `commits` fails on the bad commit message and `backend` fails on the Ruff error.
 
 ## Done
 
 The story is done when:
 
-- [ ] Every task and its check passes.
-- [ ] Every success criterion in Spec is met.
-- [ ] `./scripts/check.sh` exits 0.
-- [ ] CI and CodeQL are green on the pull request.
-- [ ] Status at the top is `done`.
+- [x] Every task and its check passes.
+- [x] Every success criterion in Spec is met.
+- [x] `./scripts/check.sh` exits 0.
+- [x] CI and CodeQL are green on the pull request.
+- [x] Status at the top is `done`.

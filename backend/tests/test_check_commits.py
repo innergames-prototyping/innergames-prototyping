@@ -26,6 +26,7 @@ def run_check(*args: str, cwd: Path | None = None) -> subprocess.CompletedProces
         "ci: run checks on pull requests",
         "chore(context): add spec for #112",
         "refactor(analysis-pipeline)!: change kit contract\n\nBREAKING CHANGE: contract v5.3",
+        "feat!: drop v1\n\nBREAKING-CHANGE: dropped v1",
         "test: cover 100% of commit rules",
         "build: pin lockfile",
         "perf: cache mypy results",
@@ -45,6 +46,9 @@ def test_accepts_valid_conventional_commits(message: str) -> None:
         ("feat: Add uppercase description", "format"),
         ("feat: ends with a period.", "trailing period"),
         ("feat: " + "a" * 67, "72"),
+        ("  feat: " + "a" * 65, "format"),
+        ("\nfeat: blank first line", "empty"),
+        ("feat:\tadd tab", "format"),
         ("feat!: missing breaking change footer", "BREAKING CHANGE"),
         (
             "feat: add feature\n\nCo-Authored-By: Claude <noreply@anthropic.com>",
