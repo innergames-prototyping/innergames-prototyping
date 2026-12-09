@@ -5,7 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from claude_agent_sdk import ClaudeSDKError, ResultMessage
+from claude_agent_sdk import ClaudeSDKError, ResultError, ResultMessage
 from fake_results import write_results
 
 from app.claude import READER_RETRY, RetryRules, SessionError, reader_call
@@ -43,7 +43,8 @@ ANSWERED = result(structured_output={"x": 1})
 
 
 class HandBuiltStream:
-    """One planned ending per try: a result message, or an exception the stream raises."""
+    """One planned ending per try: a result message, or an exception the stream raises. An error
+    result ends the way the SDK ends it: the result message, then a `ResultError`."""
 
     def __init__(self, *endings: ResultMessage | Exception) -> None:
         self.endings = list(endings)
@@ -55,6 +56,17 @@ class HandBuiltStream:
         if isinstance(ending, Exception):
             raise ending
         yield ending
+        if ending.is_error:
+            raise ResultError(
+                f"Claude Code returned an error result: {ending.result}",
+                data={
+                    "subtype": ending.subtype,
+                    "is_error": True,
+                    "result": ending.result,
+                    "api_error_status": ending.api_error_status,
+                },
+                exit_code=1,
+            )
 
 
 class Waits:
@@ -136,6 +148,13 @@ def test_a_rate_limit_waits_30_s_doubling_to_480_s_without_using_up_a_try():
 
     assert waits.seconds == [30, 60, 120, 240, 480]
     assert answer.output == {"x": 1}
+
+
+def test_the_cost_of_every_error_result_is_counted():
+    answer = ask(HandBuiltStream(RATE_LIMITED, FAILED, ANSWERED))
+
+    assert answer.output == {"x": 1}
+    assert answer.cost_usd == pytest.approx(0.03)
 
 
 def test_a_rate_limit_after_the_longest_wait_uses_up_a_try():

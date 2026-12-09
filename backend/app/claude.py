@@ -265,9 +265,15 @@ async def reader_call(
 
 async def _last_result(messages: AsyncIterator[Message]) -> ResultMessage:
     result = None
-    async for message in messages:
-        if isinstance(message, ResultMessage):
-            result = message
+    try:
+        async for message in messages:
+            if isinstance(message, ResultMessage):
+                result = message
+    except ResultError:
+        # The SDK raises this after the error result it has already yielded, such as a 429; that
+        # result says why the try failed and what it cost.
+        if result is None:
+            raise
     if result is None:
         raise ClaudeSDKError("no result message")
     return result
