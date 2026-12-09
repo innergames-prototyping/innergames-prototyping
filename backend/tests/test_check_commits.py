@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -7,10 +8,15 @@ import pytest
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "check_commits.py"
 
 
+def _clean_git_env() -> dict[str, str]:
+    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+
 def run_check(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         cwd=cwd,
+        env=_clean_git_env(),
         capture_output=True,
         text=True,
         check=False,
@@ -31,6 +37,7 @@ def run_check(*args: str, cwd: Path | None = None) -> subprocess.CompletedProces
         "build: pin lockfile",
         "perf: cache mypy results",
         "style: format files",
+        "feat: " + "a" * 65,
     ],
 )
 def test_accepts_valid_conventional_commits(message: str) -> None:
@@ -45,7 +52,7 @@ def test_accepts_valid_conventional_commits(message: str) -> None:
         ("wip: broken type", "format"),
         ("feat: Add uppercase description", "format"),
         ("feat: ends with a period.", "trailing period"),
-        ("feat: " + "a" * 67, "72"),
+        ("feat: " + "a" * 66, "72"),
         ("  feat: " + "a" * 65, "format"),
         ("\nfeat: blank first line", "empty"),
         ("feat:\tadd tab", "format"),
@@ -66,11 +73,16 @@ def test_rejects_invalid_commit_messages(message: str, expected: str) -> None:
     assert expected.lower() in (result.stdout + result.stderr).lower()
 
 
-def test_checks_git_range_and_skips_merge_commits(tmp_path: Path) -> None:
+def test_checks_git_range_and_skips_merge_commits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "nonexistent-parent-git-dir"))
+
     def git(*args: str) -> str:
         proc = subprocess.run(
             ["git", *args],
             cwd=tmp_path,
+            env=_clean_git_env(),
             capture_output=True,
             text=True,
             check=True,

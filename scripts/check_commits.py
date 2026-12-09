@@ -38,8 +38,8 @@ def validate_message(message: str) -> list[str]:
                 "breaking change marked with '!' must include a 'BREAKING CHANGE:' footer"
             )
 
-    if len(subject) > MAX_SUBJECT_LENGTH:
-        errors.append(f"subject is {len(subject)} characters (limit is {MAX_SUBJECT_LENGTH})")
+    if len(subject) >= MAX_SUBJECT_LENGTH:
+        errors.append(f"subject is {len(subject)} characters (must be under {MAX_SUBJECT_LENGTH})")
 
     if subject.endswith("."):
         errors.append("subject must not end with a trailing period")

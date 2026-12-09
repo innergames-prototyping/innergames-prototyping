@@ -18,7 +18,7 @@ Every pull request runs the repository checks automatically in GitHub Actions so
 
 Success criteria:
 
-- [x] `scripts/check_commits.py` accepts valid Conventional Commits from `AGENTS.md` and rejects invalid types, uppercase descriptions, trailing periods, subjects over 72 characters, `!` without a `BREAKING CHANGE:` footer, and AI attribution trailers.
+- [x] `scripts/check_commits.py` accepts valid Conventional Commits from `AGENTS.md` and rejects invalid types, uppercase descriptions, trailing periods, subjects of 72 or more characters, `!` without a `BREAKING CHANGE:` footer, and AI attribution trailers.
 - [x] Unit tests in `backend/tests/test_check_commits.py` cover valid and invalid commit messages and pass under `./scripts/check.sh`.
 - [x] `.github/workflows/ci.yml` runs `backend`, `docs-site`, and `commits` jobs on pull requests.
 - [x] `.github/workflows/codeql.yml` runs CodeQL on Python and JavaScript/TypeScript.
@@ -29,8 +29,8 @@ Success criteria:
 
 - Stack and architecture:
   - `scripts/check_commits.py`: standard-library Python 3 script validating commit messages from a git revision range (`base..head`, skipping merge commits) or `--message`.
-  - `backend/tests/test_check_commits.py`: pytest suite covering `scripts/check_commits.py`.
-  - `.github/workflows/ci.yml`: GitHub Actions workflow with `backend` (`./scripts/check.sh`), `docs-site` (`npm ci` when `package-lock.json` is present else `npm install`, then `npm run build`), and `commits` (`python3 scripts/check_commits.py` on `pull_request`).
+  - `backend/tests/test_check_commits.py`: pytest suite covering `scripts/check_commits.py`, stripping inherited `GIT_*` variables so running through `.githooks/pre-commit` inside a linked worktree stays isolated in `tmp_path`.
+  - `.github/workflows/ci.yml`: GitHub Actions workflow with `backend` (`./scripts/check.sh`), `docs-site` (`npm ci` when `package-lock.json` is present else `npm install`, then `npm run build`), and `commits` (`python3 scripts/check_commits.py` on `pull_request`, skipped on `staging` into `main` release PRs).
   - `.github/workflows/codeql.yml`: GitHub Actions CodeQL workflow (`python`, `javascript-typescript`, `build-mode: none`).
 - Constraints:
   - Stacked on `chore/local-checks` (#204) because CI invokes `./scripts/check.sh`.
