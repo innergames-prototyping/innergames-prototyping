@@ -20,7 +20,7 @@ This decision comes from the architecture review (#162) and its grilling of #176
 
 ## Decision
 
-`backend/app/claude.py` starts every session and reader call, by its kind. The caller says which kind it wants and gives only what differs per call: the prompt, the system prompt, the folder, the session to resume and the answer schema. The module owns the rest:
+`backend/app/claude.py` starts every session and reader call, by its kind. The caller says which kind it wants and gives only what differs per call: the prompt, the system prompt, the folder, the model, the session to resume and the answer schema. The module owns the rest:
 
 - the isolation from the developer's own Claude Code setup and environment;
 - the tools, permission mode, budget and environment of each kind;
@@ -28,9 +28,9 @@ This decision comes from the architecture review (#162) and its grilling of #176
 - reading the message stream, the final result, the cost and the reason for an error;
 - trying a reader call again.
 
-`claude.py` stays one module. It uses `guard.py` and `reader.py`, which sit next to it in the shared modules.
+`claude.py` stays one module. It uses `guard.py`, which sits next to it in the shared modules. `reader.py`, also in the shared modules, uses `claude.py`, and `claude.py` does not import it.
 
-Only reader calls are tried again (3 tries, 600 s per try, and a rate limit waits from 30 s up to 480 s without using up a try). A long session costs $7 to $9 and writes in the run's folder, so the module never starts it again; whether to retry is the supervisor's decision (ADR 0008). A session that ends with an error result returns its outcome. Only a call that gives no usable result raises `SessionError`: a crash, a timeout, a reader call that used up its tries, or a reader answer of the wrong type (not a JSON object, or not text). An unknown cost stays unknown, and so does a sum with one unknown part.
+Only reader calls are tried again (3 tries, 600 s per try, and a rate limit waits from 30 s up to 480 s without using up a try). A long session costs $7 to $9 and writes in the run's folder, so the module never starts it again; whether to retry is the supervisor's decision (ADR 0008). A session that ends with an error result returns its outcome. Only a call that gives no usable result raises `SessionError`: a crash, a timeout, a reader call that used up its tries, or a reader answer of the wrong type (not a JSON object, or not text). An unknown cost stays unknown, and so does a sum with one unknown part, such as a reader call with a try that gave no result. A resumed session reports its running total, so the cost of the analysis session is its latest reported total and not a sum of rounds.
 
 The reader moves from `extraction/` to the shared modules as `reader.py`. This changes the parts of ADR 0011.
 
@@ -52,7 +52,8 @@ Tests replace the SDK at the module's own seam with a recorded or hand-built mes
 - The code does not follow this decision yet. `skill.py`, `reader.py` and `analysis/session.py` build their own options and import `query` until #176 is built.
 - The shared modules now also hold `reader.py` (`Reader`, `ClaudeReader`, `RecordedReader`), next to `guard.py` (PR #157). `extraction/` keeps the skill session's prompt and folder setup, and the game model proposal.
 - `ReaderError` goes; `run/` catches `SessionError`, also for a reader answer of the wrong type.
-- `analysis_cost_usd` in `run.json` can be `null` when the cost is unknown. `run_phases.py` adds up the rounds (repair rounds, resumes), so one unknown round makes the total unknown.
+- `analysis_cost_usd` in `run.json` can be `null`: when the latest round (repair round, resume) reports no cost.
+- `cost_usd` in `work/proposal.json` can be `null`.
 - The module is built in #176. PR #157 and PR #170, which it waited for, are merged.
 
 ## Sources
