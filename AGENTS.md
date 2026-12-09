@@ -37,7 +37,7 @@ Fumadocs builds the site from the files in `docs/`, so the folder layout and the
 ## Context
 
 - `context/decisions/`: decision records (ADRs). Read the ADR before you change the area it covers.
-- Each ADR has a version for people in `docs/decisions/` with the same file name. Change both in the same pull request. The version in `context/` is the source for the rule.
+- Each ADR has a version for people in `docs/decisions/`. See `context/rules/adr-pairs.md`.
 - `context/specs/<story>/`: the spec, plan and tasks for one feature. Read only the spec of the task you work on.
 - `context/rules/`: path-scoped rules for parts of the repository (`.claude/rules` is a symlink to it).
 - `docs/` is written for people. You may read it for background. When it differs from `context/`, `context/` wins.
@@ -48,7 +48,7 @@ Fumadocs builds the site from the files in `docs/`, so the folder layout and the
 - Work from the spec of the task. The full route is in `docs/project/DevelopmentWorkflow.md`.
 - Do one task at a time. Run its check and tick it in the spec before you start the next task.
 - If the code must differ from the spec, update the spec in the same branch.
-- Before reporting a task as done, run `./scripts/check.sh` (lock file, Ruff lint and format, strict mypy, and pytest), and run `cd docs-site && npm run build` when documentation changed.
+- Before reporting a task as done, run `./scripts/check.sh`, and run `cd docs-site && npm run build` when documentation changed.
 
 ## Leave to a person
 
