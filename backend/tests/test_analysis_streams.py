@@ -141,7 +141,7 @@ def test_a_session_that_timed_out_fails_the_run_with_an_unknown_cost(tmp_path):
     assert status.analysis_cost_usd is None
 
 
-def test_a_tool_call_is_logged_with_a_short_description(tmp_path):
+def test_a_tool_call_goes_to_the_event_sink_with_a_short_description(tmp_path):
     events = []
     stream = stream_of(READ_BRIEF, result_message())
 
@@ -149,9 +149,28 @@ def test_a_tool_call_is_logged_with_a_short_description(tmp_path):
         session.run_session(tmp_path, "m", lambda *event: events.append(event), stream=stream)
     )
 
-    logged = [json.loads(line) for line in (tmp_path / "events.jsonl").read_text().splitlines()]
     assert events == [("tool_call", "Read 00a_START_HERE.md"), ("text", "Reading the brief.")]
-    assert [(line["kind"], line["text"]) for line in logged] == events
+
+
+def test_events_jsonl_logs_a_tool_call_with_its_name_and_300_characters_of_input(tmp_path):
+    command = {"command": "python3 out/D02_engine.py " + "x" * 400, "description": "Run engine"}
+    message = AssistantMessage(
+        content=[
+            ToolUseBlock(id="t1", name="Bash", input=command),
+            TextBlock(text="  Engine done.  "),
+            ToolUseBlock(id="t2", name="Read", input={"file_path": "/x/00a_START_HERE.md"}),
+        ],
+        model="opus",
+    )
+
+    asyncio.run(session.run_session(tmp_path, "m", stream=stream_of(message, result_message())))
+
+    logged = [json.loads(line) for line in (tmp_path / "events.jsonl").read_text().splitlines()]
+    assert [(line["kind"], line["text"]) for line in logged] == [
+        ("tool_call", "Bash " + json.dumps(command)[:300]),
+        ("text", "Engine done."),
+        ("tool_call", 'Read {"file_path": "/x/00a_START_HERE.md"}'),
+    ]
 
 
 def test_a_session_without_a_cost_gives_null_in_run_json(tmp_path):

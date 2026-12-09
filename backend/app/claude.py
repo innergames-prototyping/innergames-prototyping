@@ -110,7 +110,9 @@ def production_stream(kind: SessionKind, record_dir: Path | None) -> MessageStre
     return recording_stream(record_dir, kind)
 
 
-def _default_stream(kind: SessionKind) -> MessageStream:
+def default_stream(kind: SessionKind) -> MessageStream:
+    """The stream a kind uses when the caller gives none: the SDK, recorded when the setting is
+    on."""
     return production_stream(kind, load_settings().record_sessions_dir)
 
 
@@ -233,7 +235,7 @@ async def reader_call(
 ) -> Answer:
     """The answer of one tool-less call. Raises `SessionError` when every try failed."""
     options = reader_options(system_prompt, folder, model, schema)
-    messages = stream or _default_stream("reader")
+    messages = stream or default_stream("reader")
     # The reader's cost stays a float until `work/proposal.json` may hold an unknown cost: a try
     # that timed out or a result without a cost adds nothing.
     cost, failures, error = 0.0, 0, ""
@@ -349,7 +351,7 @@ async def extraction_session(
 
     Raises `SessionError` when it ends without a result."""
     options = extraction_options(system_prompt, folder, model)
-    return await _run_session(prompt, options, stream or _default_stream("extraction"), on_event)
+    return await _run_session(prompt, options, stream or default_stream("extraction"), on_event)
 
 
 ANALYSIS_TOOLS = ["Bash", "Read", "Write", "Edit"]
@@ -393,7 +395,7 @@ async def analysis_session(
 
     Raises `SessionError` when it ends without a result."""
     options = analysis_options(system_prompt, folder, model, resume)
-    return await _run_session(prompt, options, stream or _default_stream("analysis"), on_event)
+    return await _run_session(prompt, options, stream or default_stream("analysis"), on_event)
 
 
 async def _run_session(

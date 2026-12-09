@@ -11,11 +11,20 @@ import asyncio
 import json
 import os
 import sys
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from ..claude import MessageStream, SessionEventKind, SessionEventSink, analysis_session
+from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, Message, TextBlock, ToolUseBlock
+
+from ..claude import (
+    MessageStream,
+    SessionEventKind,
+    SessionEventSink,
+    analysis_session,
+    default_stream,
+)
 from ..json_types import JsonObject
 from .kit import (
     KIT,
@@ -114,19 +123,33 @@ class SessionStart:
 NEW_SESSION = SessionStart()
 
 
-class _SessionLog:
-    """`<folder>/events.jsonl`, and the event sink of the caller."""
+def _logged(stream: MessageStream, folder: Path) -> MessageStream:
+    """`stream`, with each tool call and text block also written to `<folder>/events.jsonl`. The
+    file keeps its format from before ADR 0015 (#179): a tool call is its name and the first 300
+    characters of its JSON input, not the short description the event sink gets."""
+    path = folder / "events.jsonl"
 
-    def __init__(self, folder: Path, on_event: EventSink | None) -> None:
-        self.path = folder / "events.jsonl"
-        self.on_event = on_event
+    async def logged(prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[Message]:
+        async for message in stream(prompt, options):
+            if isinstance(message, AssistantMessage):
+                _log_blocks(message, path)
+            yield message
 
-    def add(self, kind: SessionEventKind, text: str) -> None:
-        line = {"at": datetime.now(UTC).isoformat(), "kind": kind, "text": text}
-        with self.path.open("a") as file:
-            file.write(json.dumps(line, ensure_ascii=False) + "\n")
-        if self.on_event:
-            self.on_event(kind, text)
+    return logged
+
+
+def _log_blocks(message: AssistantMessage, path: Path) -> None:
+    for block in message.content:
+        if isinstance(block, ToolUseBlock):
+            _log(path, "tool_call", f"{block.name} {json.dumps(block.input)[:300]}")
+        elif isinstance(block, TextBlock) and block.text.strip():
+            _log(path, "text", block.text.strip())
+
+
+def _log(path: Path, kind: SessionEventKind, text: str) -> None:
+    line = {"at": datetime.now(UTC).isoformat(), "kind": kind, "text": text}
+    with path.open("a") as file:
+        file.write(json.dumps(line, ensure_ascii=False) + "\n")
 
 
 async def run_session(
@@ -139,7 +162,6 @@ async def run_session(
     """Runs the session until it ends its turn. Validates `out/` unless it stopped at B.
 
     Raises `SessionError` when the session ends without a result."""
-    session_log = _SessionLog(folder, on_event)
     inputs = input_hashes(folder)
     outcome = await analysis_session(
         start.prompt,
@@ -147,8 +169,8 @@ async def run_session(
         folder=folder,
         model=model,
         resume=start.resume,
-        on_event=session_log.add,
-        stream=stream,
+        on_event=on_event,
+        stream=_logged(stream or default_stream("analysis"), folder),
     )
     final = outcome.reply
     reply_runlog = find_runlog(final)
