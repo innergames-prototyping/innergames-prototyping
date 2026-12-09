@@ -73,7 +73,7 @@ Read [Only with files you trust](#only-with-files-you-trust) first.
 
 Three ways. Run all commands from `backend/`.
 
-**1. Checks and tests.** They never call a real model. Run every check (lock file, Ruff lint and format, strict mypy, and pytest) from the repository root:
+**1. Checks and tests.** They never call a real model. Run every check (ADR folder pairs, lock file, Ruff lint and format, strict mypy, and pytest) from the repository root:
 
 ```
 ./scripts/check.sh

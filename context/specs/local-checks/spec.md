@@ -9,7 +9,7 @@ Status: done
 Every contributor and coding agent runs the same set of checks with one command before opening a pull request, and the pre-commit hook runs those checks before each commit.
 
 - Behaviour:
-  - Running `./scripts/check.sh` from anywhere in the repository checks that the backend lock file matches `pyproject.toml`, runs the Python linter, checks formatting, runs strict type checking on `backend/app/`, and runs the backend test suite.
+  - Running `./scripts/check.sh` from anywhere in the repository checks that `context/decisions/` and `docs/decisions/` hold the same ADR files (`docs/decisions/meta.json` excepted), checks that the backend lock file matches `pyproject.toml`, runs the Python linter, checks formatting, runs strict type checking on `backend/app/`, and runs the backend test suite.
   - The pre-commit hook blocks game PDFs and `.env` files first, then runs `./scripts/check.sh`.
   - `backend/README.md` documents how to enable the hook and run the checks.
 - Out of scope:
@@ -23,7 +23,7 @@ Every contributor and coding agent runs the same set of checks with one command 
 Success criteria:
 
 - [x] `./scripts/check.sh` exits 0 on a clean checkout from both the repository root and a subdirectory.
-- [x] `./scripts/check.sh` exits non-zero on a Ruff error, a format error, a mypy strict error, a lock file mismatch, or a failing test.
+- [x] `./scripts/check.sh` exits non-zero on an ADR file that exists in only one decision folder, a Ruff error, a format error, a mypy strict error, a lock file mismatch, or a failing test.
 - [x] `cd backend && uv run mypy` passes with 0 errors and no bare `# type: ignore`.
 - [x] `.githooks/pre-commit` blocks staged `.pdf` and `.env` files and runs `./scripts/check.sh`.
 - [x] `backend/README.md` explains how to enable the pre-commit hook and run `./scripts/check.sh`.
@@ -34,7 +34,7 @@ Success criteria:
   - `backend/pyproject.toml` and `backend/uv.lock`: add `mypy` to dev dependencies (MIT license, released within the last 12 months); add `[tool.mypy]` with `strict = true`, `plugins = ["pydantic.mypy"]`, `files = ["app"]`, `exclude = ["app/extraction/components_file.py"]`, and a module override with `ignore_errors = true` for imported `app.extraction.components_file`.
   - `backend/tests/test_skill.py`: pass a stub `cli_path` in `test_the_session_starts_claude_as_run_sh_does` so `./scripts/check.sh` passes without `claude` on `PATH`.
   - Fix the 8 existing mypy strict errors in 7 files under `backend/app/`: `analysis/kit.py`, `analysis/__main__.py`, `guard.py`, `extraction/skill.py`, `extraction/models.py`, `extraction/run_phases.py`, and `extraction/api.py`.
-  - `scripts/check.sh`: executable POSIX shell script resolving the repo root and running `uv lock --check`, `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy`, and `uv run pytest -q` in `backend/`.
+  - `scripts/check.sh`: executable POSIX shell script resolving the repo root, comparing the file lists of `context/decisions/` and `docs/decisions/`, and running `uv lock --check`, `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy`, and `uv run pytest -q` in `backend/`.
   - `.githooks/pre-commit`: keep the PDF and `.env` guard, then run `scripts/check.sh`.
   - `backend/README.md`: add a short Checks section documenting `./scripts/check.sh` and `git config core.hooksPath .githooks`.
 - Constraints:
@@ -51,8 +51,8 @@ Success criteria:
    Check: `cd backend && uv lock --check && uv run mypy --version` exits 0.
 2. [x] Fix the 8 strict mypy errors in `backend/app/` without changing runtime behaviour.
    Check: `cd backend && uv run mypy && uv run pytest -q` exits 0 with all 270 tests passing.
-3. [x] Add executable `scripts/check.sh` running `uv lock --check`, Ruff check, Ruff format check, mypy, and pytest in `backend/`.
-   Check: `./scripts/check.sh` exits 0 from the repo root and from `backend/`, and exits non-zero when a temporary Ruff or mypy error is introduced.
+3. [x] Add executable `scripts/check.sh` comparing the ADR folders and running `uv lock --check`, Ruff check, Ruff format check, mypy, and pytest in `backend/`.
+   Check: `./scripts/check.sh` exits 0 from the repo root and from `backend/`, and exits non-zero when a temporary Ruff or mypy error or a one-sided ADR file is introduced.
 4. [x] Update `.githooks/pre-commit` to run `scripts/check.sh` after the PDF and `.env` check.
    Check: the hook blocks a staged `.pdf` file, blocks a staged Ruff error, and exits 0 on a clean staged change.
 5. [x] Document `./scripts/check.sh` and `git config core.hooksPath .githooks` in `backend/README.md`.
