@@ -6,7 +6,7 @@
 # (the nix devshell does this for you).
 set -eu
 
-blocked=$(git diff --cached --name-only --diff-filter=ACMR | grep -iE '\.pdf$|(^|/)\.env(\..+)?$' | grep -vE '(^|/)\.env\.example$' || true)
+blocked=$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR | grep -iE '\.pdf$|(^|/)\.env(\..+)?$' | grep -vE '(^|/)\.env\.example$' || true)
 
 if [ -n "$blocked" ]; then
 	echo "pre-commit: these files must not be committed:" >&2

@@ -310,6 +310,22 @@ def test_the_guard_finds_the_session_files_where_claude_code_keeps_them(monkeypa
     )
 
 
+@pytest.mark.parametrize(
+    "hook_input",
+    [
+        {"tool_name": "Read", "tool_input": "/etc/passwd"},
+        {"tool_name": "Read", "tool_input": None},
+        {"tool_name": None, "tool_input": {"file_path": "/etc/passwd"}},
+    ],
+)
+def test_the_guard_denies_a_tool_call_it_cannot_read(tmp_path, hook_input):
+    import asyncio
+
+    [matcher] = session_options(tmp_path, "opus").hooks["PreToolUse"]
+    answer = asyncio.run(matcher.hooks[0](hook_input, "t1", {"signal": None}))
+    assert answer["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
 def test_the_session_runs_every_tool_call_past_the_guard(tmp_path):
     import asyncio
 
