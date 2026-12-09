@@ -7,7 +7,19 @@ import asyncio
 from pathlib import Path
 
 import pytest
-from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock, ToolUseBlock
+from claude_agent_sdk import (
+    AssistantMessage,
+    RateLimitEvent,
+    RateLimitInfo,
+    ResultMessage,
+    SystemMessage,
+    TaskStartedMessage,
+    TextBlock,
+    ThinkingBlock,
+    ToolResultBlock,
+    ToolUseBlock,
+    UserMessage,
+)
 
 from app.claude import (
     analysis_session,
@@ -39,12 +51,31 @@ def test_the_setting_names_the_folder_of_the_recordings(monkeypatch, tmp_path):
 
 def test_a_recorded_stream_replays_as_the_same_messages(tmp_path):
     messages = [
+        SystemMessage(subtype="init", data={"type": "system", "session_id": "sid"}),
+        RateLimitEvent(
+            rate_limit_info=RateLimitInfo(status="allowed_warning", utilization=0.9),
+            uuid="u1",
+            session_id="sid",
+        ),
+        TaskStartedMessage(
+            subtype="task_started",
+            data={},
+            task_id="task1",
+            description="Handover",
+            uuid="u2",
+            session_id="sid",
+        ),
         AssistantMessage(
             content=[
+                ThinkingBlock(thinking="List the folder.", signature="sig"),
                 ToolUseBlock(id="t1", name="Bash", input={"command": "ls", "description": "List"}),
                 TextBlock(text="Listed."),
             ],
             model="opus",
+        ),
+        UserMessage(
+            content=[ToolResultBlock(tool_use_id="t1", content="a.pdf", is_error=False)],
+            tool_use_result={"stdout": "a.pdf"},
         ),
         ResultMessage(
             subtype="success",
