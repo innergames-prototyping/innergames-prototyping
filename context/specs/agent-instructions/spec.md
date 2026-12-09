@@ -10,12 +10,12 @@ Every coding agent reads the same check commands and path-scoped rules from `AGE
 
 - Behaviour:
   - `AGENTS.md` names `./scripts/check.sh` as the command to run before reporting a task done.
-  - Path-scoped agent rules live in `context/rules/`, starting with `adr-pairs.md` moved from `.claude/rules/`.
+  - Path-scoped agent rules live in `context/rules/`, starting with `adr-pairs.md` moved from `.claude/rules/` and `docs.md` moved from the `## Documentation` section of `AGENTS.md`.
   - `.claude/rules` is a relative symlink to `../context/rules`.
   - `AGENTS.md` lists `context/rules/` under `## Context`.
 - Out of scope:
   - Changing `CLAUDE.md` (already a symlink to `AGENTS.md`).
-  - Adding new path rules beyond moving existing `adr-pairs.md`.
+  - Adding new path rules beyond moving `adr-pairs.md` and the `## Documentation` section.
   - Implementing `./scripts/check.sh` (#111) or CI workflows (#112).
 
 Success criteria:
@@ -23,6 +23,7 @@ Success criteria:
 - [x] `context/rules/adr-pairs.md` exists with the previous content of `.claude/rules/adr-pairs.md`.
 - [x] `.claude/rules` is a git symlink pointing to `../context/rules`, and `.claude/rules/adr-pairs.md` resolves cleanly.
 - [x] `AGENTS.md` documents `context/rules/` under `## Context` and `./scripts/check.sh` under `## Workflow`.
+- [x] `context/rules/docs.md` holds the former `## Documentation` section of `AGENTS.md` with `paths:` for `docs/**` and `docs-site/**`.
 - [x] `CLAUDE.md` still points to `AGENTS.md` and resolves to the updated content.
 
 ## Plan
