@@ -131,7 +131,7 @@ def skill_changes(workdir: Path) -> list[str]:
     """Files of the run's copy of the skill that differ from the repo's: a session that made its
     copy writable again and patched it."""
 
-    def walk(comparison: filecmp.dircmp, prefix: str = "") -> list[str]:
+    def walk(comparison: filecmp.dircmp[str], prefix: str = "") -> list[str]:
         names = (
             comparison.left_only
             + comparison.right_only

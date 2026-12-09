@@ -57,7 +57,7 @@ class RunPhases(RunStore):
         self.analyse = analyse
         self.resume = resume
         self.repair = repair
-        self._task: asyncio.Task | None = None
+        self._task: asyncio.Task[None] | None = None
 
     def _wait(
         self, workspace: Workspace, status: RunStatus, checkpoint: Checkpoint, files: list[str]

@@ -90,8 +90,12 @@ def guard(workdir: Path) -> HookMatcher:
     async def check(
         hook_input: HookInput, tool_use_id: str | None, context: HookContext
     ) -> HookJSONOutput:
+        tool_name = hook_input.get("tool_name")
+        tool_input = hook_input.get("tool_input")
         reason = reaches_outside(
-            workdir, hook_input.get("tool_name", ""), hook_input.get("tool_input", {})
+            workdir,
+            tool_name if isinstance(tool_name, str) else "",
+            tool_input if isinstance(tool_input, dict) else {},
         )
         if reason is None:
             return {}

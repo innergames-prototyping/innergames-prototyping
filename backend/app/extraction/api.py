@@ -47,7 +47,10 @@ runs_router = APIRouter(prefix="/api/v1/runs", tags=["runs"])
 
 
 def _runs(request: Request) -> RunManager:
-    return request.app.state.runs
+    runs = request.app.state.runs
+    if not isinstance(runs, RunManager):
+        raise TypeError("app.state.runs is not a RunManager")
+    return runs
 
 
 def _not_found(run_id: str) -> HTTPException:
