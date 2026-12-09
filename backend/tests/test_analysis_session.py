@@ -11,8 +11,8 @@ from claude_agent_sdk import ResultMessage
 
 from app.analysis import session
 from app.analysis.kit import kit_version, verify_kit
-from app.analysis.session import AnalysisError, find_runlog, prepare, session_options
-from app.claude import SessionExtras, isolated_options
+from app.analysis.session import AnalysisError, find_runlog, prepare, system_prompt
+from app.claude import SessionExtras, analysis_options, isolated_options
 
 
 @pytest.fixture
@@ -71,10 +71,9 @@ def test_a_session_that_changed_its_input_fails(tmp_path, extraction, monkeypatc
     async def no_validator(folder, runlog):
         raise AssertionError("the validator ran")
 
-    monkeypatch.setattr(session, "query", fake_query)
     monkeypatch.setattr(session, "validate", no_validator)
 
-    result = asyncio.run(session.run_session(folder, "m"))
+    result = asyncio.run(session.run_session(folder, "m", stream=fake_query))
 
     assert result.is_error
     assert result.reply.startswith("the session changed its input files: 00a_START_HERE.md")
@@ -88,7 +87,7 @@ def test_prepare_refuses_the_wrong_schema(tmp_path, extraction):
 
 
 def test_session_loads_nothing_from_the_user_setup(tmp_path):
-    options = session_options(tmp_path, "claude-opus-5-5")
+    options = analysis_options(system_prompt(), tmp_path, "claude-opus-5-5")
     assert options.setting_sources == []
     assert options.strict_mcp_config is True
     assert options.tools == ["Bash", "Read", "Write", "Edit"]
@@ -96,7 +95,7 @@ def test_session_loads_nothing_from_the_user_setup(tmp_path):
 
 
 def test_the_session_is_told_its_input_is_read_only_and_where_it_may_go(tmp_path):
-    told = session_options(tmp_path, "claude-opus-5-5").system_prompt["append"]
+    told = analysis_options(system_prompt(), tmp_path, "claude-opus-5-5").system_prompt["append"]
     assert "The 00 and 01 files are read-only" in told
     assert "outside the working directory and /tmp are refused" in told
 
@@ -106,7 +105,7 @@ def test_the_session_starts_from_the_isolated_options(tmp_path, monkeypatch):
     claude.write_text("#!/bin/sh\n")
     claude.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
-    options = session_options(tmp_path, "claude-opus-5-5")
+    options = analysis_options(system_prompt(), tmp_path, "claude-opus-5-5")
     isolated = isolated_options(
         system_prompt=options.system_prompt,
         model="claude-opus-5-5",
@@ -123,7 +122,7 @@ def test_the_session_starts_from_the_isolated_options(tmp_path, monkeypatch):
 
 
 def test_the_session_runs_every_tool_call_past_the_guard(tmp_path):
-    [matcher] = session_options(tmp_path, "claude-opus-5-5").hooks["PreToolUse"]
+    [matcher] = analysis_options(system_prompt(), tmp_path, "claude-opus-5-5").hooks["PreToolUse"]
     assert matcher.matcher is None
     assert matcher.on_failure == "block"
 
@@ -163,11 +162,10 @@ def test_validator_does_not_block_the_event_loop(tmp_path, monkeypatch):
         await asyncio.to_thread(finished.wait, 2)
         return 0
 
-    monkeypatch.setattr(session, "query", fake_query)
     monkeypatch.setattr(session, "validate", slow_validate)
 
     async def scenario():
-        task = asyncio.create_task(session.run_session(tmp_path, "m"))
+        task = asyncio.create_task(session.run_session(tmp_path, "m", stream=fake_query))
         await asyncio.sleep(0.05)
         assert not task.done()
         finished.set()

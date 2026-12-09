@@ -11,23 +11,11 @@ import asyncio
 import json
 import os
 import sys
-from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
 
-from claude_agent_sdk import (
-    AssistantMessage,
-    ClaudeAgentOptions,
-    ResultMessage,
-    TextBlock,
-    ToolUseBlock,
-    query,
-)
-
-from ..claude import SessionExtras, isolated_options
-from ..guard import guard
+from ..claude import MessageStream, SessionEventKind, SessionEventSink, analysis_session
 from ..json_types import JsonObject
 from .kit import (
     KIT,
@@ -61,10 +49,8 @@ CHECKPOINT_NOTE = (
     "a RUNLOG line then. A later message tells you to continue."
 )
 CHECKPOINT_FILES = ["D01_rules_dossier.md", "D03_duration_table.json"]
-TOOLS = ["Bash", "Read", "Write", "Edit"]
 
-SessionEventKind = Literal["tool_call", "text"]
-EventSink = Callable[[SessionEventKind, str], None]
+EventSink = SessionEventSink
 
 
 @dataclass(frozen=True)
@@ -96,40 +82,20 @@ async def analyse_results(
     focus: JsonObject | None,
     on_event: EventSink,
     stop_at_b: bool = False,
+    stream: MessageStream | None = None,
 ) -> AnalysisResult:
     """Runs the analysis on an extraction's `results/` folder."""
     missing = [name for name in UPSTREAM if not (results / name).is_file()]
     if missing:
         raise AnalysisError(f"the extraction has no {', '.join(missing)}")
     prepare(folder, results / "rules.md", results / "components.json", timings, focus)
-    return await run_session(folder, model, on_event, SessionStart(stop_at_b=stop_at_b))
+    start = SessionStart(stop_at_b=stop_at_b)
+    return await run_session(folder, model, on_event, start, stream)
 
 
-def session_options(
-    folder: Path, model: str, resume: str | None = None, stop_at_b: bool = False
-) -> ClaudeAgentOptions:
-    """The isolated options of `claude.py` with the file and shell tools the kit needs."""
-    options = isolated_options(
-        system_prompt={
-            "type": "preset",
-            "preset": "claude_code",
-            "append": ENVIRONMENT + (CHECKPOINT_NOTE if stop_at_b else ""),
-        },
-        model=model,
-        cwd=folder,
-        extras=SessionExtras(allowed_tools=TOOLS),
-    )
-    # No max_budget_usd, unlike the extraction: the kit's runs go to completion.
-    return replace(
-        options,
-        effort="high",
-        tools=list(TOOLS),
-        permission_mode="acceptEdits",
-        hooks={"PreToolUse": [guard(folder.resolve())]},
-        env={**options.env, "PYTHONDONTWRITEBYTECODE": "1"},
-        extra_args={"safe-mode": None, "no-chrome": None, "disable-slash-commands": None},
-        resume=resume,
-    )
+def system_prompt(stop_at_b: bool = False) -> str:
+    """What the session gets after Claude Code's own system prompt."""
+    return ENVIRONMENT + (CHECKPOINT_NOTE if stop_at_b else "")
 
 
 @dataclass(frozen=True)
@@ -167,60 +133,53 @@ async def run_session(
     model: str,
     on_event: EventSink | None = None,
     start: SessionStart = NEW_SESSION,
+    stream: MessageStream | None = None,
 ) -> AnalysisResult:
     """Runs the session until it ends its turn. Validates `out/` unless it stopped at B.
 
-    Raises `AnalysisError` when the session ends without a result."""
+    Raises `SessionError` when the session ends without a result."""
     session_log = _SessionLog(folder, on_event)
     inputs = input_hashes(folder)
-    reply, result = "", None
-    options = session_options(folder, model, start.resume, start.stop_at_b)
-    async for message in query(prompt=start.prompt, options=options):
-        if isinstance(message, AssistantMessage):
-            reply = _log_blocks(message, session_log) or reply
-        elif isinstance(message, ResultMessage):
-            result = message
-    if result is None:
-        raise AnalysisError("the session ended without a result")
-    final = result.result or reply
+    outcome = await analysis_session(
+        start.prompt,
+        system_prompt=system_prompt(start.stop_at_b),
+        folder=folder,
+        model=model,
+        resume=start.resume,
+        on_event=session_log.add,
+        stream=stream,
+    )
+    final = outcome.reply
     reply_runlog = find_runlog(final)
     runlog = reply_runlog or start.earlier_runlog
+    # An unknown cost counts as 0 until the run's total can hold an unknown cost.
+    cost = outcome.cost_usd or 0.0
     if changed := changed_inputs(folder, inputs):
         return AnalysisResult(
-            session_id=result.session_id,
+            session_id=outcome.session_id,
             reply=f"the session changed its input files: {', '.join(changed)}\n\n{final}".strip(),
-            cost_usd=result.total_cost_usd or 0.0,
+            cost_usd=cost,
             is_error=True,
             runlog=runlog,
             validator_exit=None,
         )
     at_checkpoint = (
-        start.stop_at_b and not result.is_error and is_at_checkpoint(folder, final, reply_runlog)
+        start.stop_at_b and not outcome.is_error and is_at_checkpoint(folder, final, reply_runlog)
     )
     exit_code = None
     if not at_checkpoint and (folder / "out").is_dir():
         exit_code = await validate(folder, runlog)
+    if outcome.error is not None:
+        final = f"{outcome.error}\n\n{final}".strip()
     return AnalysisResult(
-        session_id=result.session_id,
+        session_id=outcome.session_id,
         reply=final,
-        cost_usd=result.total_cost_usd or 0.0,
-        is_error=result.is_error,
+        cost_usd=cost,
+        is_error=outcome.is_error,
         runlog=runlog,
         validator_exit=exit_code,
         at_checkpoint=at_checkpoint,
     )
-
-
-def _log_blocks(message: AssistantMessage, session_log: _SessionLog) -> str:
-    """Logs each tool call and text block. Returns the last text, or "" when there is none."""
-    reply = ""
-    for block in message.content:
-        if isinstance(block, ToolUseBlock):
-            session_log.add("tool_call", f"{block.name} {json.dumps(block.input)[:300]}")
-        elif isinstance(block, TextBlock) and block.text.strip():
-            reply = block.text.strip()
-            session_log.add("text", reply)
-    return reply
 
 
 def is_at_checkpoint(folder: Path, reply: str, runlog: str | None) -> bool:
@@ -279,11 +238,17 @@ def apply_steering(folder: Path, steering: Steering) -> str:
 
 
 async def resume_analysis(
-    folder: Path, model: str, session_id: str, steering: Steering, on_event: EventSink
+    folder: Path,
+    model: str,
+    session_id: str,
+    steering: Steering,
+    on_event: EventSink,
+    stream: MessageStream | None = None,
 ) -> AnalysisResult:
     """Continues a session that stopped at B."""
     prompt = apply_steering(folder, steering)
-    return await run_session(folder, model, on_event, SessionStart(prompt, resume=session_id))
+    start = SessionStart(prompt, resume=session_id)
+    return await run_session(folder, model, on_event, start, stream)
 
 
 def find_runlog(reply: str) -> str | None:

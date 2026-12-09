@@ -8,12 +8,24 @@ unless the caller adds them to these options, as the extraction and analysis ses
 import asyncio
 import shutil
 from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Literal
 
-from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKError, Message, ResultMessage, query
+from claude_agent_sdk import (
+    AssistantMessage,
+    ClaudeAgentOptions,
+    ClaudeSDKError,
+    Message,
+    ResultError,
+    ResultMessage,
+    TextBlock,
+    ToolUseBlock,
+    query,
+)
 from claude_agent_sdk.types import McpServerConfig, SystemPromptPreset
 
+from .guard import guard
 from .json_types import JsonObject
 
 # The SDK starts the CLI with the backend's own environment plus these. "0" overrides an inherited
@@ -178,3 +190,137 @@ async def _last_result(messages: AsyncIterator[Message]) -> ResultMessage:
     if result is None:
         raise ClaudeSDKError("no result message")
     return result
+
+
+SessionEventKind = Literal["tool_call", "text"]
+SessionEventSink = Callable[[SessionEventKind, str], None]
+"""`on_event(kind, text)`: a tool call with a short description, or a text block."""
+
+
+@dataclass(frozen=True)
+class SessionOutcome:
+    """How a session ended with a result, also an error result."""
+
+    session_id: str
+    reply: str
+    """The result's text, else the session's last text block."""
+    cost_usd: float | None
+    """None when the session ended without saying what it cost."""
+    error: str | None
+    """Why an error result ended the session; None when it succeeded."""
+
+    @property
+    def is_error(self) -> bool:
+        return self.error is not None
+
+
+ANALYSIS_TOOLS = ["Bash", "Read", "Write", "Edit"]
+
+
+def analysis_options(
+    system_prompt: str, folder: Path, model: str, resume: str | None = None
+) -> ClaudeAgentOptions:
+    """An analysis session: Claude Code's own system prompt with the caller's text appended, the
+    file and shell tools the kit needs, and the guard on its folder."""
+    options = isolated_options(
+        system_prompt={"type": "preset", "preset": "claude_code", "append": system_prompt},
+        model=model,
+        cwd=folder,
+        extras=SessionExtras(allowed_tools=ANALYSIS_TOOLS),
+    )
+    # No max_budget_usd, unlike the extraction: the kit's runs go to completion.
+    return replace(
+        options,
+        effort="high",
+        tools=list(ANALYSIS_TOOLS),
+        permission_mode="acceptEdits",
+        hooks={"PreToolUse": [guard(folder.resolve())]},
+        env={**options.env, "PYTHONDONTWRITEBYTECODE": "1"},
+        extra_args={"safe-mode": None, "no-chrome": None, "disable-slash-commands": None},
+        resume=resume,
+    )
+
+
+async def analysis_session(
+    prompt: str,
+    *,
+    system_prompt: str,
+    folder: Path,
+    model: str,
+    resume: str | None = None,
+    on_event: SessionEventSink | None = None,
+    stream: MessageStream | None = None,
+) -> SessionOutcome:
+    """Runs a new or resumed analysis session until it ends its turn.
+
+    Raises `SessionError` when it ends without a result."""
+    options = analysis_options(system_prompt, folder, model, resume)
+    return await _run_session(prompt, options, stream or sdk_stream, on_event)
+
+
+async def _run_session(
+    prompt: str,
+    options: ClaudeAgentOptions,
+    stream: MessageStream,
+    on_event: SessionEventSink | None,
+) -> SessionOutcome:
+    """Reads the session's messages, sends its events, and returns how it ended."""
+    reply, result = "", None
+    try:
+        async for message in stream(prompt, options):
+            if isinstance(message, AssistantMessage):
+                reply = _send_blocks(message, on_event) or reply
+            elif isinstance(message, ResultMessage):
+                result = message
+    except ResultError as error:
+        # The SDK raises this after the error result it has already yielded, such as at the usage
+        # limit; that result has what the session cost.
+        if result is None:
+            raise SessionError(f"the session failed: {error}") from error
+    except ClaudeSDKError as error:
+        raise SessionError(f"the session failed: {error}") from error
+    if result is None:
+        raise SessionError("the session ended without a result")
+    return SessionOutcome(
+        session_id=result.session_id,
+        reply=result.result or reply,
+        cost_usd=result.total_cost_usd,
+        error=_error_reason(result) if result.is_error else None,
+    )
+
+
+def _send_blocks(message: AssistantMessage, on_event: SessionEventSink | None) -> str:
+    """Sends the message's tool calls and text blocks as events; returns its last text."""
+    text = ""
+    for block in message.content:
+        if isinstance(block, ToolUseBlock) and on_event:
+            on_event("tool_call", describe(block))
+        elif isinstance(block, TextBlock) and block.text.strip():
+            text = block.text.strip()
+            if on_event:
+                on_event("text", text)
+    return text
+
+
+def describe(block: ToolUseBlock) -> str:
+    """A short description of a tool call."""
+    args = block.input
+    if block.name == "Bash":
+        return f"Bash {args.get('description') or args.get('command', '')}".strip()
+    if "file_path" in args:
+        return f"{block.name} {Path(args['file_path']).name}"
+    if "description" in args:
+        return f"{block.name} {args['description']}"
+    return block.name
+
+
+def _error_reason(result: ResultMessage) -> str:
+    """Why an error result ended the session: how it ended, the API status and the errors."""
+    # A failed API call ends as subtype "success" with its status instead.
+    how = [result.subtype] if result.subtype != "success" else []
+    if result.api_error_status is not None:
+        how.append(f"API status {result.api_error_status}")
+    reason = "the session failed" + (f" ({', '.join(how)})" if how else "")
+    if result.errors:
+        reason += ": " + "; ".join(result.errors)
+    return reason
