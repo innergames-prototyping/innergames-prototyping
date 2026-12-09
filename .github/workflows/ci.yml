@@ -9,16 +9,13 @@ on:
 permissions:
   contents: read
 
-# A title or body edit only runs skipped jobs, so it gets its own group and does
-# not cancel a running check of the same pull request.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event.action == 'edited' && !github.event.changes.base && '-edited' || '' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
     name: Backend checks
-    if: github.event.action != 'edited' || github.event.changes.base
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -38,7 +35,6 @@ jobs:
 
   docs-site:
     name: Docs site build
-    if: github.event.action != 'edited' || github.event.changes.base
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -67,8 +63,7 @@ jobs:
     name: Commit messages
     if: >-
       github.event_name == 'pull_request' &&
-      !(github.base_ref == 'main' && github.head_ref == 'staging') &&
-      (github.event.action != 'edited' || github.event.changes.base)
+      !(github.base_ref == 'main' && github.head_ref == 'staging')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
