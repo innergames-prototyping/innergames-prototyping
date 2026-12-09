@@ -92,11 +92,10 @@ def guard(workdir: Path) -> HookMatcher:
     ) -> HookJSONOutput:
         tool_name = hook_input.get("tool_name")
         tool_input = hook_input.get("tool_input")
-        reason = reaches_outside(
-            workdir,
-            tool_name if isinstance(tool_name, str) else "",
-            tool_input if isinstance(tool_input, dict) else {},
-        )
+        if isinstance(tool_name, str) and isinstance(tool_input, dict):
+            reason = reaches_outside(workdir, tool_name, tool_input)
+        else:
+            reason = "the guard cannot read this tool call"
         if reason is None:
             return {}
         return {
