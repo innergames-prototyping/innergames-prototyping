@@ -126,7 +126,7 @@ class RunPhases(RunStore):
     ) -> None:
         status.phase = "analysis"
         on_event("phase_started", "analysis")
-        result = await self.analyse(
+        session = self.analyse(
             workspace.results,
             workspace.root / "analysis",
             self.settings.analysis_model,
@@ -135,6 +135,7 @@ class RunPhases(RunStore):
             on_event,
             "B" in status.verify,
         )
+        result = await _analysis_round(status, session)
         await self._after_session(workspace, status, result, on_event)
 
     async def _resume_analysis(
@@ -142,13 +143,14 @@ class RunPhases(RunStore):
     ) -> None:
         if status.analysis_session_id is None:
             raise AnalysisError("the run has no analysis session to continue")
-        result = await self.resume(
+        session = self.resume(
             workspace.root / "analysis",
             self.settings.analysis_model,
             status.analysis_session_id,
             steering,
             on_event,
         )
+        result = await _analysis_round(status, session)
         await self._after_session(workspace, status, result, on_event)
 
     async def _after_session(
@@ -187,7 +189,7 @@ class RunPhases(RunStore):
         on_event(
             "repair_started", f"repair {status.analysis_repair_rounds}/{MAX_REPAIR_ROUNDS}: {ids}"
         )
-        return await self.repair(
+        session = self.repair(
             folder,
             self.settings.analysis_model,
             session_id,
@@ -195,6 +197,17 @@ class RunPhases(RunStore):
             on_event,
             status.analysis_runlog,
         )
+        return await _analysis_round(status, session)
+
+
+async def _analysis_round(status: RunStatus, session: Awaitable[AnalysisResult]) -> AnalysisResult:
+    """The result of one analysis round. A round that ends without a result did not say what it
+    cost, so the cost over the rounds becomes unknown before the `SessionError` fails the run."""
+    try:
+        return await session
+    except SessionError:
+        status.analysis_cost_usd = None
+        raise
 
 
 def _record_session(status: RunStatus, result: AnalysisResult) -> None:

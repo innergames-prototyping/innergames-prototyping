@@ -111,6 +111,7 @@ def test_a_session_without_a_result_fails_the_run(tmp_path):
 
     assert status.state == "failed"
     assert status.error == "the session ended without a result"
+    assert status.analysis_cost_usd is None
 
 
 def test_a_session_that_crashed_raises_a_session_error(tmp_path):
