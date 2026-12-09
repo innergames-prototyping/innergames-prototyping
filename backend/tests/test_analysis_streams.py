@@ -212,6 +212,35 @@ def test_a_session_without_a_cost_gives_null_in_run_json(tmp_path):
     assert saved["analysis_cost_usd"] is None
 
 
+def test_a_run_cancelled_during_an_analysis_round_gives_null_in_run_json(tmp_path):
+    started = asyncio.Event()
+
+    async def long_session(prompt, options):
+        yield READ_BRIEF
+        started.set()
+        await asyncio.sleep(60)
+
+    runs = RunManager(
+        Settings(tmp_path / "data", "a", "r"),
+        RecordedReader(lambda *_: PROPOSAL),
+        skill,
+        analyse=partial(analyse_results, stream=long_session),
+    )
+
+    async def scenario():
+        run_id = runs.start({"a.png": b"x"}, AnalysisRequest()).id
+        await started.wait()
+        runs.cancel(run_id)
+        await runs.wait()
+        return runs.get(run_id)
+
+    status = asyncio.run(scenario())
+
+    saved = json.loads((tmp_path / "data" / "runs" / status.id / "run.json").read_text())
+    assert status.state == "cancelled"
+    assert saved["analysis_cost_usd"] is None
+
+
 class RoundCosts:
     """An analysis whose rounds report the costs in `costs`, one per round."""
 

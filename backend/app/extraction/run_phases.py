@@ -201,11 +201,11 @@ class RunPhases(RunStore):
 
 
 async def _analysis_round(status: RunStatus, session: Awaitable[AnalysisResult]) -> AnalysisResult:
-    """The result of one analysis round. A round that ends without a result did not say what it
-    cost, so the cost over the rounds becomes unknown before the `SessionError` fails the run."""
+    """The result of one analysis round. A round that ends without a result, or that is cancelled,
+    did not say what it cost, so the cost over the rounds becomes unknown before the run ends."""
     try:
         return await session
-    except SessionError:
+    except (SessionError, asyncio.CancelledError):
         status.analysis_cost_usd = None
         raise
 
