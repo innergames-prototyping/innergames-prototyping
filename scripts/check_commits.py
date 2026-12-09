@@ -12,7 +12,11 @@ ALLOWED_TYPES = "feat|fix|docs|refactor|test|chore|build|ci|perf|style"
 SUBJECT_RE = re.compile(
     rf"^(?:{ALLOWED_TYPES})(?:\([a-z0-9][a-z0-9._/-]*\))?(?P<breaking>!)?:\x20(?P<desc>[a-z0-9].*)$"
 )
-ATTRIBUTION_RE = re.compile(r"^\s*(?:co-authored-by|claude-session):", re.IGNORECASE | re.MULTILINE)
+ATTRIBUTION_RE = re.compile(
+    r"^\W*(?:(?:co-authored-by|claude-session):"
+    r"|generated (?:with|by) \[?(?:claude|codex|chatgpt|copilot|gemini|cursor)\b)",
+    re.IGNORECASE | re.MULTILINE,
+)
 BREAKING_FOOTER_RE = re.compile(r"^BREAKING[ -]CHANGE:\s+\S", re.MULTILINE)
 MAX_SUBJECT_LENGTH = 72
 
@@ -45,7 +49,7 @@ def validate_message(message: str) -> list[str]:
         errors.append("subject must not end with a trailing period")
 
     if ATTRIBUTION_RE.search(body):
-        errors.append("AI attribution trailers (Co-Authored-By / Claude-Session) are not allowed")
+        errors.append("AI attribution lines are not allowed")
 
     return errors
 
