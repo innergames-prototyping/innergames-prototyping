@@ -24,7 +24,7 @@ fi
 
 cd "$ROOT/backend"
 uv lock --check
-uv run --frozen ruff check .
-uv run --frozen ruff format --check .
+uv run --frozen ruff check --config pyproject.toml . ../scripts
+uv run --frozen ruff format --check --config pyproject.toml . ../scripts
 uv run --frozen mypy
 uv run --frozen pytest -q
