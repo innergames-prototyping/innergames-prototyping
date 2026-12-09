@@ -121,6 +121,19 @@ def test_the_session_starts_from_the_isolated_options(tmp_path, monkeypatch):
     assert options.env == {**isolated.env, "PYTHONDONTWRITEBYTECODE": "1"}
 
 
+def test_the_session_has_the_permissions_and_effort_of_the_kit_runs(tmp_path):
+    options = analysis_options(system_prompt(), tmp_path, "claude-opus-5-5")
+
+    assert options.permission_mode == "acceptEdits"
+    assert options.effort == "high"
+    assert options.allowed_tools == ["Bash", "Read", "Write", "Edit"]
+    assert options.extra_args == {
+        "safe-mode": None,
+        "no-chrome": None,
+        "disable-slash-commands": None,
+    }
+
+
 def test_the_session_runs_every_tool_call_past_the_guard(tmp_path):
     [matcher] = analysis_options(system_prompt(), tmp_path, "claude-opus-5-5").hooks["PreToolUse"]
     assert matcher.matcher is None

@@ -5,11 +5,18 @@ import json
 from functools import partial
 
 import pytest
-from claude_agent_sdk import AssistantMessage, ResultError, ResultMessage, TextBlock, ToolUseBlock
+from claude_agent_sdk import (
+    AssistantMessage,
+    ClaudeSDKError,
+    ResultError,
+    ResultMessage,
+    TextBlock,
+    ToolUseBlock,
+)
 from fake_results import PROPOSAL, write_results
 
 from app.analysis import session
-from app.analysis.session import AnalysisResult, analyse_results
+from app.analysis.session import CHECKPOINT_NOTE, AnalysisResult, SessionStart, analyse_results
 from app.claude import SessionError
 from app.extraction.run_models import AnalysisRequest
 from app.extraction.runs import RunManager
@@ -139,6 +146,30 @@ def test_a_session_that_timed_out_fails_the_run_with_an_unknown_cost(tmp_path):
     assert status.state == "failed"
     assert status.error == "the session failed: it timed out"
     assert status.analysis_cost_usd is None
+
+
+def test_a_crash_of_the_sdk_raises_a_session_error(tmp_path):
+    async def crashed(prompt, options):
+        yield READ_BRIEF
+        raise ClaudeSDKError("the CLI went away")
+
+    with pytest.raises(SessionError, match="the session failed: the CLI went away"):
+        asyncio.run(session.run_session(tmp_path, "m", stream=crashed))
+
+
+@pytest.mark.parametrize("stop_at_b", [True, False])
+def test_only_a_run_that_stops_at_b_tells_the_session_about_the_checkpoint(tmp_path, stop_at_b):
+    told = []
+
+    async def answered(prompt, options):
+        told.append(options.system_prompt["append"])
+        yield result_message()
+
+    asyncio.run(
+        session.run_session(tmp_path, "m", start=SessionStart(stop_at_b=stop_at_b), stream=answered)
+    )
+
+    assert (CHECKPOINT_NOTE in told[0]) is stop_at_b
 
 
 def test_a_tool_call_goes_to_the_event_sink_with_a_short_description(tmp_path):

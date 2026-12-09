@@ -184,6 +184,7 @@ def test_claude_reader_starts_a_reader_call_with_its_system_prompt(tmp_path):
     assert answer.output == {"x": 1}
     assert (options.system_prompt, options.model, options.cwd) == (SYSTEM_PROMPT, "haiku", tmp_path)
     assert options.tools == []
+    assert options.max_turns == 3
     assert options.output_format == {"type": "json_schema", "schema": {"type": "object"}}
 
 
