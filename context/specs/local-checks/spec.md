@@ -50,7 +50,7 @@ Success criteria:
    Check: `cd backend && uv lock --check && uv run mypy --version` exits 0.
 2. [x] Fix the 8 strict mypy errors in `backend/app/` without changing runtime behaviour.
    Check: `cd backend && uv run mypy && uv run pytest -q` exits 0 with all 270 tests passing.
-3. [ ] Add executable `scripts/check.sh` running `uv lock --check`, Ruff check, Ruff format check, mypy, and pytest in `backend/`.
+3. [x] Add executable `scripts/check.sh` running `uv lock --check`, Ruff check, Ruff format check, mypy, and pytest in `backend/`.
    Check: `./scripts/check.sh` exits 0 from the repo root and from `backend/`, and exits non-zero when a temporary Ruff or mypy error is introduced.
 4. [ ] Update `.githooks/pre-commit` to run `scripts/check.sh` after the PDF and `.env` check.
    Check: the hook blocks a staged `.pdf` file, blocks a staged Ruff error, and exits 0 on a clean staged change.
