@@ -9,7 +9,7 @@ from claude_agent_sdk import AssistantMessage, ResultError, ResultMessage, TextB
 from fake_results import PROPOSAL, write_results
 
 from app.analysis import session
-from app.analysis.session import analyse_results
+from app.analysis.session import AnalysisResult, analyse_results
 from app.claude import SessionError
 from app.extraction.run_models import AnalysisRequest
 from app.extraction.runs import RunManager
@@ -133,3 +133,79 @@ def test_a_tool_call_is_logged_with_a_short_description(tmp_path):
     logged = [json.loads(line) for line in (tmp_path / "events.jsonl").read_text().splitlines()]
     assert events == [("tool_call", "Read 00a_START_HERE.md"), ("text", "Reading the brief.")]
     assert [(line["kind"], line["text"]) for line in logged] == events
+
+
+def test_a_session_without_a_cost_gives_null_in_run_json(tmp_path):
+    status = run_with_analysis(tmp_path, stream_of(result_message(total_cost_usd=None)))
+
+    saved = json.loads((tmp_path / "data" / "runs" / status.id / "run.json").read_text())
+    assert status.analysis_cost_usd is None
+    assert saved["analysis_cost_usd"] is None
+
+
+class RoundCosts:
+    """An analysis whose rounds report the costs in `costs`, one per round."""
+
+    def __init__(self, costs, exits):
+        self.costs = list(costs)
+        self.exits = list(exits)
+
+    def _result(self, folder, at_checkpoint=False):
+        exit_code = None if at_checkpoint else self.exits.pop(0)
+        if exit_code == 1:
+            (folder / "check.json").write_text(
+                json.dumps({"items": [{"id": "M7", "level": "FAIL", "message": "x"}]})
+            )
+        cost = self.costs.pop(0)
+        return AnalysisResult("sid", "Done", cost, False, "RUNLOG: x", exit_code, at_checkpoint)
+
+    async def analyse(self, results, folder, model, timings, focus, on_event, stop_at_b=False):
+        folder.mkdir(parents=True, exist_ok=True)
+        return self._result(folder, at_checkpoint=stop_at_b)
+
+    async def resume(self, folder, model, session_id, steering, on_event):
+        return self._result(folder)
+
+    async def repair(self, folder, model, session_id, failed, on_event, runlog=None):
+        return self._result(folder)
+
+
+def run_rounds(tmp_path, fake, verify):
+    runs = RunManager(
+        Settings(tmp_path / "data", "a", "r"),
+        RecordedReader(lambda *_: PROPOSAL),
+        skill,
+        analyse=fake.analyse,
+        resume=fake.resume,
+        repair=fake.repair,
+    )
+
+    async def scenario():
+        run_id = runs.start({"a.png": b"x"}, AnalysisRequest(), verify).id
+        await runs.wait()
+        while runs.get(run_id).state == "waiting":
+            runs.continue_run(run_id)
+            await runs.wait()
+        return runs.get(run_id)
+
+    return asyncio.run(scenario())
+
+
+def test_an_unknown_cost_before_checkpoint_b_keeps_the_total_unknown_after_the_resume(tmp_path):
+    status = run_rounds(tmp_path, RoundCosts([None, 3.0], exits=[0]), ["B"])
+
+    assert status.state == "done"
+    assert status.analysis_cost_usd is None
+
+
+def test_a_repair_round_with_an_unknown_cost_makes_the_total_unknown(tmp_path):
+    status = run_rounds(tmp_path, RoundCosts([3.0, None], exits=[1, 0]), None)
+
+    assert (status.state, status.analysis_repair_rounds) == ("done", 1)
+    assert status.analysis_cost_usd is None
+
+
+def test_known_round_costs_add_up(tmp_path):
+    status = run_rounds(tmp_path, RoundCosts([3.0, 0.5], exits=[1, 0]), None)
+
+    assert status.analysis_cost_usd == 3.5

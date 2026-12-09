@@ -57,7 +57,8 @@ EventSink = SessionEventSink
 class AnalysisResult:
     session_id: str
     reply: str
-    cost_usd: float
+    cost_usd: float | None
+    """None when the session ended without saying what it cost."""
     is_error: bool
     runlog: str | None
     validator_exit: int | None
@@ -152,13 +153,11 @@ async def run_session(
     final = outcome.reply
     reply_runlog = find_runlog(final)
     runlog = reply_runlog or start.earlier_runlog
-    # An unknown cost counts as 0 until the run's total can hold an unknown cost.
-    cost = outcome.cost_usd or 0.0
     if changed := changed_inputs(folder, inputs):
         return AnalysisResult(
             session_id=outcome.session_id,
             reply=f"the session changed its input files: {', '.join(changed)}\n\n{final}".strip(),
-            cost_usd=cost,
+            cost_usd=outcome.cost_usd,
             is_error=True,
             runlog=runlog,
             validator_exit=None,
@@ -174,7 +173,7 @@ async def run_session(
     return AnalysisResult(
         session_id=outcome.session_id,
         reply=final,
-        cost_usd=cost,
+        cost_usd=outcome.cost_usd,
         is_error=outcome.is_error,
         runlog=runlog,
         validator_exit=exit_code,

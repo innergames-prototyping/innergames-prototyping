@@ -56,7 +56,9 @@ class RunStatus(BaseModel):
     corrected_at_a: datetime | None = None
     """When a person replaced `rules.md` or `components.json` at checkpoint A."""
     analysis_session_id: str | None = None
-    analysis_cost_usd: float = 0.0
+    analysis_cost_usd: float | None = 0.0
+    """What the analysis session cost over its rounds; None as soon as one round's cost is
+    unknown."""
     analysis_runlog: str | None = None
     analysis_validator: int | None = None
     """Exit code of the kit's validator: 0 passed, 1 failed, 2 could not finish."""

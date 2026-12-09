@@ -200,9 +200,16 @@ class RunPhases(RunStore):
 def _record_session(status: RunStatus, result: AnalysisResult) -> None:
     status.reply = result.reply
     status.analysis_session_id = result.session_id
-    status.analysis_cost_usd += result.cost_usd
+    status.analysis_cost_usd = _add_cost(status.analysis_cost_usd, result.cost_usd)
     status.analysis_runlog = result.runlog
     status.analysis_validator = result.validator_exit
+
+
+def _add_cost(total: float | None, cost: float | None) -> float | None:
+    """The cost over the rounds: a sum with one unknown part is unknown (ADR 0015)."""
+    if total is None or cost is None:
+        return None
+    return total + cost
 
 
 def _needs_repair(status: RunStatus, result: AnalysisResult) -> bool:
