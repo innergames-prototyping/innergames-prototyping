@@ -42,3 +42,7 @@ strict = true
 plugins = ["pydantic.mypy"]
 files = ["app"]
 exclude = ["^app/extraction/components_file\\.py$"]
+
+[[tool.mypy.overrides]]
+module = ["app.extraction.components_file"]
+ignore_errors = true

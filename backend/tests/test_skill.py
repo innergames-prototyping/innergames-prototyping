@@ -4,7 +4,7 @@ import re
 import shutil
 import stat
 import subprocess
-from dataclasses import fields
+from dataclasses import fields, replace
 from pathlib import Path
 
 import pytest
@@ -150,7 +150,9 @@ def test_the_session_gets_the_prompt_of_the_skills_test_runs():
 def test_the_session_starts_claude_as_run_sh_does(tmp_path):
     folder, argv = run_sh_argv(tmp_path)
     options = session_options(folder, "opus")
-    command = SubprocessCLITransport(prompt=PROMPT, options=options)._build_command()
+    command = SubprocessCLITransport(
+        prompt=PROMPT, options=replace(options, cli_path="claude")
+    )._build_command()
     run_sh, sdk = cli_flags(argv), cli_flags(command[1:])
 
     differs = {

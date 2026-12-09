@@ -31,7 +31,8 @@ Success criteria:
 ## Plan
 
 - Stack and architecture:
-  - `backend/pyproject.toml` and `backend/uv.lock`: add `mypy` to dev dependencies (MIT license, released within the last 12 months); add `[tool.mypy]` with `strict = true`, `plugins = ["pydantic.mypy"]`, `files = ["app"]`, and `exclude = ["app/extraction/components_file.py"]`.
+  - `backend/pyproject.toml` and `backend/uv.lock`: add `mypy` to dev dependencies (MIT license, released within the last 12 months); add `[tool.mypy]` with `strict = true`, `plugins = ["pydantic.mypy"]`, `files = ["app"]`, `exclude = ["app/extraction/components_file.py"]`, and a module override with `ignore_errors = true` for imported `app.extraction.components_file`.
+  - `backend/tests/test_skill.py`: pass a stub `cli_path` in `test_the_session_starts_claude_as_run_sh_does` so `./scripts/check.sh` passes without `claude` on `PATH`.
   - Fix the 8 existing mypy strict errors in 7 files under `backend/app/`: `analysis/kit.py`, `analysis/__main__.py`, `guard.py`, `extraction/skill.py`, `extraction/models.py`, `extraction/run_phases.py`, and `extraction/api.py`.
   - `scripts/check.sh`: executable POSIX shell script resolving the repo root and running `uv lock --check`, `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy`, and `uv run pytest -q` in `backend/`.
   - `.githooks/pre-commit`: keep the PDF and `.env` guard, then run `scripts/check.sh`.
