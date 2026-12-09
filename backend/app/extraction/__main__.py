@@ -10,9 +10,9 @@ import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ..reader import ClaudeReader
 from ..settings import Settings, load_settings
 from .proposal import propose_model
-from .reader import ClaudeReader
 from .skill import run_skill
 from .workspace import ExtractionError, Workspace, refused_files
 

@@ -12,8 +12,8 @@ try. The result is saved as `results/game_model_v1.json`.
 
 from pydantic import ValidationError
 
+from ..reader import Reader
 from .models import ComponentsFile, GameModel, ModelProposal
-from .reader import Reader
 from .workspace import ExtractionError, Workspace, save_json
 
 PROMPT = """\

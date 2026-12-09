@@ -6,12 +6,12 @@ from fake_results import PROPOSAL, write_results
 from fastapi.testclient import TestClient
 
 from app.analysis.session import AnalysisResult
-from app.extraction.reader import RecordedReader
 from app.extraction.replay import frame
 from app.extraction.run_models import AnalysisRequest
 from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult
 from app.main import create_app
+from app.reader import RecordedReader
 from app.settings import Settings
 
 RUN_ID = "20261122-120000-abcd"

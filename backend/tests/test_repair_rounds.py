@@ -12,10 +12,10 @@ from app.analysis import session
 from app.analysis.kit import AnalysisError
 from app.analysis.repair import CheckItem, failed_check_items, repair_analysis, repair_prompt
 from app.analysis.session import AnalysisResult
-from app.extraction.reader import RecordedReader
 from app.extraction.run_models import AnalysisRequest
 from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult
+from app.reader import RecordedReader
 from app.settings import Settings
 
 RECORDED_CHECK = Path(__file__).parent / "recorded" / "check_failed.json"

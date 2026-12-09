@@ -15,9 +15,9 @@ from ..analysis.session import (
     resume_analysis,
 )
 from ..json_types import JsonObject
+from ..reader import Reader, ReaderError
 from ..settings import Settings
 from .proposal import propose_model
-from .reader import Reader, ReaderError
 from .run_models import AnalysisRequest, Checkpoint, EventKind, RunStatus
 from .run_store import EventLog, RunStore, now
 from .skill import EventSink, SkillResult, run_skill

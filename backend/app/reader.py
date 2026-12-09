@@ -14,8 +14,8 @@ from typing import Protocol
 
 from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKError, ResultMessage, query
 
-from ..claude import SessionExtras, isolated_options
-from ..json_types import JsonObject
+from .claude import SessionExtras, isolated_options
+from .json_types import JsonObject
 
 SYSTEM_PROMPT = (
     "You transcribe printed tabletop-game material exactly as printed. You report only what you "
