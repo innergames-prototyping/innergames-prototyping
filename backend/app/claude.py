@@ -449,7 +449,8 @@ def describe(block: ToolUseBlock) -> str:
     args = block.input
     if block.name == "Bash":
         return f"Bash {args.get('description') or args.get('command', '')}".strip()
-    if "file_path" in args:
+    # The model writes the input, so a file path is not always a string.
+    if isinstance(args.get("file_path"), str):
         return f"{block.name} {Path(args['file_path']).name}"
     if "description" in args:
         return f"{block.name} {args['description']}"

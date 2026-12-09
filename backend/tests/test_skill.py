@@ -215,6 +215,8 @@ def test_the_session_starts_from_the_isolated_options(tmp_path):
         ("Read", {"file_path": "/runs/r1/work/skill/work/crops/d001/front.png"}, "Read front.png"),
         ("Agent", {"description": "Finish Rounds 4-5", "prompt": "..."}, "Agent Finish Rounds 4-5"),
         ("TodoWrite", {"todos": []}, "TodoWrite"),
+        ("Read", {"file_path": None}, "Read"),
+        ("Write", {"file_path": 7, "description": "Save"}, "Write Save"),
     ],
 )
 def test_a_tool_call_is_described_in_a_few_words(name, args, text):
