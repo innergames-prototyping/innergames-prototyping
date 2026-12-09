@@ -45,9 +45,9 @@ Success criteria:
 
 1. [x] Write unit tests in `backend/tests/test_check_commits.py` and implement `scripts/check_commits.py` (test-first).
    Check: `cd backend && uv run pytest tests/test_check_commits.py -q` and `python3 scripts/check_commits.py origin/staging HEAD` exit 0.
-2. [ ] Add `.github/workflows/ci.yml` with `backend`, `docs-site`, and `commits` jobs.
+2. [x] Add `.github/workflows/ci.yml` with `backend`, `docs-site`, and `commits` jobs.
    Check: YAML parses cleanly and `./scripts/check.sh` passes.
-3. [ ] Add `.github/workflows/codeql.yml` for Python and JavaScript/TypeScript.
+3. [x] Add `.github/workflows/codeql.yml` for Python and JavaScript/TypeScript.
    Check: YAML parses cleanly with minimal permissions.
 4. [ ] Open the pull request stacked on `chore/local-checks` (#204) and confirm CI and CodeQL are green on GitHub.
    Check: `gh pr checks` shows all jobs passing.
