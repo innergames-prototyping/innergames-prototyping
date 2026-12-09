@@ -428,7 +428,9 @@ source = { virtual = "." }
 dependencies = [
     { name = "claude-agent-sdk" },
     { name = "fastapi" },
+    { name = "pillow" },
     { name = "pydantic" },
+    { name = "pypdfium2" },
     { name = "python-multipart" },
     { name = "uvicorn" },
 ]
@@ -438,8 +440,6 @@ dev = [
     { name = "datamodel-code-generator" },
     { name = "httpx" },
     { name = "numpy" },
-    { name = "pillow" },
-    { name = "pypdfium2" },
     { name = "pytest" },
     { name = "ruff" },
     { name = "scipy" },
@@ -449,7 +449,9 @@ dev = [
 requires-dist = [
     { name = "claude-agent-sdk", specifier = ">=0.2.180" },
     { name = "fastapi", specifier = ">=0.162.5" },
+    { name = "pillow", specifier = ">=13.0.0" },
     { name = "pydantic", specifier = ">=2.14.3" },
+    { name = "pypdfium2", specifier = ">=5.15.2" },
     { name = "python-multipart", specifier = ">=0.0.33" },
     { name = "uvicorn", specifier = ">=0.54.0" },
 ]
@@ -459,8 +461,6 @@ dev = [
     { name = "datamodel-code-generator", specifier = ">=0.107.0" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "numpy", specifier = ">=2.5.5" },
-    { name = "pillow", specifier = ">=13.0.0" },
-    { name = "pypdfium2", specifier = ">=5.15.2" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.4" },
     { name = "scipy", specifier = ">=1.18.1" },

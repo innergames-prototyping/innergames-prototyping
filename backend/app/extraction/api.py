@@ -40,7 +40,7 @@ from .run_results import (
     missing_numbers,
 )
 from .runs import RunManager
-from .workspace import ExtractionError, refused_files
+from .workspace import ExtractionError, refusal_message, refused_files
 
 router = APIRouter(prefix="/api/v1/extractions", tags=["extractions"])
 runs_router = APIRouter(prefix="/api/v1/runs", tags=["runs"])
@@ -58,7 +58,7 @@ def _not_found(run_id: str) -> HTTPException:
 async def start_extraction(request: Request, files: list[UploadFile]) -> RunStatus:
     uploads = [(Path(upload.filename or "").name, await upload.read()) for upload in files]
     if refused := refused_files(uploads):
-        raise HTTPException(400, f"Only PDF files (real PDFs) are accepted. Refused: {refused}")
+        raise HTTPException(400, refusal_message(refused))
     try:
         return _runs(request).start(dict(uploads))
     except RunBusyError as error:
@@ -151,7 +151,7 @@ async def start_run(
     analysis = AnalysisRequest(_designer_json("timings", timings), _designer_json("focus", focus))
     uploads = [(Path(upload.filename or "").name, await upload.read()) for upload in files]
     if refused := refused_files(uploads):
-        raise HTTPException(400, f"Only PDF files (real PDFs) are accepted. Refused: {refused}")
+        raise HTTPException(400, refusal_message(refused))
     try:
         return _runs(request).start(dict(uploads), analysis, verify, new_extraction)
     except RunBusyError as error:

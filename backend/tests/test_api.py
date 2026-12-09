@@ -3,6 +3,7 @@ import time
 import pytest
 from fake_results import PROPOSAL, write_results
 from fastapi.testclient import TestClient
+from pdfs import PASSWORD_PROTECTED, pdf_bytes, png
 
 from app.extraction.reader import RecordedReader
 from app.extraction.runs import RunManager
@@ -25,10 +26,6 @@ def client(tmp_path):
         yield client
 
 
-def pdf_bytes() -> bytes:
-    return b"%PDF-1.4\n%%EOF\n"
-
-
 def wait_until_ended(client, run_id) -> dict:
     for _ in range(100):
         status = client.get(f"/api/v1/extractions/{run_id}").json()
@@ -38,16 +35,35 @@ def wait_until_ended(client, run_id) -> dict:
     raise AssertionError("the run did not end")
 
 
-def test_text_file_is_refused_with_its_name_and_nothing_starts(client):
+def test_unreadable_file_is_refused_with_its_name_and_reason_and_nothing_starts(client):
     response = client.post(
         "/api/v1/extractions",
-        files=[("files", ("notes.txt", b"hello")), ("files", ("rules.pdf", pdf_bytes()))],
+        files=[("files", ("data.bin", b"\x00\x01\x02")), ("files", ("rules.pdf", pdf_bytes()))],
     )
 
     assert response.status_code == 400
-    assert "notes.txt" in response.json()["detail"]
+    assert "data.bin: not a PDF, an image or a UTF-8 text file" in response.json()["detail"]
     assert "rules.pdf" not in response.json()["detail"]
     assert client.get("/api/v1/extractions").json() == []
+
+
+def test_password_protected_pdf_is_refused(client):
+    response = client.post(
+        "/api/v1/extractions", files=[("files", ("rules.pdf", PASSWORD_PROTECTED))]
+    )
+
+    assert response.status_code == 400
+    assert "rules.pdf: the PDF is password-protected" in response.json()["detail"]
+
+
+def test_image_and_text_uploads_start_a_run(client):
+    response = client.post(
+        "/api/v1/extractions",
+        files=[("files", ("rules.txt", b"Shuffle the deck.")), ("files", ("board.png", png()))],
+    )
+
+    assert response.status_code == 201
+    assert response.json()["files"] == ["board.png", "rules.txt"]
 
 
 def test_fake_pdf_is_refused(client):
@@ -107,8 +123,8 @@ def test_second_run_while_running_is_409(tmp_path):
 
     runs = RunManager(settings, RecordedReader(lambda *_: PROPOSAL), slow_skill)
     with TestClient(create_app(settings, runs)) as client:
-        first = client.post("/api/v1/extractions", files=[("files", ("a.pdf", b"%PDF-x"))])
-        second = client.post("/api/v1/extractions", files=[("files", ("b.pdf", b"%PDF-x"))])
+        first = client.post("/api/v1/extractions", files=[("files", ("a.pdf", pdf_bytes()))])
+        second = client.post("/api/v1/extractions", files=[("files", ("b.pdf", pdf_bytes()))])
         client.post(f"/api/v1/extractions/{first.json()['id']}/cancel")
         status = wait_until_ended(client, first.json()["id"])
 
