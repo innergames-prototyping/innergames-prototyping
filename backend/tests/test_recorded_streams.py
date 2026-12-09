@@ -104,6 +104,41 @@ def test_a_recorded_stream_replays_as_the_same_messages(tmp_path):
     assert asyncio.run(read(replay_stream(recording))) == messages
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"class": "x", "fields": {}},
+        {"class": "TextBlock", "fields": {"text": "x"}},
+        {"class": "dict", "fields": {"class": "dict", "fields": {}}},
+        {"items": [{"class": "Path", "fields": {"a": {"class": "TextBlock", "fields": {}}}}]},
+    ],
+)
+def test_a_reader_answer_that_looks_like_a_recorded_message_replays_as_itself(tmp_path, answer):
+    messages = [
+        ResultMessage(
+            subtype="success",
+            duration_ms=1,
+            duration_api_ms=1,
+            is_error=False,
+            num_turns=1,
+            session_id="sid",
+            structured_output=answer,
+        )
+    ]
+
+    async def inner(prompt, options):
+        for message in messages:
+            yield message
+
+    async def read(stream):
+        return [message async for message in stream("prompt", None)]
+
+    asyncio.run(read(recording_stream(tmp_path, "reader", inner)))
+    [recording] = tmp_path.glob("reader-*.jsonl")
+
+    assert asyncio.run(read(replay_stream(recording))) == messages
+
+
 def test_a_file_with_an_unknown_class_does_not_replay(tmp_path):
     path = tmp_path / "bad.jsonl"
     path.write_text('{"class": "Path", "fields": {}}\n')

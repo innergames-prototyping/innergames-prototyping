@@ -120,7 +120,9 @@ def recording_stream(
     record_dir: Path, kind: SessionKind, inner: MessageStream = sdk_stream
 ) -> MessageStream:
     """`inner`, with each message also written to `<record_dir>/<kind>-<time>.jsonl`: one JSON
-    object per line, `{"class": <SDK class name>, "fields": {...}}`, nested the same way.
+    object per line, `{"class": <SDK class name>, "fields": {...}}`, nested the same way. A plain
+    object with exactly the keys `class` and `fields`, such as a reader answer, is written as
+    `{"class": "dict", "fields": {...}}`, so it does not replay as an SDK object.
     `replay_stream` reads the file back."""
 
     async def stream(prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[Message]:
@@ -151,6 +153,10 @@ def replay_stream(path: Path) -> MessageStream:
     return stream
 
 
+PLAIN_OBJECT_CLASS = "dict"
+"""The class name of a plain object that would otherwise look like an encoded SDK object."""
+
+
 def _encode(value: object) -> object:
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         fields = {f.name: _encode(getattr(value, f.name)) for f in dataclasses.fields(value)}
@@ -158,7 +164,10 @@ def _encode(value: object) -> object:
     if isinstance(value, list):
         return [_encode(item) for item in value]
     if isinstance(value, dict):
-        return {key: _encode(item) for key, item in value.items()}
+        encoded = {key: _encode(item) for key, item in value.items()}
+        if value.keys() == {"class", "fields"}:
+            return {"class": PLAIN_OBJECT_CLASS, "fields": encoded}
+        return encoded
     return value
 
 
@@ -169,6 +178,8 @@ def _decode(value: object) -> object:
         return value
     if value.keys() != {"class", "fields"}:
         return {key: _decode(item) for key, item in value.items()}
+    if value["class"] == PLAIN_OBJECT_CLASS and isinstance(value["fields"], dict):
+        return {key: _decode(item) for key, item in value["fields"].items()}
     cls = getattr(sdk_types, str(value["class"]), None)
     if not (isinstance(cls, type) and dataclasses.is_dataclass(cls)):
         raise ValueError(f"{value['class']} is not a message class of the SDK")
