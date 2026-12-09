@@ -35,7 +35,7 @@ Stack and architecture:
 - `backend/app/claude.py` starts three kinds: extraction session, analysis session (new, resumed, repair round) and reader call. It owns each kind's tools, permission mode, guard, budget and environment, the message loop, the session events and the error rules.
 - The module takes its message stream from an adapter: the SDK in production, a recorded or hand-built stream in tests.
 - `backend/app/extraction/reader.py` moves to `backend/app/reader.py`. `Reader`, `ClaudeReader` and `RecordedReader` stay as the interface for reader calls. `guard.py` is already a shared module.
-- Callers keep their system prompt text, folder setup and result checks: `extraction/skill.py`, `extraction/proposal.py`, `analysis/session.py`, `analysis/repair.py`. `analysis/session.py` keeps writing `analysis/events.jsonl` from the module's events.
+- Callers keep their system prompt text, folder setup and result checks: `extraction/skill.py`, `extraction/proposal.py`, `analysis/session.py`, `analysis/repair.py`. `analysis/session.py` keeps writing `analysis/events.jsonl` with the same content as today, because its layout is out of scope (#179). The module's events do not change what this file holds.
 - `isolated_options` and `SessionExtras` stay public: the parity test of `extract.py` uses them.
 
 Constraints:
@@ -71,20 +71,20 @@ Choices for this story (1, 2 and 4 change ADR 0015, which this branch updates):
    Check: `uv run pytest tests/test_analysis_session.py tests/test_repair_rounds.py tests/test_checkpoints.py` without a `query` monkeypatch; the option tests still assert the same fields; a new test for an error result that keeps its reason and cost.
 5. [ ] Task: move the extraction session to the module.
    Check: `uv run pytest tests/test_skill.py tests/test_claude.py` without a `query` monkeypatch; the option tests still assert the same fields.
-6. [ ] Task: make an unknown analysis cost `None` in `AnalysisResult`, `RunStatus.analysis_cost_usd`, `_record_session` and the print in `analysis/__main__.py`. `_record_session` takes the latest value instead of the largest (#208), and its test for a round without a cost changes.
+6. [ ] Task: make an unknown analysis cost `None` in `AnalysisResult`, `RunStatus.analysis_cost_usd`, `_record_session` and the print in `analysis/__main__.py`. `_record_session` stores the latest reported total. If #208 is merged, this replaces its `max()` and changes its test for a round without a cost.
    Check: a last round without a cost, or one that raises `SessionError`, gives `analysis_cost_usd: null` in `run.json`.
 7. [ ] Task: add the recording setting, off by default.
    Check: a replay test per kind reads a hand-built file in the recorded format.
 8. [ ] Task (youridegraef): record the streams of choice 8.
    Check: the replay tests pass on `backend/tests/recorded/sessions/`.
-9. [ ] Task: update `docs/architecture/c4.md` and `docs/backend/pipeline-flow.md`.
-   Check: `grep -rn "extraction/reader\|ReaderError" docs context/decisions backend` finds only history.
+9. [ ] Task: update `docs/architecture/c4.md`, `docs/backend/pipeline-flow.md` and the sentence about `main.py` in ADR 0011 and its twin.
+   Check: `grep -rn "extraction[/.]reader\|ReaderError" docs context/decisions backend` finds only history.
 
 ## Done
 
 - [ ] Every task and its check passes.
 - [ ] Every success criterion in Spec is met.
-- [ ] `grep -rnE "\bquery\(|import.*\bquery\b|ClaudeAgentOptions\(" backend/app` finds only `claude.py`.
+- [ ] `grep -rnE "\bquery\(|^\s+query,|import.*\bquery\b|ClaudeAgentOptions\(" backend/app` finds only `claude.py`.
 - [ ] The full test suite passes.
 - [ ] ADR 0015 and its twin match the built code.
 - [ ] Status at the top is `done`.
