@@ -1,0 +1,135 @@
+"""The recording setting of `claude.py` and the replay of stream files, one per kind.
+
+`streams/` holds hand-built files in the recorded format. The real recordings of ADR 0015 go to
+`recorded/sessions/`; a person makes them with `INNERGAMES_RECORD_SESSIONS_DIR` set."""
+
+import asyncio
+from pathlib import Path
+
+import pytest
+from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock, ToolUseBlock
+
+from app.claude import (
+    analysis_session,
+    extraction_session,
+    production_stream,
+    recording_stream,
+    replay_stream,
+    sdk_stream,
+)
+from app.reader import ClaudeReader
+from app.settings import load_settings
+
+STREAMS = Path(__file__).parent / "streams"
+
+
+def test_recording_is_off_by_default(monkeypatch):
+    monkeypatch.delenv("INNERGAMES_RECORD_SESSIONS_DIR", raising=False)
+
+    assert load_settings().record_sessions_dir is None
+    assert production_stream("analysis", None) is sdk_stream
+
+
+def test_the_setting_names_the_folder_of_the_recordings(monkeypatch, tmp_path):
+    monkeypatch.setenv("INNERGAMES_RECORD_SESSIONS_DIR", str(tmp_path))
+
+    assert load_settings().record_sessions_dir == tmp_path
+    assert production_stream("analysis", tmp_path) is not sdk_stream
+
+
+def test_a_recorded_stream_replays_as_the_same_messages(tmp_path):
+    messages = [
+        AssistantMessage(
+            content=[
+                ToolUseBlock(id="t1", name="Bash", input={"command": "ls", "description": "List"}),
+                TextBlock(text="Listed."),
+            ],
+            model="opus",
+        ),
+        ResultMessage(
+            subtype="success",
+            duration_ms=1,
+            duration_api_ms=1,
+            is_error=False,
+            num_turns=1,
+            session_id="sid",
+            total_cost_usd=None,
+            result="Done.",
+            usage={"input_tokens": 7},
+        ),
+    ]
+
+    async def inner(prompt, options):
+        for message in messages:
+            yield message
+
+    async def read(stream):
+        return [message async for message in stream("prompt", None)]
+
+    seen = asyncio.run(read(recording_stream(tmp_path, "reader", inner)))
+    [recording] = tmp_path.glob("reader-*.jsonl")
+
+    assert seen == messages
+    assert asyncio.run(read(replay_stream(recording))) == messages
+
+
+def test_a_file_with_an_unknown_class_does_not_replay(tmp_path):
+    path = tmp_path / "bad.jsonl"
+    path.write_text('{"class": "Path", "fields": {}}\n')
+
+    async def read():
+        return [message async for message in replay_stream(path)("prompt", None)]
+
+    with pytest.raises(ValueError, match="Path is not a message class of the SDK"):
+        asyncio.run(read())
+
+
+def test_an_extraction_stream_replays(tmp_path):
+    events = []
+
+    outcome = asyncio.run(
+        extraction_session(
+            "extract",
+            system_prompt="sys",
+            folder=tmp_path,
+            model="opus",
+            on_event=lambda *event: events.append(event),
+            stream=replay_stream(STREAMS / "extraction.jsonl"),
+        )
+    )
+
+    assert (outcome.session_id, outcome.cost_usd, outcome.is_error) == (
+        "extraction-sid",
+        2.5,
+        False,
+    )
+    assert outcome.reply == "Extracted. Estimated cost: 2.50 USD."
+    assert events == [("tool_call", "Bash Render PDFs to survey sheets"), ("text", "Round 1 done.")]
+
+
+def test_an_analysis_stream_replays_with_its_unknown_cost(tmp_path):
+    events = []
+
+    outcome = asyncio.run(
+        analysis_session(
+            "Read 00a_START_HERE.md and follow it.",
+            system_prompt="env",
+            folder=tmp_path,
+            model="claude-opus-5-5",
+            on_event=lambda *event: events.append(event),
+            stream=replay_stream(STREAMS / "analysis.jsonl"),
+        )
+    )
+
+    assert (outcome.session_id, outcome.cost_usd) == ("analysis-sid", None)
+    assert outcome.reply == "Done.\nRUNLOG: phases=9"
+    assert events == [("tool_call", "Read 00a_START_HERE.md"), ("text", "Reading the brief.")]
+
+
+def test_a_reader_stream_replays(tmp_path):
+    reader = ClaudeReader("haiku", tmp_path, stream=replay_stream(STREAMS / "reader.jsonl"))
+
+    answer = asyncio.run(reader.ask("propose", {"type": "object"}))
+
+    assert answer.output == {"action_kinds": [], "variables": []}
+    assert answer.cost_usd == 0.01

@@ -6,9 +6,12 @@ unless the caller adds them to these options, as the extraction and analysis ses
 """
 
 import asyncio
+import dataclasses
+import json
 import shutil
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -23,10 +26,12 @@ from claude_agent_sdk import (
     ToolUseBlock,
     query,
 )
+from claude_agent_sdk import types as sdk_types
 from claude_agent_sdk.types import McpServerConfig, SystemPromptPreset
 
 from .guard import guard
 from .json_types import JsonObject
+from .settings import load_settings
 
 # The SDK starts the CLI with the backend's own environment plus these. "0" overrides an inherited
 # "1" (set by a developer's Claude Code settings), which would remove the built-in agents and
@@ -90,9 +95,85 @@ MessageStream = Callable[[str, ClaudeAgentOptions], AsyncIterator[Message]]
 (`sdk_stream`), a recorded or hand-built stream in tests."""
 
 
+SessionKind = Literal["extraction", "analysis", "reader"]
+
+
 def sdk_stream(prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[Message]:
     """The messages of a real session, started through the Claude Agent SDK."""
     return query(prompt=prompt, options=options)
+
+
+def production_stream(kind: SessionKind, record_dir: Path | None) -> MessageStream:
+    """The SDK, which also records each stream in `record_dir` when the setting is on."""
+    if record_dir is None:
+        return sdk_stream
+    return recording_stream(record_dir, kind)
+
+
+def _default_stream(kind: SessionKind) -> MessageStream:
+    return production_stream(kind, load_settings().record_sessions_dir)
+
+
+def recording_stream(
+    record_dir: Path, kind: SessionKind, inner: MessageStream = sdk_stream
+) -> MessageStream:
+    """`inner`, with each message also written to `<record_dir>/<kind>-<time>.jsonl`: one JSON
+    object per line, `{"class": <SDK class name>, "fields": {...}}`, nested the same way.
+    `replay_stream` reads the file back."""
+
+    async def stream(prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[Message]:
+        record_dir.mkdir(parents=True, exist_ok=True)
+        started = datetime.now(UTC).strftime("%Y%m%d-%H%M%S-%f")
+        path = record_dir / f"{kind}-{started}.jsonl"
+        with path.open("a") as file:
+            async for message in inner(prompt, options):
+                file.write(json.dumps(_encode(message), ensure_ascii=False) + "\n")
+                file.flush()
+                yield message
+
+    return stream
+
+
+def replay_stream(path: Path) -> MessageStream:
+    """The messages of a recorded or hand-built stream file, whatever the prompt and options."""
+
+    async def stream(prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[Message]:
+        for number, line in enumerate(path.read_text().splitlines(), start=1):
+            if not line.strip():
+                continue
+            message = _decode(json.loads(line))
+            if not isinstance(message, Message):
+                raise ValueError(f"{path.name}:{number} is not a message")
+            yield message
+
+    return stream
+
+
+def _encode(value: object) -> object:
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        fields = {f.name: _encode(getattr(value, f.name)) for f in dataclasses.fields(value)}
+        return {"class": type(value).__name__, "fields": fields}
+    if isinstance(value, list):
+        return [_encode(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _encode(item) for key, item in value.items()}
+    return value
+
+
+def _decode(value: object) -> object:
+    if isinstance(value, list):
+        return [_decode(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    if value.keys() != {"class", "fields"}:
+        return {key: _decode(item) for key, item in value.items()}
+    cls = getattr(sdk_types, str(value["class"]), None)
+    if not (isinstance(cls, type) and dataclasses.is_dataclass(cls)):
+        raise ValueError(f"{value['class']} is not a message class of the SDK")
+    fields = value["fields"]
+    if not isinstance(fields, dict):
+        raise ValueError(f"the fields of {value['class']} are not an object")
+    return cls(**{name: _decode(item) for name, item in fields.items()})
 
 
 class SessionError(Exception):
@@ -152,7 +233,7 @@ async def reader_call(
 ) -> Answer:
     """The answer of one tool-less call. Raises `SessionError` when every try failed."""
     options = reader_options(system_prompt, folder, model, schema)
-    messages = stream or sdk_stream
+    messages = stream or _default_stream("reader")
     # The reader's cost stays a float until `work/proposal.json` may hold an unknown cost: a try
     # that timed out or a result without a cost adds nothing.
     cost, failures, error = 0.0, 0, ""
@@ -262,7 +343,7 @@ async def extraction_session(
 
     Raises `SessionError` when it ends without a result."""
     options = extraction_options(system_prompt, folder, model)
-    return await _run_session(prompt, options, stream or sdk_stream, on_event)
+    return await _run_session(prompt, options, stream or _default_stream("extraction"), on_event)
 
 
 ANALYSIS_TOOLS = ["Bash", "Read", "Write", "Edit"]
@@ -306,7 +387,7 @@ async def analysis_session(
 
     Raises `SessionError` when it ends without a result."""
     options = analysis_options(system_prompt, folder, model, resume)
-    return await _run_session(prompt, options, stream or sdk_stream, on_event)
+    return await _run_session(prompt, options, stream or _default_stream("analysis"), on_event)
 
 
 async def _run_session(

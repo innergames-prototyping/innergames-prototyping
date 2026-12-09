@@ -1,0 +1,3 @@
+{"class": "AssistantMessage", "fields": {"content": [{"class": "ToolUseBlock", "fields": {"id": "t1", "name": "Read", "input": {"file_path": "00a_START_HERE.md"}}}, {"class": "TextBlock", "fields": {"text": "Reading the brief."}}], "model": "claude-opus-5-5"}}
+{"class": "UserMessage", "fields": {"content": [{"class": "ToolResultBlock", "fields": {"tool_use_id": "t1", "content": "# Start here", "is_error": false}}]}}
+{"class": "ResultMessage", "fields": {"subtype": "success", "duration_ms": 1000, "duration_api_ms": 900, "is_error": false, "num_turns": 2, "session_id": "analysis-sid", "result": "Done.\nRUNLOG: phases=9"}}
