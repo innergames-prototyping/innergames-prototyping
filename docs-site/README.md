@@ -6,9 +6,12 @@ Static documentation site built with [Fumadocs](https://fumadocs.dev). Every Mar
 ## Develop
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
+
+`npm ci` installs the versions in `package-lock.json`. After changing a dependency in
+`package.json`, run `npm install` and commit the updated lock file with it.
 
 `npm run build` writes the static site to `out/`.
 
