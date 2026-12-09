@@ -85,6 +85,8 @@ To run the checks automatically before every commit, enable the repository hook 
 git config core.hooksPath .githooks
 ```
 
+The hook always blocks game PDFs and `.env` files. It skips the checks with a warning when `uv` or Ruff cannot run, such as in the Nix devshell.
+
 To run only pytest from `backend/`:
 
 ```
