@@ -14,10 +14,10 @@ Tests do not use the network or a real LLM. They use recorded LLM responses.
 ## Rules
 
 - Never call a real LLM or the network in a test.
-- Store recorded responses next to the tests that use them, in `backend/tests/recorded/<game>/`. `backend/tests/recorded/README.md` says which run each file came from.
+- Store recorded responses next to the tests that use them: a recorded run folder in `backend/tests/recorded/<game>/`, a recorded session message stream in `backend/tests/recorded/sessions/` (ADR 0015). `backend/tests/recorded/README.md` says which run each file came from.
 - A hand-written fake answer is allowed for control flow: a session that fails, stops or ends without a result.
 - A test that depends on the content of a real answer uses a recorded answer.
-- Replace Claude at the seam the code uses: the module's `query` for an Agent SDK session, a fake skill or analysis function and `RecordedReader` for `RunManager`, a fake `claude` on the `PATH` for code that starts the CLI.
+- Replace Claude at the seam the code uses: the seam of `claude.py` with a recorded or hand-built message stream for an Agent SDK session (ADR 0015; do not monkeypatch `query`, which today's tests still do until #176 is built), a fake skill or analysis function and `RecordedReader` for `RunManager`, a fake `claude` on the `PATH` for code that starts the CLI.
 - A real Claude call is an end-to-end run by hand, never part of the suite.
 - Details and examples: `docs/project/TestingStrategy.md`.
 
