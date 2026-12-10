@@ -17,6 +17,7 @@
     "0012-tests-use-recorded-llm-responses",
     "0013-claude-agent-sdk",
     "0014-reuse-one-extraction-across-runs",
+    "0015-one-claude-session-module",
     "template"
   ]
 }

@@ -67,7 +67,7 @@ The suite replaces Claude in four ways. Use the one that matches the code under 
 
 | Code under test | How the test replaces Claude | Example |
 | --- | --- | --- |
-| A Claude Agent SDK session (extraction skill, analysis) | Replace the module's `query` with `monkeypatch` by an async function that yields the messages a session sends. | `fake_session` in `test_skill.py` |
+| A Claude Agent SDK session (extraction skill, analysis) | Give the seam of `claude.py` a recorded or hand-built message stream; do not monkeypatch `query` ([ADR 0015](../decisions/0015-one-claude-session-module.md)). Until #176 builds that seam, tests replace the module's `query` with `monkeypatch`. | Today: `fake_session` in `test_skill.py` |
 | The run manager and the API | Give `RunManager` a fake skill and analysis function, and a `RecordedReader` for the game model proposal. | `test_one_run.py`, `test_checkpoints.py` |
 | Code that starts the `claude` CLI as a process (`extract.py`, `skill_run.sh`) | Put a fake `claude` script first on the `PATH`. It records its arguments and returns a planned answer. | `FakeClaude` in `test_extract_ask.py` |
 | Code that reads a finished run | Point it at a recorded run folder in `backend/tests/recorded/<game>/`. | `test_run_results.py` |
