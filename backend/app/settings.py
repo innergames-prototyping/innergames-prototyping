@@ -24,7 +24,9 @@ class Settings:
     reader_model: str
     analysis_model: str = "claude-opus-5-5"
     record_sessions_dir: Path | None = None
-    """Where every session and reader call records its message stream; None records nothing."""
+    """Where every session and reader call records its message stream; None records nothing.
+    `claude.py` reads it from the environment at the start of each session, so a `Settings` given
+    to the app does not change it."""
 
     @property
     def runs_dir(self) -> Path:
