@@ -10,7 +10,8 @@ Every contributor and coding agent runs the same set of checks with one command 
 
 - Behaviour:
   - Running `./scripts/check.sh` from anywhere in the repository checks that `context/decisions/` and `docs/decisions/` hold the same ADR files (`docs/decisions/meta.json` excepted), checks that the backend lock file matches `pyproject.toml`, runs the Python linter, checks formatting, runs strict type checking on `backend/app/`, and runs the backend test suite.
-  - The pre-commit hook blocks game PDFs and `.env` files first, then runs `./scripts/check.sh`.
+  - The pre-commit hook blocks game PDFs and `.env` files first, then runs `./scripts/check.sh`. When `uv` or Ruff cannot run on the machine, the hook warns and skips the script, so that the file guard never needs `--no-verify`.
+  - The session guard denies a tool call that it cannot read (`tool_name` not a string, or `tool_input` not an object).
   - `backend/README.md` documents how to enable the hook and run the checks.
 - Out of scope:
   - TypeScript formatter, linter and type checker (no frontend exists on `staging` yet).
@@ -25,7 +26,7 @@ Success criteria:
 - [x] `./scripts/check.sh` exits 0 on a clean checkout from both the repository root and a subdirectory.
 - [x] `./scripts/check.sh` exits non-zero on an ADR file that exists in only one decision folder, a Ruff error, a format error, a mypy strict error, a lock file mismatch, or a failing test.
 - [x] `cd backend && uv run mypy` passes with 0 errors and no bare `# type: ignore`.
-- [x] `.githooks/pre-commit` blocks staged `.pdf` and `.env` files and runs `./scripts/check.sh`.
+- [x] `.githooks/pre-commit` blocks staged `.pdf` and `.env` files, also with non-ASCII paths, and runs `./scripts/check.sh` when `uv` and Ruff can run.
 - [x] `backend/README.md` explains how to enable the pre-commit hook and run `./scripts/check.sh`.
 
 ## Plan
@@ -39,8 +40,8 @@ Success criteria:
   - `backend/README.md`: add a short Checks section documenting `./scripts/check.sh` and `git config core.hooksPath .githooks`.
 - Constraints:
   - Keep Ruff rules at `E`, `F`, `I`, `B`, `UP` and line length 100.
-  - Do not change runtime behaviour in `backend/app/` while fixing the 8 type errors.
-  - All 270 existing backend tests keep passing.
+  - Do not change runtime behaviour in `backend/app/` while fixing the 8 type errors, except that the session guard fails closed.
+  - All existing backend tests keep passing.
 - Decisions:
   - [0002](../../decisions/0002-backend-python-fastapi.md) (Python and FastAPI backend).
   - [0011](../../decisions/0011-module-boundaries.md) (`import-linter` deferred until the `run/` refactor).
@@ -49,8 +50,8 @@ Success criteria:
 
 1. [x] Add `mypy` to `backend/pyproject.toml` dev dependencies, update `backend/uv.lock`, and configure `[tool.mypy]` in strict mode with `pydantic.mypy` on `app/` (excluding `app/extraction/components_file.py`).
    Check: `cd backend && uv lock --check && uv run mypy --version` exits 0.
-2. [x] Fix the 8 strict mypy errors in `backend/app/` without changing runtime behaviour.
-   Check: `cd backend && uv run mypy && uv run pytest -q` exits 0 with all 270 tests passing.
+2. [x] Fix the 8 strict mypy errors in `backend/app/` without changing runtime behaviour, except that the session guard fails closed.
+   Check: `cd backend && uv run mypy && uv run pytest -q` exits 0.
 3. [x] Add executable `scripts/check.sh` comparing the ADR folders and running `uv lock --check`, Ruff check, Ruff format check, mypy, and pytest in `backend/`.
    Check: `./scripts/check.sh` exits 0 from the repo root and from `backend/`, and exits non-zero when a temporary Ruff or mypy error or a one-sided ADR file is introduced.
 4. [x] Update `.githooks/pre-commit` to run `scripts/check.sh` after the PDF and `.env` check.
@@ -64,5 +65,5 @@ The story is done when:
 
 - [x] Every task and its check passes.
 - [x] Every success criterion in Spec is met.
-- [x] `./scripts/check.sh` exits 0 (including all 270 tests).
+- [x] `./scripts/check.sh` exits 0 (including all backend tests).
 - [x] Status at the top is `done`.
