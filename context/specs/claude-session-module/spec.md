@@ -9,7 +9,7 @@ Status: ready
 Today three parts of the backend start Claude, each with its own cost, error and retry rules. After this story every session and reader call follows the same rules, and a session fix lands in one place.
 
 - Behaviour: a run works as before, with these differences.
-  - A cost that Claude does not report shows as unknown, never as 0.
+  - An analysis cost that Claude does not report shows as unknown, never as 0. The reader cost follows in a later PR (choice 3).
   - An analysis session that ends with an error result fails the run with that reason, and its cost is kept.
   - A session that ends without a result fails the run in both phases. The run no longer keeps the last reply of such an extraction session.
   - The progress text of an analysis tool call becomes a short description, as in the extraction. Today it is the raw input, cut at 300 characters.
@@ -25,7 +25,7 @@ Success criteria:
 - [ ] Tests fake sessions at the module's seam, without monkeypatching `query`.
 - [ ] `backend/tests/recorded/sessions/` has one recorded stream per kind.
 - [ ] A test covers the retry and rate-limit rules of reader calls.
-- [ ] An unknown cost is `None` in every result and `null` in the run's files.
+- [ ] An unknown analysis cost is `None` in every result and `null` in `run.json` and the API. The reader cost follows in a later PR (choice 3).
 - [ ] `ReaderError` is gone; the run code catches `SessionError`.
 
 ## Plan
@@ -42,7 +42,7 @@ Constraints:
 
 - A shared module imports only shared modules (ADR 0011).
 - #176 does not wait for #182. `run/` does not exist yet, so `extraction/run_phases.py` catches `SessionError`.
-- `CostRecord.cost_usd` is a `float`. A `null` in `work/proposal.json` makes the run's save fail, and after that no new run starts. The type changes together with the cost.
+- `CostRecord.cost_usd` is a `float`. A `null` in `work/proposal.json` makes the run's save fail, and after that no new run starts. The type changes together with the cost, in a later PR (choice 3).
 - Nothing outside `backend/` reads `analysis_cost_usd`; its change to `float | None` is decided in ADR 0015.
 - Overlapping open PRs: #204 (`skill.py`, `run_phases.py`, `guard.py`, `analysis/__main__.py`), #201 (`skill.py`, `__main__.py`, `runs.py`), #208 (`run_phases.py`), #199 and #161 (tests). Build after they are merged, or rebase on each.
 
@@ -50,13 +50,13 @@ Decisions: [0015](../../decisions/0015-one-claude-session-module.md), [0011](../
 
 Choices for this story (1, 2 and 4 change ADR 0015, which this branch updates):
 
-1. Cost over rounds: a resumed session reports its running total (#191), so the analysis cost is the latest reported total. It is `null` when the latest round reports no cost.
+1. Cost over rounds: a resumed session reports its running total (#191), so the analysis cost is the latest reported total. A round that reports less than an earlier round keeps the larger total, as #208 does with `max()`. It is `null` when the latest round reports no cost; a later round that reports a cost makes it known again.
 2. Model: the caller gives it, as `Settings` has one model per kind.
-3. A reader try without a result (timeout, crash) makes the cost of that call unknown.
+3. Later, not in #176: a reader try without a result (timeout, crash) makes the cost of that call unknown, and `cost_usd` in `work/proposal.json` can be `null`. Until then the reader cost stays a `float` in `Answer` and `CostRecord`: a try without a result adds nothing, and a result without a cost counts as 0.
 4. `Answer` and `SessionError` live in `claude.py`. `reader.py` imports them; `claude.py` does not import `reader.py`.
 5. The allowed `extract.py` command is a constant in `claude.py`.
 6. The module has its own `tool_call` or `text` event kind.
-7. A recorded stream is a JSON Lines file, one message per line with its type, holding only what the module reads. Tool inputs are cut at 500 characters; the reader answer is kept whole. The analysis recording has a new and a resumed session. The setting is `INNERGAMES_RECORD_DIR`, off when unset.
+7. A recorded stream is a JSON Lines file, one message per line with its type, holding only what the module reads. Tool inputs are cut at 500 characters; the reader answer is kept whole. The analysis recording has a new and a resumed session. The setting is `INNERGAMES_RECORD_SESSIONS_DIR`, off when unset. Real recorded streams go in `backend/tests/recorded/sessions/` (ADR 0015); hand-built streams in the same format stay in `backend/tests/streams/`.
 8. youridegraef records the streams with `haiku` for every model setting, on a small game, for at most 5 USD.
 
 ## Tasks
@@ -65,16 +65,16 @@ Choices for this story (1, 2 and 4 change ADR 0015, which this branch updates):
    Check: `uv run pytest` passes; `grep -rn "extraction.reader\|from .reader" backend/app backend/tests` finds only the new place.
 2. [ ] Task: add the stream adapter and the reader-call kind to `claude.py`; `ClaudeReader` uses it; `SessionError` replaces `ReaderError`.
    Check: new tests for 3 tries, the 600 s limit and the 429 waits, with a hand-built stream and without real waiting; a reader that raises `SessionError` gives a failed run whose `error` is the message, without a `SessionError:` prefix.
-3. [ ] Task: make an unknown reader cost `None` in `Answer`, `RecordedReader`, the sum over tries, the sum in `proposal.py` and `CostRecord`.
+3. [ ] Task (later PR, not in #176): make an unknown reader cost `None` in `Answer`, `RecordedReader`, the sum over tries, the sum in `proposal.py` and `CostRecord`.
    Check: an answer without a cost ends the run `done` with `reads_cost_usd: null`, and a second run starts; a call with one timed-out try has an unknown cost.
 4. [ ] Task: move the analysis session (new, resumed, repair round) to the module.
    Check: `uv run pytest tests/test_analysis_session.py tests/test_repair_rounds.py tests/test_checkpoints.py` without a `query` monkeypatch; the option tests still assert the same fields; a new test for an error result that keeps its reason and cost.
 5. [ ] Task: move the extraction session to the module.
    Check: `uv run pytest tests/test_skill.py tests/test_claude.py` without a `query` monkeypatch; the option tests still assert the same fields.
-6. [ ] Task: make an unknown analysis cost `None` in `AnalysisResult`, `RunStatus.analysis_cost_usd`, `_record_session` and the print in `analysis/__main__.py`. `_record_session` stores the latest reported total. If #208 is merged, this replaces its `max()` and changes its test for a round without a cost.
+6. [ ] Task: make an unknown analysis cost `None` in `AnalysisResult`, `RunStatus.analysis_cost_usd`, `_record_session` and the print in `analysis/__main__.py`. `_record_session` stores the latest reported total and keeps the larger one when a round reports less, as #208 does with `max()`. If #208 is merged first, keep its tests and add the `None` rule.
    Check: a last round without a cost, or one that raises `SessionError`, gives `analysis_cost_usd: null` in `run.json`.
 7. [ ] Task: add the recording setting, off by default.
-   Check: a replay test per kind reads a hand-built file in the recorded format.
+   Check: a replay test per kind reads a hand-built file in the recorded format in `backend/tests/streams/`; a test shows that a recording keeps only what the module reads and cuts tool inputs at 500 characters.
 8. [ ] Task (youridegraef): record the streams of choice 8.
    Check: the replay tests pass on `backend/tests/recorded/sessions/`.
 9. [ ] Task: update `docs/architecture/c4.md`, `docs/backend/pipeline-flow.md` and the sentence about `main.py` in ADR 0011 and its twin.
