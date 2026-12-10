@@ -53,7 +53,7 @@ Tests replace the SDK at the module's own seam with a recorded or hand-built mes
 - The shared modules now also hold `reader.py` (`Reader`, `ClaudeReader`, `RecordedReader`), next to `guard.py` (PR #157). `extraction/` keeps the skill session's prompt and folder setup, and the game model proposal.
 - `ReaderError` goes; `run/` catches `SessionError`, also for a reader answer of the wrong type.
 - `analysis_cost_usd` in `run.json` can be `null`: when the latest round (repair round, resume) reports no cost.
-- `cost_usd` in `work/proposal.json` can be `null`.
+- `cost_usd` in `work/proposal.json` can be `null`. A later PR makes this possible; until then the reader cost stays a number, and a reader try or result without a cost counts as 0 (#176).
 - The module is built in #176. PR #157 and PR #170, which it waited for, are merged.
 
 ## Sources

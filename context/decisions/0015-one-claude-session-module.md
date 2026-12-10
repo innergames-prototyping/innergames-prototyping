@@ -29,5 +29,5 @@ Status: accepted (2026-12-07)
 - The shared modules of ADR 0011 now also hold `reader.py` (`Reader`, `ClaudeReader`, `RecordedReader`). `guard.py` is there already (PR #157). `extraction/` keeps the skill session's prompt and folder setup, and the game model proposal.
 - `ReaderError` goes; `run/` catches `SessionError`, also for a reader answer of the wrong type.
 - `analysis_cost_usd` in `run.json` can be `null`: when the latest round (repair round, resume) reports no cost.
-- `cost_usd` in `work/proposal.json` can be `null`.
+- `cost_usd` in `work/proposal.json` can be `null`. A later PR makes this possible; until then the reader cost stays a number, and a reader try or result without a cost counts as 0 (#176).
 - Built in #176.
