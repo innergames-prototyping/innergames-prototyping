@@ -13,8 +13,8 @@ SUBJECT_RE = re.compile(
     rf"^(?:{ALLOWED_TYPES})(?:\([a-z0-9][a-z0-9._/-]*\))?(?P<breaking>!)?:\x20(?P<desc>[a-z0-9].*)$"
 )
 ATTRIBUTION_RE = re.compile(
-    r"^\W*(?:(?:co-authored-by|claude-session):"
-    r"|(?:generated (?:with|by|using)|written by|(?:generated|assisted)-by:) "
+    r"^\W*(?:(?:co-authored-by|claude-session|generated-by|assisted-by):"
+    r"|(?:generated (?:with|by|using)|written by) "
     r"\[?(?:claude|codex|chatgpt|copilot|gemini|cursor)\b)",
     re.IGNORECASE | re.MULTILINE,
 )
