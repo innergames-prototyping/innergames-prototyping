@@ -144,7 +144,7 @@ flowchart LR
     components["results/components.json"] --> c01["01_components.json"]
     timings["timings"] -.-> t01["01_timings.json"]
     focus["focus"] -.-> f01["01_focus.json"]
-    kit["system/00a to 00h<br/>hash-checked"] --> folder["analysis/"]
+    kit["system/00a to 00i<br/>hash-checked"] --> folder["analysis/"]
     r01 --> folder
     c01 --> folder
     t01 -.-> folder

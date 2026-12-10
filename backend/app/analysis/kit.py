@@ -1,6 +1,6 @@
 """The analysis kit in `analysis-pipeline/`, and the folder an analysis session works in.
 
-The kit's eight instruction files are copied byte-identical, after a check against the kit's hash
+The kit's nine instruction files are copied byte-identical, after a check against the kit's hash
 list. The extraction results and the designer numbers go next to them as the `01_*` files. These
 are the session's input: they are read-only, and a session that changed them fails.
 """
