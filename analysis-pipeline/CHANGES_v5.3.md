@@ -43,7 +43,9 @@ file listed in `kit_hashes.json`, so it picks up `00i` with no backend change [C
 | C5 | `tools/before_run.py`, `BEFORE_RUN.bat/.sh` | Manual upload set; the backend checks the kit hashes |
 | C6 | `operator/` (RUN-END, RESEND, CONTINUE), incl. the RUN-END fix of 20 Nov | Chat-app operator messages |
 | C7 | `00b` §3.2/§3.3 delivery in batches and retries; `files_failed` "after three attempts" | Chat delivery. §3.2/§3.3 stay as "removed" lines so the backend's prompt (§3.1, skip §3.2-3.3, §3.4) still fits |
-| C8 | Check M1b's operator-file test; chat wording in check messages | Chat-app only |
+| C8 | Check M1b's operator-file test; chat wording in check messages (browser copies, downloads, uploads, `after_run.py`) | Chat-app only |
+| C10 | Count of instruction files: nine in `session.py` (the session's prompt), `kit.py` and `docs/backend/pipeline-flow.md` | The brief says nine; the prompt said eight (review of #199) |
+| C11 | Dead references after #161: `pipeline-flow.md` cited the moved instruments file; `backend/tests/recorded/README.md` named the deleted game folder; the v5.2 instruments record notes the removed chat-app files | Review of #199 |
 | C9 | `AB_prompt_instruments_v5.2.md`, `docs/backend_spec.md` | Chat-app operator procedure and the pre-backend spec; both stay in v5.2 |
 
 Kept and adapted: `playtime_recompute.py` and `import_sqlite.py` find outputs in `analysis/out`,
@@ -62,9 +64,8 @@ files work in both places; `kit.py` gets `check`.
   and how many check runs does it need?).
 
 ## Open
-- **Team (backend, not changed here):** `session.py` and `kit.py` still say "eight" instruction
-  files and the prompt still names §3.2-§3.4 (both still work); `docs/backend/pipeline-flow.md`
-  draws `00a to 00h`. #173 and #166 can reference B6.
+- The backend's prompt still names §3.2-§3.4 of the contract (it still fits). #173 and #166 can
+  reference B6.
 - The five-check-run limit is a guess; set it after the first real run.
 - On hold: the playtime spread between runs (#190, #193), waiting for measured timings.
 - Player counts when the rules state none (#174); a rule for a playing-time range.
