@@ -1,6 +1,6 @@
 """One analysis session: prepares its folder, runs the kit brief and validates the output.
 
-<folder>/00*            the kit's eight instruction files, byte-identical
+<folder>/00*            the kit's nine instruction files, byte-identical
 <folder>/01_*           extraction results and optional designer numbers
 <folder>/out/           what the session writes
 <folder>/events.jsonl   one line per tool call or text block
@@ -43,7 +43,7 @@ from .kit import (
 PROMPT = "Read 00a_START_HERE.md and follow it."
 ENVIRONMENT = (
     "You run in Claude Code, not in a chat. The files the brief calls attached are the files in "
-    "the working directory: the eight 00 files, any 01 files (01_rules.txt, 01_components.json, "
+    "the working directory: the nine 00 files, any 01 files (01_rules.txt, 01_components.json, "
     "01_timings.json, 01_focus.json) and any game material. Read them from there. Write out/ in "
     "the working directory. There is no delivery tool: a file is delivered once it is in out/. "
     "Do the final check of the output contract's §3.1, skip §3.2 and §3.3, and in the RUNLOG "
