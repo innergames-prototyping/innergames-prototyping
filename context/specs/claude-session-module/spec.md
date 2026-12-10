@@ -82,7 +82,7 @@ Choices for this story (1, 2 and 4 change ADR 0015, which this branch updates):
 
 ## Done
 
-- [ ] Every task and its check passes.
+- [ ] Every task and its check passes, except task 3 (later PR).
 - [ ] Every success criterion in Spec is met.
 - [ ] `grep -rnE "\bquery\(|^\s+query,|import.*\bquery\b|ClaudeAgentOptions\(" backend/app` finds only `claude.py`.
 - [ ] The full test suite passes.
