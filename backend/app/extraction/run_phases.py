@@ -202,7 +202,7 @@ class RunPhases(RunStore):
 
 async def _analysis_round(status: RunStatus, session: Awaitable[AnalysisResult]) -> AnalysisResult:
     """The result of one analysis round. A round that ends without a result, or that is cancelled,
-    did not say what it cost, so the cost over the rounds becomes unknown before the run ends."""
+    did not say what it cost, so the session's cost becomes unknown before the run ends."""
     try:
         return await session
     except (SessionError, asyncio.CancelledError):
@@ -213,16 +213,20 @@ async def _analysis_round(status: RunStatus, session: Awaitable[AnalysisResult])
 def _record_session(status: RunStatus, result: AnalysisResult) -> None:
     status.reply = result.reply
     status.analysis_session_id = result.session_id
-    status.analysis_cost_usd = _add_cost(status.analysis_cost_usd, result.cost_usd)
+    # cost_usd is the session's running total, so keep the largest value seen.
+    status.analysis_cost_usd = _running_total(status.analysis_cost_usd, result.cost_usd)
     status.analysis_runlog = result.runlog
     status.analysis_validator = result.validator_exit
 
 
-def _add_cost(total: float | None, cost: float | None) -> float | None:
-    """The cost over the rounds: a sum with one unknown part is unknown (ADR 0015)."""
-    if total is None or cost is None:
+def _running_total(total: float | None, cost: float | None) -> float | None:
+    """The session's cost after a round: its latest reported running total, unknown when that
+    round reports none (ADR 0015)."""
+    if cost is None:
         return None
-    return total + cost
+    if total is None:
+        return cost
+    return max(total, cost)
 
 
 def _needs_repair(status: RunStatus, result: AnalysisResult) -> bool:

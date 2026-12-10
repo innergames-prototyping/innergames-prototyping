@@ -242,7 +242,7 @@ def test_a_run_cancelled_during_an_analysis_round_gives_null_in_run_json(tmp_pat
 
 
 class RoundCosts:
-    """An analysis whose rounds report the costs in `costs`, one per round."""
+    """An analysis whose rounds report the session's running totals in `costs`, one per round."""
 
     def __init__(self, costs, exits):
         self.costs = list(costs)
@@ -289,11 +289,11 @@ def run_rounds(tmp_path, fake, verify):
     return asyncio.run(scenario())
 
 
-def test_an_unknown_cost_before_checkpoint_b_keeps_the_total_unknown_after_the_resume(tmp_path):
+def test_an_unknown_cost_before_checkpoint_b_gives_the_total_the_resume_reports(tmp_path):
     status = run_rounds(tmp_path, RoundCosts([None, 3.0], exits=[0]), ["B"])
 
     assert status.state == "done"
-    assert status.analysis_cost_usd is None
+    assert status.analysis_cost_usd == 3.0
 
 
 def test_a_repair_round_with_an_unknown_cost_makes_the_total_unknown(tmp_path):
@@ -303,7 +303,13 @@ def test_a_repair_round_with_an_unknown_cost_makes_the_total_unknown(tmp_path):
     assert status.analysis_cost_usd is None
 
 
-def test_known_round_costs_add_up(tmp_path):
-    status = run_rounds(tmp_path, RoundCosts([3.0, 0.5], exits=[1, 0]), None)
+def test_the_cost_is_the_latest_running_total_not_a_sum_of_rounds(tmp_path):
+    status = run_rounds(tmp_path, RoundCosts([3.0, 3.5], exits=[1, 0]), None)
 
     assert status.analysis_cost_usd == 3.5
+
+
+def test_a_round_that_reports_less_keeps_the_largest_total(tmp_path):
+    status = run_rounds(tmp_path, RoundCosts([3.0, 0.5], exits=[1, 0]), None)
+
+    assert status.analysis_cost_usd == 3.0
