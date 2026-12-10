@@ -65,7 +65,7 @@ def edit_zip(path, fn):
 
 
 # ---- carried over from v1.2 (25 cases)
-@case("browser duplicate file", "F3")
+@case("second copy of a file, named with (1)", "F3")
 def _(o): shutil.copy(os.path.join(o, "REPORT.md"), os.path.join(o, "REPORT (1).md"))
 
 @case("missing file", "F2")
@@ -88,7 +88,7 @@ def _(o):
     p = os.path.join(o, "per_game_D07.jsonl.zip"); lines = read_lines(p)
     rezip(p, "out/per_game_D07.jsonl", lines)
 
-@case("truncated zip (bad download)", "Z1")
+@case("truncated zip", "Z1")
 def _(o):
     p = os.path.join(o, "events_D07.jsonl.zip"); b = open(p, "rb").read(); open(p, "wb").write(b[: len(b) // 2])
 

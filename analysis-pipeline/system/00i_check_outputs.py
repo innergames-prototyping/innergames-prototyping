@@ -390,15 +390,14 @@ def check_files(folder, R):
         m = BROWSER_DUP_RE.match(f)
         low = {k.lower(): k for k in known | set(FIXED_FILES)}
         if m and (m.group("stem") + m.group("ext")) in known | set(FIXED_FILES):
-            hint = (f"Looks like a browser download copy of '{m.group('stem') + m.group('ext')}'. "
-                    "Rename it (delete the ' (n)' part) if the original is missing; otherwise delete the copy.")
+            hint = (f"Looks like a second copy of '{m.group('stem') + m.group('ext')}'. "
+                    "Write the file under its contract name only, and remove the copy.")
         elif f.lower() in low:
             hint = f"Wrong upper/lower case: should be '{low[f.lower()]}'."
         elif f.lower().endswith(".zip"):
             hint = "Unexpected zip. Only the nine .jsonl.zip data files are allowed; bundles are not."
         elif f.lower().endswith((".pdf", ".docx", ".pptx", ".png", ".jpg", ".html")):
-            hint = ("Not a run output (the contract allows no PDF, Office, image or HTML files). If you added it "
-                    "yourself, e.g. a guide or notes, keep it in a subfolder of the run folder such as mine (after_run.py skips subfolders).")
+            hint = "Not a run output: the contract allows no PDF, Office, image or HTML files in out/. Remove it."
         elif f.lower().endswith(ARCHIVE_EXT):
             hint = "Archive type not allowed by the contract (only single-file .jsonl.zip)."
         R.fail(S, "F3", f"extra file: '{f}'", hint)
@@ -509,7 +508,7 @@ def read_zip_lines(folder, name, R, S, on_record, progress_label):
                         print(f"  … {progress_label}: {n:,} lines read", file=sys.stderr)
         except (zipfile.BadZipFile, OSError, EOFError) as e:
             R.fail(S, "Z4", f"{name}: zip is damaged or truncated after {n:,} lines ({e})",
-                   "Usually an incomplete download. Download the file again.")
+                   "The zip was cut off while it was written. Write it again from the records.")
             return None
         if bad:
             R.fail(S, "Z5", f"{name}: {bad:,} of {n:,} lines are not valid JSON (first at line {first_bad[0]}: {first_bad[1]})")
@@ -557,7 +556,7 @@ def check_manifest(man, R, files, engines):
         R.fail(S, "M1b", f"game_material_files includes our files (names starting with 00 or 01): {gm}")
     elif any(x.lower().endswith((".zip", ".7z", ".rar", ".tar", ".gz")) or "/" in x for x in gm):
         R.fail(S, "M1b", f"game material arrived packed or in folders: {[x for x in gm if '/' in x or '.zip' in x.lower()][:4]}",
-               "Intake rule: unpack archives into the game folder, flat, before uploading.")
+               "Game material is listed by its own file names: unpack archives, flat, before the run.")
     else:
         R.ok(S, "M1b", f"run.game_material_files lists {len(gm)} file(s)")
 
@@ -703,7 +702,7 @@ def check_manifest_files(folder, man, R, files, engines, jsonl_counts):
             mism.append(f"{x['name']}: records should be null")
     if mism:
         R.fail(S, "M10", f"{len(mism)} file(s) don't match their size/hash/record count: {mism[:6]}",
-               "A changed hash means the file changed after the manifest was written, or the download is damaged.")
+               "A changed hash means the file changed after the manifest was written. Write the manifest again from the files.")
     else:
         R.ok(S, "M10", "every listed file matches its size, sha256 and record count")
 
