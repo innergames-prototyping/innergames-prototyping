@@ -123,7 +123,10 @@ def recording_stream(
     object per line, `{"class": <SDK class name>, "fields": {...}}`, nested the same way. A plain
     object with exactly the keys `class` and `fields`, such as a reader answer, is written as
     `{"class": "dict", "fields": {...}}`, so it does not replay as an SDK object.
-    `replay_stream` reads the file back."""
+    `replay_stream` reads the file back.
+
+    The file holds only what the module reads (see `_recorded`); the session itself gets every
+    message whole."""
 
     async def stream(prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[Message]:
         record_dir.mkdir(parents=True, exist_ok=True)
@@ -131,11 +134,71 @@ def recording_stream(
         path = record_dir / f"{kind}-{started}.jsonl"
         with path.open("a") as file:
             async for message in inner(prompt, options):
-                file.write(json.dumps(_encode(message), ensure_ascii=False) + "\n")
-                file.flush()
+                recorded = _recorded(message)
+                if recorded is not None:
+                    file.write(json.dumps(recorded, ensure_ascii=False) + "\n")
+                    file.flush()
                 yield message
 
     return stream
+
+
+RECORDED_INPUT_CHARACTERS = 500
+"""A recording cuts each text in a tool call's input to this length. The module reads only the
+start of an input: the short description and the first 300 characters of `events.jsonl`."""
+
+RESULT_FIELDS = (
+    # The SDK needs these to build the message again.
+    "subtype",
+    "duration_ms",
+    "duration_api_ms",
+    "is_error",
+    "num_turns",
+    "session_id",
+    # What the module reads.
+    "total_cost_usd",
+    "result",
+    "structured_output",
+    "errors",
+    "api_error_status",
+)
+
+
+def _recorded(message: Message) -> JsonObject | None:
+    """What a recording keeps of a message: the text and tool calls of an assistant message, and
+    the fields of a result that the module reads, with the reader answer whole. Every other
+    message, such as tool results with their images, is left out: the module does not read it."""
+    if isinstance(message, AssistantMessage):
+        blocks = [_recorded_block(block) for block in message.content]
+        content = [block for block in blocks if block is not None]
+        return _encoded_object(message, {"content": content, "model": message.model})
+    if isinstance(message, ResultMessage):
+        fields = {name: _encode(getattr(message, name)) for name in RESULT_FIELDS}
+        return _encoded_object(message, fields)
+    return None
+
+
+def _recorded_block(block: object) -> JsonObject | None:
+    if isinstance(block, TextBlock):
+        return _encoded_object(block, {"text": block.text})
+    if isinstance(block, ToolUseBlock):
+        tool_input = _encode(_cut_texts(block.input))
+        return _encoded_object(block, {"id": block.id, "name": block.name, "input": tool_input})
+    return None
+
+
+def _cut_texts(value: object) -> object:
+    if isinstance(value, str):
+        return value[:RECORDED_INPUT_CHARACTERS]
+    if isinstance(value, list):
+        return [_cut_texts(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _cut_texts(item) for key, item in value.items()}
+    return value
+
+
+def _encoded_object(value: object, fields: dict[str, object]) -> JsonObject:
+    return {"class": type(value).__name__, "fields": fields}
 
 
 def replay_stream(path: Path) -> MessageStream:

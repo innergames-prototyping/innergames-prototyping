@@ -49,7 +49,7 @@ def test_the_setting_names_the_folder_of_the_recordings(monkeypatch, tmp_path):
     assert production_stream("analysis", tmp_path) is not sdk_stream
 
 
-def test_a_recorded_stream_replays_as_the_same_messages(tmp_path):
+def test_a_recording_keeps_only_what_the_module_reads(tmp_path):
     messages = [
         SystemMessage(subtype="init", data={"type": "system", "session_id": "sid"}),
         RateLimitEvent(
@@ -101,7 +101,105 @@ def test_a_recorded_stream_replays_as_the_same_messages(tmp_path):
     [recording] = tmp_path.glob("reader-*.jsonl")
 
     assert seen == messages
-    assert asyncio.run(read(replay_stream(recording))) == messages
+    assert asyncio.run(read(replay_stream(recording))) == [
+        AssistantMessage(
+            content=[
+                ToolUseBlock(id="t1", name="Bash", input={"command": "ls", "description": "List"}),
+                TextBlock(text="Listed."),
+            ],
+            model="opus",
+        ),
+        ResultMessage(
+            subtype="success",
+            duration_ms=1,
+            duration_api_ms=1,
+            is_error=False,
+            num_turns=1,
+            session_id="sid",
+            total_cost_usd=None,
+            result="Done.",
+        ),
+    ]
+
+
+def test_a_recording_cuts_long_tool_inputs_but_not_what_the_module_reads_of_them(tmp_path):
+    long_text = "x" * 2000
+    write = ToolUseBlock(
+        id="t1",
+        name="Write",
+        input={"file_path": "out/D01_rules_dossier.md", "content": long_text, "lines": [long_text]},
+    )
+    messages = [
+        AssistantMessage(content=[write], model="opus"),
+        ResultMessage(
+            subtype="success",
+            duration_ms=1,
+            duration_api_ms=1,
+            is_error=False,
+            num_turns=1,
+            session_id="sid",
+            result=long_text,
+        ),
+    ]
+
+    async def inner(prompt, options):
+        for message in messages:
+            yield message
+
+    def run(stream, folder):
+        events = []
+        outcome = asyncio.run(
+            analysis_session(
+                "go",
+                system_prompt="env",
+                folder=folder,
+                model="m",
+                on_event=lambda *event: events.append(event),
+                stream=stream,
+            )
+        )
+        return outcome, events
+
+    live = run(recording_stream(tmp_path / "recordings", "analysis", inner), tmp_path)
+    [recording] = (tmp_path / "recordings").glob("analysis-*.jsonl")
+    [replayed_message, _] = asyncio.run(_read(replay_stream(recording)))
+
+    assert replayed_message.content[0].input == {
+        "file_path": "out/D01_rules_dossier.md",
+        "content": "x" * 500,
+        "lines": ["x" * 500],
+    }
+    assert run(replay_stream(recording), tmp_path) == live
+    assert live[0].reply == long_text
+
+
+def test_a_recording_keeps_a_long_reader_answer_whole(tmp_path):
+    answer = {"variables": [{"name": "x" * 2000}]}
+    messages = [
+        ResultMessage(
+            subtype="success",
+            duration_ms=1,
+            duration_api_ms=1,
+            is_error=False,
+            num_turns=1,
+            session_id="sid",
+            structured_output=answer,
+        )
+    ]
+
+    async def inner(prompt, options):
+        for message in messages:
+            yield message
+
+    asyncio.run(_read(recording_stream(tmp_path, "reader", inner)))
+    [recording] = tmp_path.glob("reader-*.jsonl")
+
+    [replayed] = asyncio.run(_read(replay_stream(recording)))
+    assert replayed.structured_output == answer
+
+
+async def _read(stream):
+    return [message async for message in stream("prompt", None)]
 
 
 @pytest.mark.parametrize(
