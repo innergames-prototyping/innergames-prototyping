@@ -1,0 +1,1 @@
+{"class": "ResultMessage", "fields": {"subtype": "success", "duration_ms": 100, "duration_api_ms": 90, "is_error": false, "num_turns": 1, "session_id": "reader-sid", "total_cost_usd": 0.01, "structured_output": {"action_kinds": [], "variables": []}}}

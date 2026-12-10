@@ -6,6 +6,7 @@
 | `INNERGAMES_AGENT_MODEL`     | `opus`          | Model of the extraction skill's orchestrator  |
 | `INNERGAMES_READER_MODEL`    | `haiku`         | Model of the game model proposal              |
 | `INNERGAMES_ANALYSIS_MODEL`  | `claude-opus-5-5` | Model of the analysis session |
+| `INNERGAMES_RECORD_SESSIONS_DIR` | not set (off) | Folder for recorded message streams |
 
 How the app reaches Claude: with `ANTHROPIC_API_KEY` set, Claude Code uses that key.
 Without it, Claude Code uses the login of the local Claude Code installation.
@@ -22,6 +23,10 @@ class Settings:
     agent_model: str
     reader_model: str
     analysis_model: str = "claude-opus-5-5"
+    record_sessions_dir: Path | None = None
+    """Where every session and reader call records its message stream; None records nothing.
+    `claude.py` reads it from the environment at the start of each session, so a `Settings` given
+    to the app does not change it."""
 
     @property
     def runs_dir(self) -> Path:
@@ -34,4 +39,9 @@ def load_settings() -> Settings:
         agent_model=os.environ.get("INNERGAMES_AGENT_MODEL", "opus"),
         reader_model=os.environ.get("INNERGAMES_READER_MODEL", "haiku"),
         analysis_model=os.environ.get("INNERGAMES_ANALYSIS_MODEL", "claude-opus-5-5"),
+        record_sessions_dir=_optional_dir(os.environ.get("INNERGAMES_RECORD_SESSIONS_DIR", "")),
     )
+
+
+def _optional_dir(value: str) -> Path | None:
+    return Path(value).expanduser() if value else None

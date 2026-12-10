@@ -14,10 +14,11 @@ from ..analysis.session import (
     analyse_results,
     resume_analysis,
 )
+from ..claude import SessionError
 from ..json_types import JsonObject
+from ..reader import Reader
 from ..settings import Settings
 from .proposal import propose_model
-from .reader import Reader, ReaderError
 from .run_models import AnalysisRequest, Checkpoint, EventKind, RunStatus
 from .run_store import EventLog, RunStore, now
 from .skill import EventSink, SkillResult, run_skill
@@ -57,7 +58,7 @@ class RunPhases(RunStore):
         self.analyse = analyse
         self.resume = resume
         self.repair = repair
-        self._task: asyncio.Task | None = None
+        self._task: asyncio.Task[None] | None = None
 
     def _wait(
         self, workspace: Workspace, status: RunStatus, checkpoint: Checkpoint, files: list[str]
@@ -88,7 +89,7 @@ class RunPhases(RunStore):
         except asyncio.CancelledError:
             status.state = "cancelled"
             counter.add("run_cancelled", "cancelled")
-        except (ExtractionError, ReaderError, AnalysisError) as error:
+        except (ExtractionError, SessionError, AnalysisError) as error:
             status.state, status.error = "failed", str(error)
             counter.add("run_failed", str(error))
         except Exception as error:
@@ -125,7 +126,7 @@ class RunPhases(RunStore):
     ) -> None:
         status.phase = "analysis"
         on_event("phase_started", "analysis")
-        result = await self.analyse(
+        session = self.analyse(
             workspace.results,
             workspace.root / "analysis",
             self.settings.analysis_model,
@@ -134,6 +135,7 @@ class RunPhases(RunStore):
             on_event,
             "B" in status.verify,
         )
+        result = await _analysis_round(status, session)
         await self._after_session(workspace, status, result, on_event)
 
     async def _resume_analysis(
@@ -141,13 +143,14 @@ class RunPhases(RunStore):
     ) -> None:
         if status.analysis_session_id is None:
             raise AnalysisError("the run has no analysis session to continue")
-        result = await self.resume(
+        session = self.resume(
             workspace.root / "analysis",
             self.settings.analysis_model,
             status.analysis_session_id,
             steering,
             on_event,
         )
+        result = await _analysis_round(status, session)
         await self._after_session(workspace, status, result, on_event)
 
     async def _after_session(
@@ -186,7 +189,7 @@ class RunPhases(RunStore):
         on_event(
             "repair_started", f"repair {status.analysis_repair_rounds}/{MAX_REPAIR_ROUNDS}: {ids}"
         )
-        return await self.repair(
+        session = self.repair(
             folder,
             self.settings.analysis_model,
             session_id,
@@ -194,15 +197,36 @@ class RunPhases(RunStore):
             on_event,
             status.analysis_runlog,
         )
+        return await _analysis_round(status, session)
+
+
+async def _analysis_round(status: RunStatus, session: Awaitable[AnalysisResult]) -> AnalysisResult:
+    """The result of one analysis round. A round that ends without a result, or that is cancelled,
+    did not say what it cost, so the session's cost becomes unknown before the run ends."""
+    try:
+        return await session
+    except (SessionError, asyncio.CancelledError):
+        status.analysis_cost_usd = None
+        raise
 
 
 def _record_session(status: RunStatus, result: AnalysisResult) -> None:
     status.reply = result.reply
     status.analysis_session_id = result.session_id
     # cost_usd is the session's running total, so keep the largest value seen.
-    status.analysis_cost_usd = max(status.analysis_cost_usd, result.cost_usd)
+    status.analysis_cost_usd = _running_total(status.analysis_cost_usd, result.cost_usd)
     status.analysis_runlog = result.runlog
     status.analysis_validator = result.validator_exit
+
+
+def _running_total(total: float | None, cost: float | None) -> float | None:
+    """The session's cost after a round: its latest reported running total, unknown when that
+    round reports none (ADR 0015)."""
+    if cost is None:
+        return None
+    if total is None:
+        return cost
+    return max(total, cost)
 
 
 def _needs_repair(status: RunStatus, result: AnalysisResult) -> bool:

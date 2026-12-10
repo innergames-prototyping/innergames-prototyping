@@ -4,10 +4,10 @@ import pytest
 from fake_results import PROPOSAL, write_results
 from fastapi.testclient import TestClient
 
-from app.extraction.reader import RecordedReader
 from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult
 from app.main import create_app
+from app.reader import RecordedReader
 from app.settings import Settings
 
 

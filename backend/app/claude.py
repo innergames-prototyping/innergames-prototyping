@@ -1,18 +1,37 @@
-"""Options for every Claude Agent SDK session the app starts.
+"""Every Claude Agent SDK session and reader call the app starts, by its kind (ADR 0015).
 
 A session uses only what the app gives it. It loads nothing from the user's own Claude
 Code setup: no CLAUDE.md, settings, skills, hooks, memory or MCP servers. It has no built-in tools
 unless the caller adds them to these options, as the extraction and analysis sessions do.
 """
 
+import asyncio
+import dataclasses
+import json
 import shutil
-from dataclasses import dataclass, field
+from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
-from claude_agent_sdk import ClaudeAgentOptions
+from claude_agent_sdk import (
+    AssistantMessage,
+    ClaudeAgentOptions,
+    ClaudeSDKError,
+    Message,
+    ResultError,
+    ResultMessage,
+    TextBlock,
+    ToolUseBlock,
+    query,
+)
+from claude_agent_sdk import types as sdk_types
 from claude_agent_sdk.types import McpServerConfig, SystemPromptPreset
 
+from .guard import guard
 from .json_types import JsonObject
+from .settings import load_settings
 
 # The SDK starts the CLI with the backend's own environment plus these. "0" overrides an inherited
 # "1" (set by a developer's Claude Code settings), which would remove the built-in agents and
@@ -69,3 +88,457 @@ def isolated_options(
         # The SDK's bundled claude is a generic Linux binary, which NixOS can't run.
         cli_path=shutil.which("claude"),
     )
+
+
+MessageStream = Callable[[str, ClaudeAgentOptions], AsyncIterator[Message]]
+"""The seam of the module: where a session's messages come from. The SDK in production
+(`sdk_stream`), a recorded or hand-built stream in tests."""
+
+
+SessionKind = Literal["extraction", "analysis", "reader"]
+
+
+def sdk_stream(prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[Message]:
+    """The messages of a real session, started through the Claude Agent SDK."""
+    return query(prompt=prompt, options=options)
+
+
+def production_stream(kind: SessionKind, record_dir: Path | None) -> MessageStream:
+    """The SDK, which also records each stream in `record_dir` when the setting is on."""
+    if record_dir is None:
+        return sdk_stream
+    return recording_stream(record_dir, kind)
+
+
+def default_stream(kind: SessionKind) -> MessageStream:
+    """The stream a kind uses when the caller gives none: the SDK, recorded when the setting is
+    on."""
+    return production_stream(kind, load_settings().record_sessions_dir)
+
+
+def recording_stream(
+    record_dir: Path, kind: SessionKind, inner: MessageStream = sdk_stream
+) -> MessageStream:
+    """`inner`, with each message also written to `<record_dir>/<kind>-<time>.jsonl`: one JSON
+    object per line, `{"class": <SDK class name>, "fields": {...}}`, nested the same way. A plain
+    object with exactly the keys `class` and `fields`, such as a reader answer, is written as
+    `{"class": "dict", "fields": {...}}`, so it does not replay as an SDK object.
+    `replay_stream` reads the file back.
+
+    The file holds only what the module reads (see `_recorded`); the session itself gets every
+    message whole."""
+
+    async def stream(prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[Message]:
+        record_dir.mkdir(parents=True, exist_ok=True)
+        started = datetime.now(UTC).strftime("%Y%m%d-%H%M%S-%f")
+        path = record_dir / f"{kind}-{started}.jsonl"
+        with path.open("a") as file:
+            async for message in inner(prompt, options):
+                recorded = _recorded(message)
+                if recorded is not None:
+                    file.write(json.dumps(recorded, ensure_ascii=False) + "\n")
+                    file.flush()
+                yield message
+
+    return stream
+
+
+RECORDED_INPUT_CHARACTERS = 500
+"""A recording cuts each text in a tool call's input to this length, so a replay keeps the first
+300 characters of `events.jsonl`. A Bash command over this length without a description gives a
+shorter event on replay than in the session."""
+
+RESULT_FIELDS = (
+    # The SDK needs these to build the message again.
+    "subtype",
+    "duration_ms",
+    "duration_api_ms",
+    "is_error",
+    "num_turns",
+    "session_id",
+    # What the module reads.
+    "total_cost_usd",
+    "result",
+    "structured_output",
+    "errors",
+    "api_error_status",
+)
+
+
+def _recorded(message: Message) -> JsonObject | None:
+    """What a recording keeps of a message: the text and tool calls of an assistant message, and
+    the fields of a result that the module reads, with the reader answer whole. Every other
+    message, such as tool results with their images, is left out: the module does not read it."""
+    if isinstance(message, AssistantMessage):
+        blocks = [_recorded_block(block) for block in message.content]
+        content = [block for block in blocks if block is not None]
+        return _encoded_object(message, {"content": content, "model": message.model})
+    if isinstance(message, ResultMessage):
+        fields = {name: _encode(getattr(message, name)) for name in RESULT_FIELDS}
+        return _encoded_object(message, fields)
+    return None
+
+
+def _recorded_block(block: object) -> JsonObject | None:
+    if isinstance(block, TextBlock):
+        return _encoded_object(block, {"text": block.text})
+    if isinstance(block, ToolUseBlock):
+        tool_input = _encode(_cut_texts(block.input))
+        return _encoded_object(block, {"id": block.id, "name": block.name, "input": tool_input})
+    return None
+
+
+def _cut_texts(value: object) -> object:
+    if isinstance(value, str):
+        return value[:RECORDED_INPUT_CHARACTERS]
+    if isinstance(value, list):
+        return [_cut_texts(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _cut_texts(item) for key, item in value.items()}
+    return value
+
+
+def _encoded_object(value: object, fields: dict[str, object]) -> JsonObject:
+    return {"class": type(value).__name__, "fields": fields}
+
+
+def replay_stream(path: Path) -> MessageStream:
+    """The messages of a recorded or hand-built stream file, whatever the prompt and options."""
+
+    async def stream(prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[Message]:
+        for number, line in enumerate(path.read_text().splitlines(), start=1):
+            if not line.strip():
+                continue
+            message = _decode(json.loads(line))
+            if not isinstance(message, Message):
+                raise ValueError(f"{path.name}:{number} is not a message")
+            yield message
+
+    return stream
+
+
+PLAIN_OBJECT_CLASS = "dict"
+"""The class name of a plain object that would otherwise look like an encoded SDK object."""
+
+
+def _encode(value: object) -> object:
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        fields = {f.name: _encode(getattr(value, f.name)) for f in dataclasses.fields(value)}
+        return {"class": type(value).__name__, "fields": fields}
+    if isinstance(value, list):
+        return [_encode(item) for item in value]
+    if isinstance(value, dict):
+        encoded = {key: _encode(item) for key, item in value.items()}
+        if value.keys() == {"class", "fields"}:
+            return {"class": PLAIN_OBJECT_CLASS, "fields": encoded}
+        return encoded
+    return value
+
+
+def _decode(value: object) -> object:
+    if isinstance(value, list):
+        return [_decode(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    if value.keys() != {"class", "fields"}:
+        return {key: _decode(item) for key, item in value.items()}
+    if value["class"] == PLAIN_OBJECT_CLASS and isinstance(value["fields"], dict):
+        return {key: _decode(item) for key, item in value["fields"].items()}
+    cls = getattr(sdk_types, str(value["class"]), None)
+    if not (isinstance(cls, type) and dataclasses.is_dataclass(cls)):
+        raise ValueError(f"{value['class']} is not a message class of the SDK")
+    fields = value["fields"]
+    if not isinstance(fields, dict):
+        raise ValueError(f"the fields of {value['class']} are not an object")
+    return cls(**{name: _decode(item) for name, item in fields.items()})
+
+
+class SessionError(Exception):
+    """No usable result came: a crash, a timeout, a reader call that used up its tries, or a
+    reader answer of the wrong type."""
+
+
+@dataclass(frozen=True)
+class Answer:
+    """The answer of a reader call."""
+
+    output: object
+    """The JSON object when the call had a schema, else the text. Read it with `object_output` or
+    `text_output` of `reader.py`."""
+    cost_usd: float
+
+
+@dataclass(frozen=True)
+class RetryRules:
+    """How a reader call is tried again. A session is never tried again (ADR 0015)."""
+
+    tries: int = 3
+    timeout_seconds: float = 600
+    first_rate_limit_wait_seconds: float = 30
+    """A rate limit (429) waits this long, then twice as long each time, without using up a try."""
+    last_rate_limit_wait_seconds: float = 480
+    """The longest wait; a rate limit after it uses up a try."""
+
+
+READER_RETRY = RetryRules()
+
+Sleep = Callable[[float], Awaitable[None]]
+
+
+def reader_options(
+    system_prompt: str, folder: Path, model: str, schema: JsonObject | None
+) -> ClaudeAgentOptions:
+    """A reader call: no tools, an answer schema when the caller gives one."""
+    return isolated_options(
+        system_prompt=system_prompt,
+        model=model,
+        cwd=folder,
+        extras=SessionExtras(output_schema=schema, max_turns=3),
+    )
+
+
+async def reader_call(
+    prompt: str,
+    *,
+    system_prompt: str,
+    folder: Path,
+    model: str,
+    schema: JsonObject | None = None,
+    stream: MessageStream | None = None,
+    retry: RetryRules = READER_RETRY,
+    sleep: Sleep = asyncio.sleep,
+) -> Answer:
+    """The answer of one tool-less call. Raises `SessionError` when every try failed."""
+    options = reader_options(system_prompt, folder, model, schema)
+    messages = stream or default_stream("reader")
+    # The reader's cost stays a float until `work/proposal.json` may hold an unknown cost: a try
+    # that timed out or a result without a cost adds nothing.
+    cost, failures, error = 0.0, 0, ""
+    rate_limit_wait = retry.first_rate_limit_wait_seconds
+    while failures < retry.tries:
+        try:
+            result = await asyncio.wait_for(
+                _last_result(messages(prompt, options)), retry.timeout_seconds
+            )
+        except TimeoutError:
+            failures, error = failures + 1, f"no answer after {retry.timeout_seconds:g} s"
+            continue
+        except ClaudeSDKError as sdk_error:
+            failures, error = failures + 1, str(sdk_error)
+            continue
+        cost += result.total_cost_usd or 0
+        output = result.structured_output if schema else result.result
+        if not result.is_error and output is not None:
+            return Answer(output, cost)
+        error = result.result or result.subtype
+        if result.api_error_status == 429 and rate_limit_wait <= retry.last_rate_limit_wait_seconds:
+            # Rate limited even after Claude Code's own retries: wait without using up a try.
+            await sleep(rate_limit_wait)
+            rate_limit_wait *= 2
+            continue
+        failures += 1
+    raise SessionError(f"reader call failed: {error}")
+
+
+async def _last_result(messages: AsyncIterator[Message]) -> ResultMessage:
+    result = None
+    try:
+        async for message in messages:
+            if isinstance(message, ResultMessage):
+                result = message
+    except ResultError:
+        # The SDK raises this after the error result it has already yielded, such as a 429; that
+        # result says why the try failed and what it cost.
+        if result is None:
+            raise
+    if result is None:
+        raise ClaudeSDKError("no result message")
+    return result
+
+
+SessionEventKind = Literal["tool_call", "text"]
+SessionEventSink = Callable[[SessionEventKind, str], None]
+"""`on_event(kind, text)`: a tool call with a short description, or a text block."""
+
+
+@dataclass(frozen=True)
+class SessionOutcome:
+    """How a session ended with a result, also an error result."""
+
+    session_id: str
+    reply: str
+    """The result's text, else the session's last text block."""
+    cost_usd: float | None
+    """None when the session ended without saying what it cost."""
+    error: str | None
+    """Why an error result ended the session; None when it succeeded."""
+
+    @property
+    def is_error(self) -> bool:
+        return self.error is not None
+
+
+SKILL_LINK = ".claude/skills/extract-game-components"
+"""Where the extraction session finds the skill, relative to its folder. The session runs the
+script through this relative path, as the skill's test runs did: with an absolute path the model
+starts aliasing it, and the aliased command no longer matches the allowed tool."""
+EXTRACTION_TOOLS = ["Bash", "Read", "Write", "Edit", "Agent"]
+EXTRACTION_BUDGET_USD = 12.0
+"""Only stops a run that loops; a normal run's orchestrator costs a few dollars."""
+
+
+def extraction_options(system_prompt: str, folder: Path, model: str) -> ClaudeAgentOptions:
+    """An extraction session: the setup of the skill's `run.sh` on top of the isolated options,
+    with the guard on its folder."""
+    options = isolated_options(
+        system_prompt=system_prompt,
+        model=model,
+        cwd=folder,
+        extras=SessionExtras(allowed_tools=[f"Bash({SKILL_LINK}/extract.py *)"]),
+    )
+    return replace(
+        options,
+        effort="medium",
+        tools=list(EXTRACTION_TOOLS),
+        # Edit rules cover every file tool.
+        disallowed_tools=["Edit(.claude/**)"],
+        # The skill's test runs ran in auto mode: batch.sh overrides the acceptEdits of run.sh.
+        permission_mode="auto",
+        hooks={"PreToolUse": [guard(folder.resolve())]},
+        max_budget_usd=EXTRACTION_BUDGET_USD,
+        # The subagent of the handover runs in the background and is cut off unless background
+        # tasks are disabled.
+        env={**options.env, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"},
+        extra_args={"safe-mode": None, "no-chrome": None},
+    )
+
+
+async def extraction_session(
+    prompt: str,
+    *,
+    system_prompt: str,
+    folder: Path,
+    model: str,
+    on_event: SessionEventSink | None = None,
+    stream: MessageStream | None = None,
+) -> SessionOutcome:
+    """Runs the extraction session until its final reply.
+
+    Raises `SessionError` when it ends without a result."""
+    options = extraction_options(system_prompt, folder, model)
+    return await _run_session(prompt, options, stream or default_stream("extraction"), on_event)
+
+
+ANALYSIS_TOOLS = ["Bash", "Read", "Write", "Edit"]
+
+
+def analysis_options(
+    system_prompt: str, folder: Path, model: str, resume: str | None = None
+) -> ClaudeAgentOptions:
+    """An analysis session: Claude Code's own system prompt with the caller's text appended, the
+    file and shell tools the kit needs, and the guard on its folder."""
+    options = isolated_options(
+        system_prompt={"type": "preset", "preset": "claude_code", "append": system_prompt},
+        model=model,
+        cwd=folder,
+        extras=SessionExtras(allowed_tools=ANALYSIS_TOOLS),
+    )
+    # No max_budget_usd, unlike the extraction: the kit's runs go to completion.
+    return replace(
+        options,
+        effort="high",
+        tools=list(ANALYSIS_TOOLS),
+        permission_mode="acceptEdits",
+        hooks={"PreToolUse": [guard(folder.resolve())]},
+        env={**options.env, "PYTHONDONTWRITEBYTECODE": "1"},
+        extra_args={"safe-mode": None, "no-chrome": None, "disable-slash-commands": None},
+        resume=resume,
+    )
+
+
+async def analysis_session(
+    prompt: str,
+    *,
+    system_prompt: str,
+    folder: Path,
+    model: str,
+    resume: str | None = None,
+    on_event: SessionEventSink | None = None,
+    stream: MessageStream | None = None,
+) -> SessionOutcome:
+    """Runs a new or resumed analysis session until it ends its turn.
+
+    Raises `SessionError` when it ends without a result."""
+    options = analysis_options(system_prompt, folder, model, resume)
+    return await _run_session(prompt, options, stream or default_stream("analysis"), on_event)
+
+
+async def _run_session(
+    prompt: str,
+    options: ClaudeAgentOptions,
+    stream: MessageStream,
+    on_event: SessionEventSink | None,
+) -> SessionOutcome:
+    """Reads the session's messages, sends its events, and returns how it ended."""
+    reply, result = "", None
+    try:
+        async for message in stream(prompt, options):
+            if isinstance(message, AssistantMessage):
+                reply = _send_blocks(message, on_event) or reply
+            elif isinstance(message, ResultMessage):
+                result = message
+    except ResultError as error:
+        # The SDK raises this after the error result it has already yielded, such as at the usage
+        # limit; that result has what the session cost.
+        if result is None:
+            raise SessionError(f"the session failed: {error}") from error
+    except ClaudeSDKError as error:
+        raise SessionError(f"the session failed: {error}") from error
+    except TimeoutError as error:
+        raise SessionError("the session failed: it timed out") from error
+    if result is None:
+        raise SessionError("the session ended without a result")
+    return SessionOutcome(
+        session_id=result.session_id,
+        reply=result.result or reply,
+        cost_usd=result.total_cost_usd,
+        error=_error_reason(result) if result.is_error else None,
+    )
+
+
+def _send_blocks(message: AssistantMessage, on_event: SessionEventSink | None) -> str:
+    """Sends the message's tool calls and text blocks as events; returns its last text."""
+    text = ""
+    for block in message.content:
+        if isinstance(block, ToolUseBlock) and on_event:
+            on_event("tool_call", describe(block))
+        elif isinstance(block, TextBlock) and block.text.strip():
+            text = block.text.strip()
+            if on_event:
+                on_event("text", text)
+    return text
+
+
+def describe(block: ToolUseBlock) -> str:
+    """A short description of a tool call."""
+    args = block.input
+    if block.name == "Bash":
+        return f"Bash {args.get('description') or args.get('command', '')}".strip()
+    # The model writes the input, so a file path is not always a string.
+    if isinstance(args.get("file_path"), str):
+        return f"{block.name} {Path(args['file_path']).name}"
+    if "description" in args:
+        return f"{block.name} {args['description']}"
+    return block.name
+
+
+def _error_reason(result: ResultMessage) -> str:
+    """Why an error result ended the session: how it ended, the API status and the errors."""
+    # A failed API call ends as subtype "success" with its status instead.
+    how = [result.subtype] if result.subtype != "success" else []
+    if result.api_error_status is not None:
+        how.append(f"API status {result.api_error_status}")
+    reason = "the session failed" + (f" ({', '.join(how)})" if how else "")
+    if result.errors:
+        reason += ": " + "; ".join(result.errors)
+    return reason

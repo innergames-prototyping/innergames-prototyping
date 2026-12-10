@@ -3,9 +3,9 @@
 from fake_results import PROPOSAL, write_results
 
 from app.analysis.session import AnalysisResult
-from app.extraction.reader import RecordedReader
 from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult
+from app.reader import RecordedReader
 from app.settings import Settings
 
 PDFS = {"rules.pdf": b"%PDF-rules", "cards.pdf": b"%PDF-cards"}

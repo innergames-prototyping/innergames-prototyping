@@ -3,8 +3,8 @@
 from fastapi import FastAPI
 
 from .extraction.api import router, runs_router
-from .extraction.reader import ClaudeReader
 from .extraction.runs import RunManager
+from .reader import ClaudeReader
 from .settings import Settings, load_settings
 
 

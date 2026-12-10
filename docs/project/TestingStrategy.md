@@ -65,7 +65,7 @@ The suite replaces Claude in four ways. Use the one that matches the code under 
 
 | Code under test | How the test replaces Claude | Example |
 | --- | --- | --- |
-| A Claude Agent SDK session (extraction skill, analysis) | Give the seam of `claude.py` a recorded or hand-built message stream; do not monkeypatch `query` ([ADR 0015](../decisions/0015-one-claude-session-module.md)). Until #176 builds that seam, tests replace the module's `query` with `monkeypatch`. | Today: `fake_session` in `test_skill.py` |
+| A Claude Agent SDK session or reader call (extraction skill, analysis, `ClaudeReader`) | Give the seam of `claude.py` a recorded or hand-built message stream (the `stream` argument); do not monkeypatch `query` ([ADR 0015](../decisions/0015-one-claude-session-module.md)). `replay_stream` reads a stream file. | `fake_session` in `test_skill.py`, `test_reader_call.py`, `test_recorded_streams.py` |
 | The run manager and the API | Give `RunManager` a fake skill and analysis function, and a `RecordedReader` for the game model proposal. | `test_one_run.py`, `test_checkpoints.py` |
 | Code that starts the `claude` CLI as a process (`extract.py`, `skill_run.sh`) | Put a fake `claude` script first on the `PATH`. It records its arguments and returns a planned answer. | `FakeClaude` in `test_extract_ask.py` |
 | Code that reads a finished run | Point it at a recorded run folder in `backend/tests/recorded/<game>/`. | `test_run_results.py` |
@@ -77,6 +77,8 @@ Shared fake results and answers are in `backend/tests/fake_results.py`. `backend
 Most fake answers are written by hand. That is enough for a test of the control flow: a session that fails, stops at the usage limit, ends without a result or writes no files.
 
 A test that depends on the content of a real answer uses a recorded answer: the output of a real run, stored next to the test. Today only `recorded/lethal-dungeon/results/components.json` comes from a real game. The numbers in `recorded/lethal-dungeon/analysis/out/` are placeholders from the kit's synthetic run.
+
+A message stream of a real session is recorded with `INNERGAMES_RECORD_SESSIONS_DIR` set to a folder: `claude.py` writes one `<kind>-<time>.jsonl` per session or reader call there, and `replay_stream` reads it back. The setting is off by default. A recording holds only what `claude.py` reads: the text and tool calls of the assistant messages, with each text in a tool input cut at 500 characters, and the result with the reader answer whole. A real stream goes in `backend/tests/recorded/sessions/` (ADR 0015); none is there yet. `backend/tests/streams/` has a hand-built file per kind in the same format.
 
 When a prompt or a skill changes, a recorded answer can become out of date. Record a new one in the same pull request, and say in `backend/tests/recorded/README.md` which run it came from.
 

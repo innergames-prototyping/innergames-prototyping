@@ -11,10 +11,10 @@ from fastapi.testclient import TestClient
 
 from app.analysis.kit import KIT
 from app.extraction.headline_file import Headline
-from app.extraction.reader import RecordedReader
 from app.extraction.run_models import RunStatus
 from app.extraction.runs import RunManager
 from app.main import create_app
+from app.reader import RecordedReader
 from app.settings import Settings
 
 RECORDED = Path(__file__).parent / "recorded" / "lethal-dungeon"

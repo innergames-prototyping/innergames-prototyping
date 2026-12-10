@@ -73,7 +73,21 @@ Read [Only with files you trust](#only-with-files-you-trust) first.
 
 Three ways. Run all commands from `backend/`.
 
-**1. Tests.** They never call a real model.
+**1. Checks and tests.** They never call a real model. Run every check (ADR folder pairs, lock file, Ruff lint and format, strict mypy, and pytest) from the repository root:
+
+```
+./scripts/check.sh
+```
+
+To run the checks automatically before every commit, enable the repository hook once per clone (the Nix devshell does this automatically):
+
+```
+git config core.hooksPath .githooks
+```
+
+The hook always blocks game PDFs and `.env` files. It skips the checks with a warning when `uv` or Ruff cannot run, such as in the Nix devshell.
+
+To run only pytest from `backend/`:
 
 ```
 uv run pytest

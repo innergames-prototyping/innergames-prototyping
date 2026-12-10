@@ -4,11 +4,11 @@ import pytest
 from fake_results import PROPOSAL
 from fastapi.testclient import TestClient
 
-from app.extraction.reader import RecordedReader
 from app.extraction.replay import frame
 from app.extraction.run_models import RunEvent, RunStatus
 from app.extraction.runs import RunManager
 from app.main import create_app
+from app.reader import RecordedReader
 from app.settings import Settings
 
 START = datetime(2026, 11, 22, 12, 0, tzinfo=UTC)

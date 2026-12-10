@@ -8,7 +8,8 @@ import asyncio
 import json
 from pathlib import Path
 
-from .session import prepare, run_session
+from .kit import prepare
+from .session import run_session
 
 
 def main() -> int:
@@ -30,7 +31,8 @@ def main() -> int:
             lambda kind, text: print(kind, text[:160], flush=True),
         )
     )
-    print(result.runlog, f"cost_usd={result.cost_usd:.2f}", f"validator={result.validator_exit}")
+    cost = "unknown" if result.cost_usd is None else f"{result.cost_usd:.2f}"
+    print(result.runlog, f"cost_usd={cost}", f"validator={result.validator_exit}")
     return 0 if result.validator_exit == 0 and not result.is_error else 1
 
 

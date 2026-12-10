@@ -29,5 +29,5 @@ The backend in `backend/app/` has four parts: `run/`, `extraction/`, `analysis/`
 
 - The code does not follow these rules yet. One refactor moves the files to `run/` and the shared modules, with no change in behaviour.
 - `run/` gets its own steering and error types, or passes on those of `analysis/`, so the Run API does not import `analysis/`.
-- `RunManager` creates its default `ClaudeReader` itself, so `main.py` does not import `extraction/`. Today `main.py` imports `extraction.reader.ClaudeReader`.
+- `RunManager` creates its default `ClaudeReader` itself, so `main.py` does not import `extraction/`. Today `main.py` imports `ClaudeReader` from the shared `reader.py` (ADR 0015, #176), which these rules allow.
 - `import-linter` is a new development dependency of `backend/`. Its contracts are in `backend/pyproject.toml`. The contracts for `main.py` and the Run API set `allow_indirect_imports = true`; a `forbidden` contract counts indirect imports by default. CI runs it (#112).

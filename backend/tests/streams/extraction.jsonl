@@ -1,0 +1,3 @@
+{"class": "AssistantMessage", "fields": {"content": [{"class": "ToolUseBlock", "fields": {"id": "t1", "name": "Bash", "input": {"command": ".claude/skills/extract-game-components/extract.py render rules.pdf", "description": "Render PDFs to survey sheets"}}}], "model": "opus"}}
+{"class": "AssistantMessage", "fields": {"content": [{"class": "TextBlock", "fields": {"text": "Round 1 done."}}], "model": "opus"}}
+{"class": "ResultMessage", "fields": {"subtype": "success", "duration_ms": 1000, "duration_api_ms": 900, "is_error": false, "num_turns": 2, "session_id": "extraction-sid", "total_cost_usd": 2.5, "result": "Extracted. Estimated cost: 2.50 USD."}}
