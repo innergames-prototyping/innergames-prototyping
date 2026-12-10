@@ -144,8 +144,9 @@ def recording_stream(
 
 
 RECORDED_INPUT_CHARACTERS = 500
-"""A recording cuts each text in a tool call's input to this length. The module reads only the
-start of an input: the short description and the first 300 characters of `events.jsonl`."""
+"""A recording cuts each text in a tool call's input to this length, so a replay keeps the first
+300 characters of `events.jsonl`. A Bash command over this length without a description gives a
+shorter event on replay than in the session."""
 
 RESULT_FIELDS = (
     # The SDK needs these to build the message again.
