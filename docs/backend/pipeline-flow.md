@@ -134,7 +134,7 @@ One Claude Agent SDK session runs the kit in `analysis-pipeline/`. It writes its
 - Tools: `Bash`, `Read`, `Write`, `Edit`, in `acceptEdits` mode with `Bash` allowed. Unlike the extraction, there is no auto mode: every call the guard lets through runs. No user settings, skills or MCP servers.
 - Guard: the extraction's `PreToolUse` hook (`backend/app/guard.py`), for `analysis/` and `/tmp`, because the rules text comes from the uploaded PDFs and the session runs the Python it writes. It is the only check on a tool call. It refuses calls that name a path outside the folder, but it does not see paths that a variable, a symlink or code builds at run time, so a command or script can still reach outside the folder: `cp $HOME/.ssh/id_ed25519 out/k`, `python3 -c "open('../run.json', 'w')"`, or a script written with `Write` and then run. A file copied into `analysis/out/` is served by the files call. Replayed over the one recorded analysis session (the earlier `claude -p` runner, kit v5), it refuses 4 of its 55 tool calls, none of which reaches outside the folder.
 - Input: the `00` and `01` files are read-only, but the session can make them writable again. The run fails when the session changed, added or removed one.
-- Budget: none, unlike the extraction. The kit's runs go to completion (`AB_prompt_instruments_v5.2.md` §1).
+- Budget: none, unlike the extraction. The kit's runs go to completion ([Analysis Kit Instruments v5.2](../project/AnalysisKit-Instruments-v5.2.md) §1, held constant since then).
 
 Run the backend only on a trusted machine: an uploaded PDF can carry instructions, and the analysis session can read and copy anything the backend's user can.
 
