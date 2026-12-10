@@ -197,16 +197,19 @@ class FakeAnalysis:
         self.repair_runlog = repair_runlog
         self.repaired = []
         self.repair_runlogs = []
+        self.total = 0.0
 
     def _result(self, folder, session_id, reply, cost, runlog="RUNLOG: x"):
         exit_code, failing = self.exits.pop(0), self.failing.pop(0)
         if exit_code == 1:
             write_check(folder, failing)
-        return AnalysisResult(session_id, reply, cost, self.is_error, runlog, exit_code)
+        self.total += cost
+        return AnalysisResult(session_id, reply, self.total, self.is_error, runlog, exit_code)
 
     async def analyse(self, results, folder, model, timings, focus, on_event, stop_at_b=False):
         if stop_at_b:
-            return AnalysisResult("sid", "CHECKPOINT B", 1.0, False, None, None, True)
+            self.total = 1.0
+            return AnalysisResult("sid", "CHECKPOINT B", self.total, False, None, None, True)
         return self._result(folder, "sid", "Done", 3.0)
 
     async def resume(self, folder, model, session_id, steering, on_event):
@@ -360,3 +363,56 @@ def test_cancelling_during_a_repair_round_cancels_the_run(tmp_path):
 
     assert (status.state, status.analysis_repair_rounds) == ("cancelled", 1)
     assert events[-1].kind == "run_cancelled"
+
+
+class RunningTotalAnalysis:
+    """Reports cost_usd as the session's running total, as the SDK does on resume."""
+
+    def __init__(self, exits, analyse_cost, resume_cost, repair_cost=0.0):
+        self.exits = list(exits)
+        self.analyse_cost = analyse_cost
+        self.resume_cost = resume_cost
+        self.repair_cost = repair_cost
+
+    async def analyse(self, results, folder, model, timings, focus, on_event, stop_at_b=False):
+        if stop_at_b:
+            return AnalysisResult("sid", "CHECKPOINT B", self.analyse_cost, False, None, None, True)
+        return self._finish(folder, "sid", self.analyse_cost)
+
+    async def resume(self, folder, model, session_id, steering, on_event):
+        return self._finish(folder, session_id, self.resume_cost)
+
+    async def repair(self, folder, model, session_id, failed, on_event, runlog=None):
+        return self._finish(folder, session_id, self.repair_cost, runlog or "RUNLOG: x")
+
+    def _finish(self, folder, session_id, cost, runlog="RUNLOG: x"):
+        exit_code = self.exits.pop(0)
+        if exit_code == 1:
+            write_check(folder, ["M7"])
+        return AnalysisResult(session_id, "Done", cost, False, runlog, exit_code)
+
+
+def test_resumed_session_from_checkpoint_b_counts_its_running_total_once(tmp_path):
+    fake = RunningTotalAnalysis([0], analyse_cost=7.4799, resume_cost=13.9793)
+    runs = manager(tmp_path, fake)
+
+    async def scenario():
+        run_id = runs.start({"a.png": b"x"}, AnalysisRequest(), ["B"]).id
+        await runs.wait()
+        runs.continue_run(run_id)
+        await runs.wait()
+        return runs.get(run_id)
+
+    status = asyncio.run(scenario())
+
+    assert status.state == "done"
+    assert status.analysis_cost_usd == 13.9793
+
+
+def test_a_repair_round_reporting_zero_keeps_the_running_total(tmp_path):
+    fake = RunningTotalAnalysis([1, 0], analyse_cost=13.9793, resume_cost=0.0, repair_cost=0.0)
+
+    status, _ = run_to_end(manager(tmp_path, fake))
+
+    assert (status.state, status.analysis_repair_rounds) == ("done", 1)
+    assert status.analysis_cost_usd == 13.9793

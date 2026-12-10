@@ -199,7 +199,8 @@ class RunPhases(RunStore):
 def _record_session(status: RunStatus, result: AnalysisResult) -> None:
     status.reply = result.reply
     status.analysis_session_id = result.session_id
-    status.analysis_cost_usd += result.cost_usd
+    # cost_usd is the session's running total, so keep the largest value seen.
+    status.analysis_cost_usd = max(status.analysis_cost_usd, result.cost_usd)
     status.analysis_runlog = result.runlog
     status.analysis_validator = result.validator_exit
 

@@ -14,7 +14,7 @@ Every Claude call in the backend goes through the Claude Agent SDK, not through 
 ## Rules
 
 - Do not call `claude -p` or start the Claude CLI as a subprocess.
-- Start every session with the options in `backend/app/claude.py`: it loads nothing from the user's own Claude Code setup.
+- Start every session and reader call through `backend/app/claude.py`, by its kind (ADR 0015): it loads nothing from the user's own Claude Code setup. Do not import `query` or build `ClaudeAgentOptions` elsewhere. `extract.py` of the extraction skill is the exception; a parity test checks its options.
 - Do not require `ANTHROPIC_API_KEY`. With the key set, use it. Without it, use the local Claude Code login.
 
 ## Consequences

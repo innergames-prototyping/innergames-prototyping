@@ -19,9 +19,9 @@ main.py  ->  run/  ->  extraction/, analysis/  ->  shared modules
 | Part | What it holds | May import |
 | --- | --- | --- |
 | `run/` | Run API, `RunManager`, `RunPhases`, `RunStore`, replay, result models, cost sum, work files; later the run orchestrator (#148) | `extraction/`, `analysis/`, shared modules |
-| `extraction/` | Skill session, reader, game model proposal, components file model | Shared modules |
+| `extraction/` | Skill session, game model proposal, components file model | Shared modules |
 | `analysis/` | Analysis kit, analysis session | Shared modules |
-| Shared modules | `claude.py`, `settings.py`, `json_types.py`, `workspace.py`, `events.py` (`EventKind`), `guard.py` (the guard of every session) | Other shared modules |
+| Shared modules | `claude.py`, `settings.py`, `json_types.py`, `workspace.py`, `events.py` (`EventKind`), `guard.py` (the guard of every session), `reader.py` (the reader, ADR 0015) | Other shared modules |
 
 `extraction/` and `analysis/` do not import each other and do not import `run/`. `main.py` and the Run API import only `run/` and the shared modules. For those two, the rule covers direct imports only: the Run API reaches `analysis/` through `RunManager`, and that is allowed. Once #112 adds the check to CI, `import-linter` checks the rules, so a wrong import fails CI and not only review.
 
@@ -39,7 +39,7 @@ main.py  ->  run/  ->  extraction/, analysis/  ->  shared modules
 - `run/` gets its own steering and error types, or passes on those of `analysis/`, so the Run API no longer imports `analysis/`.
 - `RunManager` creates its default `ClaudeReader` itself, so `main.py` no longer imports `extraction/`. Today `main.py` imports `extraction.reader.ClaudeReader` to build the `RunManager`.
 - `import-linter` is a new development dependency of `backend/`. Its contracts are in `backend/pyproject.toml`. The contracts for `main.py` and the Run API set `allow_indirect_imports = true`, because by default a `forbidden` contract also counts indirect imports. CI runs it from #112 on. Until then, review checks the rules.
-- The review in #162 can still change the parts. A change to a boundary needs a new ADR.
+- The review in #162 can still change the parts. A change to a boundary needs a new ADR. PR #157 moved the guard, and ADR 0015 moves the reader, from `extraction/` to the shared modules.
 
 ## Sources
 
