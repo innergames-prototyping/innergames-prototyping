@@ -8,7 +8,8 @@ import asyncio
 import json
 from pathlib import Path
 
-from .session import prepare, run_session
+from .kit import prepare
+from .session import run_session
 
 
 def main() -> int:

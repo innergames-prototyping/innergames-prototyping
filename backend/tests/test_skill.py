@@ -4,7 +4,7 @@ import re
 import shutil
 import stat
 import subprocess
-from dataclasses import fields
+from dataclasses import fields, replace
 from pathlib import Path
 
 import pytest
@@ -150,7 +150,9 @@ def test_the_session_gets_the_prompt_of_the_skills_test_runs():
 def test_the_session_starts_claude_as_run_sh_does(tmp_path):
     folder, argv = run_sh_argv(tmp_path)
     options = session_options(folder, "opus")
-    command = SubprocessCLITransport(prompt=PROMPT, options=options)._build_command()
+    command = SubprocessCLITransport(
+        prompt=PROMPT, options=replace(options, cli_path="claude")
+    )._build_command()
     run_sh, sdk = cli_flags(argv), cli_flags(command[1:])
 
     differs = {
@@ -306,6 +308,22 @@ def test_the_guard_finds_the_session_files_where_claude_code_keeps_them(monkeypa
     assert claude_projects(Path("/srv/runs/20261201-083000_a.b/work/skill")) == Path(
         "/srv/claude/projects/-srv-runs-20261201-083000-a-b-work-skill"
     )
+
+
+@pytest.mark.parametrize(
+    "hook_input",
+    [
+        {"tool_name": "Read", "tool_input": "/etc/passwd"},
+        {"tool_name": "Read", "tool_input": None},
+        {"tool_name": None, "tool_input": {"file_path": "/etc/passwd"}},
+    ],
+)
+def test_the_guard_denies_a_tool_call_it_cannot_read(tmp_path, hook_input):
+    import asyncio
+
+    [matcher] = session_options(tmp_path, "opus").hooks["PreToolUse"]
+    answer = asyncio.run(matcher.hooks[0](hook_input, "t1", {"signal": None}))
+    assert answer["hookSpecificOutput"]["permissionDecision"] == "deny"
 
 
 def test_the_session_runs_every_tool_call_past_the_guard(tmp_path):

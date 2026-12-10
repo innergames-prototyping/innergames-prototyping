@@ -26,7 +26,10 @@ class AnalysisError(Exception):
 
 def kit_version(kit: Path = KIT) -> str:
     """The version the kit's hash list names, such as `v5.2`."""
-    return json.loads((kit / "tools" / "kit_hashes.json").read_text())["kit"]
+    version = json.loads((kit / "tools" / "kit_hashes.json").read_text())["kit"]
+    if not isinstance(version, str):
+        raise AnalysisError("kit_hashes.json 'kit' field is not a string")
+    return version
 
 
 def verify_kit(kit: Path = KIT) -> list[Path]:

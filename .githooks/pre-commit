@@ -1,10 +1,12 @@
 #!/bin/sh
 # Blocks files that must never enter git: game PDFs (client material, see the
 # legal agreements in docs/team/INNERGAMES-Meeting-Notes.md) and local env files.
+# Then runs the repository check script, if its tools can start on this machine.
 # Enable once per clone: git config core.hooksPath .githooks
 # (the nix devshell does this for you).
+set -eu
 
-blocked=$(git diff --cached --name-only --diff-filter=ACMR | grep -iE '\.pdf$|(^|/)\.env(\..+)?$' | grep -vE '(^|/)\.env\.example$')
+blocked=$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR | grep -iE '\.pdf$|(^|/)\.env(\..+)?$' | grep -vE '(^|/)\.env\.example$' || true)
 
 if [ -n "$blocked" ]; then
 	echo "pre-commit: these files must not be committed:" >&2
@@ -13,3 +15,13 @@ if [ -n "$blocked" ]; then
 	echo "Unstage them with: git restore --staged <file>" >&2
 	exit 1
 fi
+
+ROOT=$(git rev-parse --show-toplevel)
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
+# The Nix devshell has no uv, and on NixOS the Ruff binary that uv downloads does
+# not start. Failing here would push people to --no-verify, which skips the guard above.
+if ! (cd "$ROOT/backend" && uv run --frozen ruff --version) >/dev/null 2>&1; then
+	echo "pre-commit: skipped scripts/check.sh, because uv or Ruff cannot run here." >&2
+	exit 0
+fi
+exec "$ROOT/scripts/check.sh"
