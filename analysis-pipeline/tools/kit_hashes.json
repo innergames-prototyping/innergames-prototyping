@@ -34,8 +34,8 @@
       "sha256": "bab86335bc4ced9a90082e96dff43ad11e5ac12b01630db508714234ea43e423"
     },
     "00i_check_outputs.py": {
-      "bytes": 78128,
-      "sha256": "bfbc95257dbe5743bad15a5ef8843bbed99cca827e6298cfc92609e108f529fa"
+      "bytes": 77993,
+      "sha256": "d688894d95e2eca283869cad85766d2e7bb04f2c004708296d6bb28b7fd90232"
     }
   },
   "note": "DRAFT, not frozen. Brief v5.3, contract v2.4, output check 1.5 (00i_check_outputs.py, the one source of the validator). Player counts and targets come from the rules; no names or examples from a specific game; the run runs the output check itself before it finishes."
