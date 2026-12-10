@@ -14,7 +14,8 @@ SUBJECT_RE = re.compile(
 )
 ATTRIBUTION_RE = re.compile(
     r"^\W*(?:(?:co-authored-by|claude-session):"
-    r"|generated (?:with|by) \[?(?:claude|codex|chatgpt|copilot|gemini|cursor)\b)",
+    r"|(?:generated (?:with|by|using)|written by|(?:generated|assisted)-by:) "
+    r"\[?(?:claude|codex|chatgpt|copilot|gemini|cursor)\b)",
     re.IGNORECASE | re.MULTILINE,
 )
 BREAKING_FOOTER_RE = re.compile(r"^BREAKING[ -]CHANGE:\s+\S", re.MULTILINE)
