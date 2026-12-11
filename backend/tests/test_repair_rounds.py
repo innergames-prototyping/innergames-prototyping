@@ -188,13 +188,17 @@ async def skill(ws, settings, on_event):
 class FakeAnalysis:
     """A session whose output check gives `exits[0]`, then `exits[1]`, ... per repair round.
 
-    Each exit 1 writes a `check.json` with the ids in `failing` of that round at FAIL."""
+    Each exit 1 writes a `check.json` with the ids in `failing` of that round at FAIL. Each round
+    writes `check_log`, when given, to `check.log`."""
 
-    def __init__(self, exits, failing=None, is_error=False, repair_runlog="RUNLOG: x"):
+    def __init__(
+        self, exits, failing=None, is_error=False, repair_runlog="RUNLOG: x", check_log=None
+    ):
         self.exits = list(exits)
         self.failing = list(failing or [["M7", "H7"]] * len(self.exits))
         self.is_error = is_error
         self.repair_runlog = repair_runlog
+        self.check_log = check_log
         self.repaired = []
         self.repair_runlogs = []
         self.total = 0.0
@@ -203,6 +207,9 @@ class FakeAnalysis:
         exit_code, failing = self.exits.pop(0), self.failing.pop(0)
         if exit_code == 1:
             write_check(folder, failing)
+        if self.check_log is not None:
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "check.log").write_text(self.check_log)
         self.total += cost
         return AnalysisResult(session_id, reply, self.total, self.is_error, runlog, exit_code)
 
@@ -303,6 +310,19 @@ def test_exit_2_or_a_session_error_fails_the_run_without_repair(
     assert (status.state, status.analysis_repair_rounds, status.error) == ("failed", 0, error)
     assert fake.repaired == []
     assert repair_events(events) == []
+
+
+def test_a_crashed_validator_puts_the_last_line_of_its_stderr_in_the_run_error(tmp_path):
+    crash = (
+        "ERROR: the checker itself crashed (AttributeError: 'list' object has no attribute 'get')"
+    )
+    fake = FakeAnalysis(
+        [2], check_log=f"Checking: out\nTraceback (most recent call last):\n\n{crash}\n\n"
+    )
+
+    status, _ = run_to_end(manager(tmp_path, fake))
+
+    assert (status.state, status.error) == ("failed", f"the kit's validator gave exit 2: {crash}")
 
 
 def test_output_that_passes_first_gets_no_repair_round(tmp_path):
