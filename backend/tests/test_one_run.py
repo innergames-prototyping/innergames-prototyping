@@ -4,6 +4,7 @@ import json
 import pytest
 from fake_results import PROPOSAL, write_results
 from fastapi.testclient import TestClient
+from pdfs import pdf_bytes
 
 from app.analysis.session import AnalysisError, AnalysisResult
 from app.extraction.reader import RecordedReader
@@ -98,7 +99,7 @@ def test_api_refuses_wrong_designer_numbers_with_422(tmp_path):
         for timings in ('{"schema": "other"}', "not json", "[]"):
             response = client.post(
                 "/api/v1/runs",
-                files=[("files", ("a.pdf", b"%PDF-x"))],
+                files=[("files", ("a.pdf", pdf_bytes()))],
                 data={"timings": timings},
             )
             assert response.status_code == 422
@@ -112,7 +113,7 @@ def test_api_starts_one_run_and_reports_it(tmp_path):
     with TestClient(create_app(runs.settings, runs)) as client:
         response = client.post(
             "/api/v1/runs",
-            files=[("files", ("a.pdf", b"%PDF-x"))],
+            files=[("files", ("a.pdf", pdf_bytes()))],
             data={"focus": json.dumps(focus)},
         )
         assert response.status_code == 201

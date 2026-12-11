@@ -1,6 +1,7 @@
 """Shared helpers for the reuse tests: a manager with a counting skill and analysis."""
 
 from fake_results import PROPOSAL, write_results
+from pdfs import pdf_bytes
 
 from app.analysis.session import AnalysisResult
 from app.extraction.reader import RecordedReader
@@ -8,7 +9,7 @@ from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult
 from app.settings import Settings
 
-PDFS = {"rules.pdf": b"%PDF-rules", "cards.pdf": b"%PDF-cards"}
+PDFS = {"rules.pdf": pdf_bytes(1), "cards.pdf": pdf_bytes(2)}
 
 
 class Fakes:

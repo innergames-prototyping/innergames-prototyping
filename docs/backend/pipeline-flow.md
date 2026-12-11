@@ -28,7 +28,7 @@ flowchart TD
     validate -- "exit 1 after 2 repair rounds, or exit 2" --> failed["failed"]
 ```
 
-Uploads must be real PDFs (a `.pdf` name and a `%PDF-` start); any other file gets a 400, as do PNG and JPG files. Any step can end in `failed`. `POST /api/v1/runs/{id}/cancel` ends a running or waiting run as `cancelled`. A run that was `running` when the backend stopped becomes `interrupted`.
+Uploads are PDFs, images and plain-text files. The skill reads PDFs only, so the session folder gets each image as a page at 300 dpi and each text file as pages of text in Courier. An upload the extraction can't read gets a 400 that names it and says why: a damaged or password-protected PDF, a damaged image, a text file that is empty, isn't UTF-8 or has characters outside Windows-1252, or any other file. Any step can end in `failed`. `POST /api/v1/runs/{id}/cancel` ends a running or waiting run as `cancelled`. A run that was `running` when the backend stopped becomes `interrupted`.
 
 ## Run states
 
@@ -50,9 +50,9 @@ A waiting run frees the one-run slot and survives a restart. `continue` returns 
 
 A run with an analysis does no extraction when an earlier run already extracted the same PDFs (ADR 0014). Code: `backend/app/extraction/reuse.py`.
 
-- Key: a hash of the PDF contents (file names and order ignored), the skill version and the orchestrator model (`INNERGAMES_AGENT_MODEL`). Every run on PDFs records it in `run.json` as `extraction_key`, also a run of `POST /api/v1/extractions`.
+- Key: a hash of the contents of the uploads (file names and order ignored), the skill version and the orchestrator model (`INNERGAMES_AGENT_MODEL`). Every run on uploads records it in `run.json` as `extraction_key`, also a run of `POST /api/v1/extractions`.
 - Source run: a run with the same key, a recorded `skill_version` and `agent_model`, and `results/rules.md` and `results/components.json`. Its extraction finished and it went past checkpoint A if it had one: it is in the analysis phase, or it is `done`. How its analysis ended does not matter. A run that waits at A, or whose extraction failed or was cancelled, is never a source run.
-- A run with `skill_version` and `agent_model` but no `extraction_key`, saved before keys were recorded, gets its key from the PDFs in its `input/`.
+- A run with `skill_version` and `agent_model` but no `extraction_key`, saved before keys were recorded, gets its key from the uploads in its `input/`.
 - Choice: a run whose files a person replaced at checkpoint A first (`corrected_at_a` in `run.json`), then the newest.
 - Reuse: the run copies `rules.md` and `components.json` of the source run to its own `results/`, records `source_run` and adds an `extraction_reused` event. It does not copy `game_model_v1.json` and does not save the uploaded PDFs, so its `input/` is empty and `reader_model` is not set. `files` lists the names of the uploads.
 - Checkpoint A: a run that reuses and has `A` in `verify` waits at A with the copied files. Replaced files change only its own copy. Such a run is a source run only when its files were corrected at A. `POST /api/v1/runs/analysis` still refuses `A`.
@@ -70,7 +70,7 @@ The extraction is the `extract-game-components` skill in `.claude/skills/`, run 
 - Tools: `Bash`, `Read`, `Write`, `Edit` and `Agent`, in Claude Code's auto mode as in the skill's test runs (`batch.sh` starts `run.sh` with `--permission-mode auto`): `extract.py` is always allowed, and auto mode decides on other commands. File tools are denied in `.claude/`. No user settings, skills or MCP servers.
 - Guard: a `PreToolUse` hook denies every tool call of the session and its subagent that names a path outside `work/skill/` and `/tmp`, or uses `cd` without a folder, and every call it can't check, because the uploaded PDFs can carry instructions and the API serves the run folder. Paths that code or variables build at run time are left to auto mode. `Read` and `Bash` may also open the session's own tool output that Claude Code saved in its `projects` folder. Replayed over 34 of the skill's test runs, it refuses 14 of their 2431 tool calls.
 - Budget: 12 dollars, which only stops a run that loops.
-- Folder: `work/skill/` of the run, with a copy of the PDFs and a read-only copy of the skill. Its `results/rules.txt` and `results/components.json` are copied to the run's `results/` as `rules.md` and `components.json`.
+- Folder: `work/skill/` of the run, with the uploads as PDFs (`board.png` becomes `board.png.pdf`) and a read-only copy of the skill. Its `results/rules.txt` and `results/components.json` are copied to the run's `results/` as `rules.md` and `components.json`.
 
 ```mermaid
 sequenceDiagram
@@ -136,7 +136,7 @@ One Claude Agent SDK session runs the kit in `analysis-pipeline/`. It writes its
 - Input: the `00` and `01` files are read-only, but the session can make them writable again. The run fails when the session changed, added or removed one.
 - Budget: none, unlike the extraction. The kit's runs go to completion (`AB_prompt_instruments_v5.2.md` §1).
 
-Run the backend only on a trusted machine: an uploaded PDF can carry instructions, and the analysis session can read and copy anything the backend's user can.
+Run the backend only on a trusted machine: an uploaded file can carry instructions, and the analysis session can read and copy anything the backend's user can.
 
 ```mermaid
 flowchart LR
@@ -235,7 +235,7 @@ A finished run is its own recording: `run.json`, `events.jsonl` and the output f
   run.json               status
   events.jsonl           events of the whole run
   analysis_request.json  timings and focus from the start
-  input/                 uploaded PDFs; empty when the run reuses an extraction
+  input/                 uploaded files; empty when the run reuses an extraction
   work/skill/            the skill session: PDFs, skill copy, its work/ and results/; not when the run reuses
   work/proposal.json     cost of the game model proposal; not when the run reuses
   results/               rules.md, components.json, game_model_v1.json; no game_model_v1.json when the run reuses

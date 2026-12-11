@@ -16,7 +16,7 @@ Agent SDK instead of `claude -p`. One more model call then proposes the game mod
 ## Only with files you trust
 
 The backend has a model write and run code on this machine, as your user, steered by the files you
-give it: the uploaded PDFs, the files you replace at checkpoint A, and the answers and note at
+give it: the uploaded files, the files you replace at checkpoint A, and the answers and note at
 checkpoint B. That code can read and change any file your user can, and reach the network. This holds
 for the server and for `python -m app.extraction` and `python -m app.analysis` alike. A guard
 (`app/extraction/guard.py`) checks only the paths a tool call names, not the ones code builds at run
@@ -115,8 +115,12 @@ curl http://127.0.0.1:8000/api/v1/extractions/<id>/files/results/rules.md
 curl -X POST http://127.0.0.1:8000/api/v1/extractions/<id>/cancel
 ```
 
-Only PDF files (a `.pdf` that is a real PDF) are accepted, since the skill reads PDFs only; otherwise
-the answer is 400 and names the refused files. A second upload while a run is running gives 409. The state of a run is
+PDFs, images (PNG, JPG, WebP and any other format Pillow reads) and plain-text files are accepted.
+The skill reads PDFs only, so it gets each image as a page at 300 dpi and each text file as pages
+of text. A file the extraction can't read, such as a damaged or password-protected PDF, is refused
+before the run starts: the answer is 400 and names each refused file with the reason. Text in a
+text file must be UTF-8 and use only the characters of Windows-1252 (the PDF's standard font),
+which covers English, Dutch and the other Western European languages. A second upload while a run is running gives 409. The state of a run is
 `running`, `done`, `failed`, `cancelled` or `interrupted` (the backend stopped during the run).
 
 ## Run folder
@@ -126,8 +130,8 @@ the answer is 400 and names the refused files. A second upload while a run is ru
 ```
 run.json        status of the run
 events.jsonl    every tool call and text block of the skill session
-input/          the uploaded PDFs
-work/skill/     the skill session's folder: a copy of the PDFs, a read-only copy of the skill,
+input/          the uploaded files
+work/skill/     the skill session's folder: the uploads as PDFs, a read-only copy of the skill,
                 and what the skill makes in work/ (config.json, renders, crops, reads,
                 review.html with each rules region beside its text) and results/
 work/proposal.json   the cost of the game model proposal

@@ -51,7 +51,7 @@ class RunStatus(BaseModel):
     source_run: str | None = None
     """The earlier run whose extraction results this run uses instead of its own extraction."""
     extraction_key: str | None = None
-    """Hash of the PDF contents, skill version and orchestrator model (`reuse.extraction_key`).
+    """Hash of the upload contents, skill version and orchestrator model (`reuse.extraction_key`).
     None in runs that do only the analysis, and in runs saved before keys were recorded."""
     corrected_at_a: datetime | None = None
     """When a person replaced `rules.md` or `components.json` at checkpoint A."""

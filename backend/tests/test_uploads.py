@@ -1,0 +1,104 @@
+import re
+
+import pypdfium2 as pdfium
+import pytest
+from pdfs import PASSWORD_PROTECTED, pdf_bytes, png
+
+from app.extraction.skill import prepare
+from app.extraction.workspace import (
+    TEXT_LINES_PER_PAGE,
+    UnreadableFileError,
+    Workspace,
+    as_pdf,
+    refused_files,
+)
+
+
+def pages(data: bytes) -> list[pdfium.PdfPage]:
+    return list(pdfium.PdfDocument(data))
+
+
+def page_text(page: pdfium.PdfPage) -> str:
+    return page.get_textpage().get_text_range()
+
+
+def test_a_readable_pdf_is_kept_as_it_is():
+    data = pdf_bytes(2)
+
+    assert as_pdf("rules.pdf", data) == data
+
+
+@pytest.mark.parametrize(
+    ("name", "data", "reason"),
+    [
+        ("rules.pdf", PASSWORD_PROTECTED, "the PDF is password-protected"),
+        ("rules.pdf", pdf_bytes()[:200], "the PDF is damaged or not a PDF"),
+        ("rules.pdf", b"Shuffle the deck.", "the PDF is damaged or not a PDF"),
+        ("board.png", png()[:100], "the image is damaged"),
+        ("data.bin", b"\x00\x01\x02", "not a PDF, an image or a UTF-8 text file"),
+        ("rules.txt", b"\xff\xfe broken", "not a PDF, an image or a UTF-8 text file"),
+        ("rules.txt", b" \n\t\n", "the text file is empty"),
+        ("rules.txt", "Zasady gry: łódź".encode(), "a character the PDF font lacks ('ł')"),
+    ],
+)
+def test_an_unreadable_upload_is_refused_with_the_reason(name, data, reason):
+    with pytest.raises(UnreadableFileError, match=re.escape(reason)):
+        as_pdf(name, data)
+
+
+def test_refused_files_names_only_the_unreadable_uploads():
+    uploads = [("rules.pdf", pdf_bytes()), ("locked.pdf", PASSWORD_PROTECTED)]
+
+    assert refused_files(uploads) == {"locked.pdf": "the PDF is password-protected"}
+
+
+def test_an_image_becomes_one_page_at_300_dpi_on_white():
+    (page,) = pages(as_pdf("board.png", png(600, 300)))
+
+    assert page.get_size() == pytest.approx((144, 72))
+    image = page.render(scale=300 / 72).to_pil().convert("RGB")
+    assert image.getpixel((10, 150)) == (255, 255, 255)
+    assert image.getpixel((590, 150)) == (255, 0, 0)
+
+
+def test_a_photo_is_turned_the_way_its_exif_data_says():
+    (page,) = pages(as_pdf("card.png", png(600, 300, orientation=6)))
+
+    assert page.get_size() == pytest.approx((72, 144))
+
+
+def test_a_text_file_becomes_pages_with_its_text():
+    text = "Spelregels: één kaart per beurt — €5\n\n" + "word " * 30 + "\nlast line"
+
+    (page,) = pages(as_pdf("rules.txt", text.encode()))
+
+    lines = page_text(page).splitlines()
+    assert lines[0] == "Spelregels: één kaart per beurt — €5"
+    assert lines[-1] == "last line"
+    assert all(len(line) <= 80 for line in lines)
+
+
+def test_a_long_text_file_goes_on_to_the_next_page():
+    text = "\n".join(f"line {number}" for number in range(TEXT_LINES_PER_PAGE + 1))
+
+    first, second = pages(as_pdf("rules.txt", text.encode()))
+
+    assert page_text(second).strip() == f"line {TEXT_LINES_PER_PAGE}"
+    assert f"line {TEXT_LINES_PER_PAGE - 1}" in page_text(first)
+
+
+def test_the_skill_folder_gets_every_upload_as_a_pdf(ws: Workspace):
+    rules = pdf_bytes()
+    (ws.input / "rules.pdf").write_bytes(rules)
+    (ws.input / "board.png").write_bytes(png())
+    (ws.input / "notes.txt").write_bytes(b"Shuffle the deck.")
+
+    workdir = prepare(ws)
+
+    assert sorted(path.name for path in workdir.iterdir() if path.is_file()) == [
+        "board.png.pdf",
+        "notes.txt.pdf",
+        "rules.pdf",
+    ]
+    assert (workdir / "rules.pdf").read_bytes() == rules
+    assert "Shuffle the deck." in page_text(pages((workdir / "notes.txt.pdf").read_bytes())[0])
