@@ -100,8 +100,10 @@ class RunPhases(RunStore):
         finally:
             if status.state != "waiting":
                 status.finished = now()
-            self._save(workspace, status)
-            self._active_id = None
+            try:
+                self._save(workspace, status)
+            finally:
+                self._active_id = None
 
     async def _run_extraction(
         self, workspace: Workspace, status: RunStatus, on_event: EventSink
