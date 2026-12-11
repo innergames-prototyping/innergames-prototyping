@@ -1,0 +1,495 @@
+{
+ "game": {
+  "title": "Lethal Dungeon",
+  "credits": [
+   "Authored by Ámilie Minerva van Heusden - Version 1.1.2"
+  ]
+ },
+ "component_kinds": [
+  {
+   "id": "map_tile",
+   "name": "Map Tile",
+   "fields": [
+    {
+     "name": "tile_shape",
+     "type": "enum",
+     "enum_values": [
+      "Cross",
+      "T-junction",
+      "Corner",
+      "Straight",
+      "Dead end"
+     ],
+     "description": "corridor shape by its openings: Cross 4, T-junction 3, Corner 2 adjacent, Straight 2 opposite, Dead end 1"
+    }
+   ],
+   "back": null
+  },
+  {
+   "id": "token",
+   "name": "Token",
+   "fields": [
+    {
+     "name": "token_type",
+     "type": "enum",
+     "enum_values": [
+      "Player",
+      "HP",
+      "Charge",
+      "Regular Scrap",
+      "Large Scrap",
+      "Monster",
+      "Lightning",
+      "Turret"
+     ],
+     "description": "the token's name as listed in the rules' Game Pieces list"
+    }
+   ],
+   "back": null
+  },
+  {
+   "id": "marker",
+   "name": "Marker",
+   "fields": [
+    {
+     "name": "marker_type",
+     "type": "enum",
+     "enum_values": [
+      "Exploration",
+      "Risky Jump",
+      "Spike Trap",
+      "Entrance",
+      "Exit",
+      "Firexit"
+     ],
+     "description": "the marker's name as listed in the rules' Game Pieces list"
+    }
+   ],
+   "back": null
+  },
+  {
+   "id": "player_card",
+   "name": "Player Card",
+   "fields": [
+    {
+     "name": "item",
+     "type": "enum",
+     "enum_values": [
+      "Shovel",
+      "Torch",
+      "Teleporter",
+      "Backpack"
+     ],
+     "description": "the item printed on the card, as named in the rules' Items section"
+    },
+    {
+     "name": "colour",
+     "type": "enum",
+     "enum_values": [
+      "Red",
+      "Green",
+      "Yellow",
+      "Blue"
+     ],
+     "description": "the colour printed after the item's name in the rules' Items section"
+    }
+   ],
+   "back": null
+  },
+  {
+   "id": "die",
+   "name": "Six-sided Die",
+   "fields": [],
+   "back": null
+  },
+  {
+   "id": "room_card",
+   "name": "Room Card",
+   "fields": [
+    {
+     "name": "card_type",
+     "type": "enum",
+     "enum_values": [
+      "Monster Card",
+      "Regular Scrap Card",
+      "Large Scrap Card",
+      "Column Shift Card",
+      "Row Shift Card",
+      "Tile Swap Card",
+      "Landmine",
+      "Risky Jump Card",
+      "Spike Trap Card",
+      "Fog Card",
+      "Fire Exit Card"
+     ],
+     "description": "the card's name as printed in the rules' Room Cards section"
+    }
+   ],
+   "back": null
+  },
+  {
+   "id": "round_card",
+   "name": "Round Card",
+   "fields": [
+    {
+     "name": "card_type",
+     "type": "enum",
+     "enum_values": [
+      "Vertical Shift Card",
+      "Horizontal Shift Card",
+      "Swap Tiles Card",
+      "Monster Rush",
+      "Lightning Storm",
+      "Turret"
+     ],
+     "description": "the card's name as printed in the rules' Round End Cards section"
+    }
+   ],
+   "back": null
+  },
+  {
+   "id": "coin",
+   "name": "Coin",
+   "fields": [],
+   "back": null
+  }
+ ],
+ "components": [
+  {
+   "fields": {
+    "tile_shape": "Cross"
+   },
+   "kind": "map_tile",
+   "title": "Map Tiles",
+   "count": 8
+  },
+  {
+   "fields": {
+    "tile_shape": "T-junction"
+   },
+   "kind": "map_tile",
+   "title": "Map Tiles",
+   "count": 10
+  },
+  {
+   "fields": {
+    "tile_shape": "Corner"
+   },
+   "kind": "map_tile",
+   "title": "Map Tiles",
+   "count": 9
+  },
+  {
+   "fields": {
+    "tile_shape": "Straight"
+   },
+   "kind": "map_tile",
+   "title": "Map Tiles",
+   "count": 6
+  },
+  {
+   "fields": {
+    "tile_shape": "Dead end"
+   },
+   "kind": "map_tile",
+   "title": "Map Tiles",
+   "count": 3
+  },
+  {
+   "fields": {
+    "token_type": "Player"
+   },
+   "kind": "token",
+   "title": "Player Tokens",
+   "count": 4
+  },
+  {
+   "fields": {
+    "token_type": "HP"
+   },
+   "kind": "token",
+   "title": "HP Tokens",
+   "count": 12
+  },
+  {
+   "fields": {
+    "token_type": "Charge"
+   },
+   "kind": "token",
+   "title": "Charge Tokens",
+   "count": 12
+  },
+  {
+   "fields": {
+    "token_type": "Regular Scrap"
+   },
+   "kind": "token",
+   "title": "Regular Scrap Tokens",
+   "count": 20
+  },
+  {
+   "fields": {
+    "token_type": "Large Scrap"
+   },
+   "kind": "token",
+   "title": "Large Scrap Tokens",
+   "count": 4
+  },
+  {
+   "fields": {
+    "token_type": "Monster"
+   },
+   "kind": "token",
+   "title": "Monster Tokens",
+   "count": 12
+  },
+  {
+   "fields": {
+    "token_type": "Lightning"
+   },
+   "kind": "token",
+   "title": "Lightning Tokens",
+   "count": 4
+  },
+  {
+   "fields": {
+    "token_type": "Turret"
+   },
+   "kind": "token",
+   "title": "Turret Tokens",
+   "count": 2
+  },
+  {
+   "fields": {
+    "marker_type": "Exploration"
+   },
+   "kind": "marker",
+   "title": "Exploration Markers",
+   "count": 36
+  },
+  {
+   "fields": {
+    "marker_type": "Risky Jump"
+   },
+   "kind": "marker",
+   "title": "Risky Jump Markers",
+   "count": 2
+  },
+  {
+   "fields": {
+    "marker_type": "Spike Trap"
+   },
+   "kind": "marker",
+   "title": "Spike Trap Markers",
+   "count": 2
+  },
+  {
+   "fields": {
+    "marker_type": "Entrance"
+   },
+   "kind": "marker",
+   "title": "Entrance Marker",
+   "count": 1
+  },
+  {
+   "fields": {
+    "marker_type": "Exit"
+   },
+   "kind": "marker",
+   "title": "Exit Marker",
+   "count": 1
+  },
+  {
+   "fields": {
+    "marker_type": "Firexit"
+   },
+   "kind": "marker",
+   "title": "Firexit Marker",
+   "count": 1
+  },
+  {
+   "fields": {
+    "colour": "Red",
+    "item": "Shovel"
+   },
+   "kind": "player_card",
+   "title": "Player Cards",
+   "count": 1
+  },
+  {
+   "fields": {
+    "colour": "Green",
+    "item": "Torch"
+   },
+   "kind": "player_card",
+   "title": "Player Cards",
+   "count": 1
+  },
+  {
+   "fields": {
+    "colour": "Yellow",
+    "item": "Teleporter"
+   },
+   "kind": "player_card",
+   "title": "Player Cards",
+   "count": 1
+  },
+  {
+   "fields": {
+    "colour": "Blue",
+    "item": "Backpack"
+   },
+   "kind": "player_card",
+   "title": "Player Cards",
+   "count": 1
+  },
+  {
+   "fields": {},
+   "kind": "die",
+   "title": "six-sided Dice",
+   "count": 2
+  },
+  {
+   "fields": {},
+   "kind": "coin",
+   "title": "Coin",
+   "count": 1
+  },
+  {
+   "fields": {
+    "card_type": "Monster Card"
+   },
+   "kind": "room_card",
+   "title": "Monster Card",
+   "count": 8
+  },
+  {
+   "fields": {
+    "card_type": "Regular Scrap Card"
+   },
+   "kind": "room_card",
+   "title": "Regular Scrap Card",
+   "count": 20
+  },
+  {
+   "fields": {
+    "card_type": "Large Scrap Card"
+   },
+   "kind": "room_card",
+   "title": "Large Scrap Card",
+   "count": 4
+  },
+  {
+   "fields": {
+    "card_type": "Column Shift Card"
+   },
+   "kind": "room_card",
+   "title": "Column Shift Card",
+   "count": 2
+  },
+  {
+   "fields": {
+    "card_type": "Row Shift Card"
+   },
+   "kind": "room_card",
+   "title": "Row Shift Card",
+   "count": 2
+  },
+  {
+   "fields": {
+    "card_type": "Tile Swap Card"
+   },
+   "kind": "room_card",
+   "title": "Tile Swap Card",
+   "count": 4
+  },
+  {
+   "fields": {
+    "card_type": "Landmine"
+   },
+   "kind": "room_card",
+   "title": "Landmine",
+   "count": 3
+  },
+  {
+   "fields": {
+    "card_type": "Risky Jump Card"
+   },
+   "kind": "room_card",
+   "title": "Risky Jump Card",
+   "count": 3
+  },
+  {
+   "fields": {
+    "card_type": "Spike Trap Card"
+   },
+   "kind": "room_card",
+   "title": "Spike Trap Card",
+   "count": 2
+  },
+  {
+   "fields": {
+    "card_type": "Fog Card"
+   },
+   "kind": "room_card",
+   "title": "Fog Card",
+   "count": 1
+  },
+  {
+   "fields": {
+    "card_type": "Fire Exit Card"
+   },
+   "kind": "room_card",
+   "title": "Fire Exit Card",
+   "count": 1
+  },
+  {
+   "fields": {
+    "card_type": "Vertical Shift Card"
+   },
+   "kind": "round_card",
+   "title": "Vertical Shift Card",
+   "count": 2
+  },
+  {
+   "fields": {
+    "card_type": "Horizontal Shift Card"
+   },
+   "kind": "round_card",
+   "title": "Horizontal Shift Card",
+   "count": 2
+  },
+  {
+   "fields": {
+    "card_type": "Swap Tiles Card"
+   },
+   "kind": "round_card",
+   "title": "Swap Tiles Card",
+   "count": 2
+  },
+  {
+   "fields": {
+    "card_type": "Monster Rush"
+   },
+   "kind": "round_card",
+   "title": "Monster Rush",
+   "count": 2
+  },
+  {
+   "fields": {
+    "card_type": "Lightning Storm"
+   },
+   "kind": "round_card",
+   "title": "Lightning Storm",
+   "count": 2
+  },
+  {
+   "fields": {
+    "card_type": "Turret"
+   },
+   "kind": "round_card",
+   "title": "Turret",
+   "count": 2
+  }
+ ]
+}

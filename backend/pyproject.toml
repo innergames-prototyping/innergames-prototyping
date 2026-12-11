@@ -1,0 +1,48 @@
+[project]
+name = "innergames-backend"
+version = "0.1.0"
+description = "Local backend that turns board game prototype PDFs into a game model."
+requires-python = ">=3.13"
+dependencies = [
+    "claude-agent-sdk>=0.2.180",
+    "fastapi>=0.162.5",
+    "pydantic>=2.14.3",
+    "python-multipart>=0.0.33",
+    "uvicorn>=0.54.0",
+]
+
+[dependency-groups]
+dev = [
+    "datamodel-code-generator>=0.107.0",
+    "httpx>=0.28.1",
+    "mypy>=2.4.1",
+    "numpy>=2.5.5",
+    "pillow>=13.0.0",
+    "pypdfium2>=5.15.2",
+    "pytest>=9.2.0",
+    "ruff>=0.17.4",
+    "scipy>=1.18.1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+# Generated from the skill's export.schema.json (tests/test_components_file.py).
+extend-exclude = ["app/extraction/components_file.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["app", "../scripts/check_commits.py"]
+exclude = ["^app/extraction/components_file\\.py$"]
+
+[[tool.mypy.overrides]]
+module = ["app.extraction.components_file"]
+ignore_errors = true
