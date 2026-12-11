@@ -200,6 +200,26 @@ def test_cancelling_the_validator_stops_it_before_it_writes(tmp_path, monkeypatc
     assert not (folder / "check.json").exists()
 
 
+def test_the_validator_writes_its_stderr_to_check_log(tmp_path, monkeypatch):
+    kit = tmp_path / "kit"
+    (kit / "tools").mkdir(parents=True)
+    (kit / "tools" / "check_outputs.py").write_text(
+        "import sys\n"
+        "print('RESULT: on stdout')\n"
+        "print('Checking: out', file=sys.stderr)\n"
+        "print('ERROR: the checker itself crashed (TypeError: boom)', file=sys.stderr)\n"
+        "sys.exit(2)\n"
+    )
+    folder = tmp_path / "analysis"
+    (folder / "out").mkdir(parents=True)
+    monkeypatch.setattr(session, "KIT", kit)
+
+    assert asyncio.run(session.validate(folder, None)) == 2
+    assert (folder / "check.log").read_text() == (
+        "Checking: out\nERROR: the checker itself crashed (TypeError: boom)\n"
+    )
+
+
 def test_kit_version_is_the_one_its_hash_list_names(tmp_path):
     (tmp_path / "tools").mkdir()
     (tmp_path / "tools" / "kit_hashes.json").write_text('{"kit": "v9.1", "system": {}}')
