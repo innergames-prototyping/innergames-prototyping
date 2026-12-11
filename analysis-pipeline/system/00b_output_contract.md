@@ -101,7 +101,7 @@ below, with exactly these names (upper/lower case included), and no other output
 | `outcome_mode` | `competitive` (players win or lose against each other), `cooperative` (all players win or lose together), `no_winner` (the game has no winner or loser) |
 | `team_result` (cooperative only) | `win`, `loss` |
 | `level` | `G`, `P`, `R`, `T`, `E`, `agg` |
-| `verdict` (headline) | `short` (median below target − tolerance), `on_target`, `long` (median above target + tolerance) |
+| `verdict` (headline) | `short` (median below target − tolerance), `on_target`, `long` (median above target + tolerance); `null` without a target or tolerance |
 | `d1_source` (manifest) | `extraction` (built from `01_rules.txt` and `01_components.json`), `raw` (built from the game material) |
 | `duration_category` | `setup`, `teardown`, `turn_admin`, `move`, `draw_card`, `resolve_card`, `decide`, `random_device`, `token_handling`, `board_change`, `round_end`, `scoring`, `other` (definitions in §7.1) |
 | `per` (duration rows) | `event` (once per event), `step` (per step or tile of a move), `player` (per player at the table), `item` (per card, token or piece handled) |
@@ -113,8 +113,8 @@ below, with exactly these names (upper/lower case included), and no other output
 ### 4.2 Names of game things
 This covers vocabulary entries, roles, statistic parameters, event types and readings.
 1. Lowercase ASCII `snake_case`.
-2. **Take the name from the rulebook, word by word, in the same order:** "Monster Rush" →
-   `monster_rush`. Never reorder, abbreviate or invent a name. If the rulebook uses more than one
+2. **Take the name from the rulebook, word by word, in the same order:** "Market Day" →
+   `market_day`. Never reorder, abbreviate or invent a name. If the rulebook uses more than one
    name for the same thing, use the name in its component list. If the thing is not in the
    component list, use the first name the rules text gives it. On the extraction path, the
    component list is `01_components.json`.

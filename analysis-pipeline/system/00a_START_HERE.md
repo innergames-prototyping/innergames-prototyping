@@ -70,9 +70,14 @@ to play.
 This analysis is run once. Nobody will correct it or run it again, so it must be complete and
 correct as delivered.
 Material: the attached upstream extraction or game material (see above).
-Target playtime, play only: 30 minutes at 2 players, 45 minutes at 3 players, 60 minutes at 4
-players, tolerance ±20%.
-Player counts to cover: 2-4.
+Everything you know about this game comes from that material. That includes the player counts and
+the target playtime:
+- **Player counts to cover:** every player count the rules allow.
+- **Target playtime:** only a playing time the rules state. Record it per player count in
+  `run_manifest.json → config` (`target_min`, `target_basis`, and `tolerance_pct` only if the
+  rules give one), and quote in D5 where the rules state it. If the rules state no playing time,
+  there is no target: `target_min` stays empty (`{}`), and every share and verdict that compares
+  with a target is `null`.
 
 ## TASK
 Produce a quantitative analysis of this game by building and running a simulation of it.
@@ -91,15 +96,14 @@ Produce a quantitative analysis of this game by building and running a simulatio
   high), applied as events occur. Give every row a duration category and charge every event to
   its row, as `00b_output_contract.md` §7 describes. If `01_timings.json` is attached, apply it
   as §7.3 describes. State the table's assumptions and where each value came from.
-- **D4.** One fully logged game at 4 players, and 1,000 further simulated games at 4 players for
-  context. Report the single game next to the 10th percentile, median and 90th percentile of the
+- **D4.** One fully logged game at the largest player count the rules allow, and 1,000 further
+  simulated games at that player count for context. Report the single game next to the 10th percentile, median and 90th percentile of the
   batch, and say whether the single game is representative.
 - **D5.** Playtime results per supported player count, from 1,000 simulated games at each player
-  count: total minutes, minutes per round, minutes per turn, and the probability that a game
-  exceeds the target.
-- **D6.** Game statistics: resources gained, player eliminations or deaths, combat or hazard
-  events, use of each player ability or role, and the share of games each player position or role
-  wins. Cover every statistic family in the attached definitions that applies to this game.
+  count: total minutes, minutes per round, minutes per turn, and, if there is a target, the
+  probability that a game exceeds it.
+- **D6.** Game statistics: every statistic family in the attached definitions that applies to this
+  game, and the share of games each player position or role wins.
   Report the focus items (`00b_output_contract.md` §8). If the players win or lose together, or
   nobody wins, report the outcome by its mode (§4.5).
 - **D7.** Self-audit: list every ability, role and card type, and state for each whether it

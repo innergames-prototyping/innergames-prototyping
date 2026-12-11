@@ -3,7 +3,7 @@
 Layout this assumes (the kit folder, e.g. v5.2, sits next to the runs folder):
     tokens/
       v5.2/tools/<this file>
-      runs/Run14_LD/...      <- one folder per run, downloads straight into it
+      runs/Run14_<label>/... <- one folder per run, downloads straight into it
 
 Shared by after_run.py, playtime_recompute.py and import_sqlite.py. Standard library only.
 """

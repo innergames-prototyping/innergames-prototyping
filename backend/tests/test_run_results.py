@@ -57,6 +57,20 @@ def test_headline_is_typed_json(client):
     assert headline["designer_questions"][0]["question"] == "Once or per exit?"
 
 
+def test_a_headline_without_target_or_tolerance_reads(client, run_folder):
+    path = run_folder / "analysis" / "out" / "headline.json"
+    headline = json.loads(path.read_text())
+    headline["targets"].update(tolerance_pct=None, min_by_player_count={})
+    for entry in headline["playtime"]:
+        entry["verdict"] = None
+    path.write_text(json.dumps(headline))
+
+    response = client.get(f"/api/v1/runs/{RUN_ID}/headline")
+
+    assert response.status_code == 200
+    assert [e["verdict"] for e in response.json()["headline"]["playtime"]] == [None, None, None]
+
+
 def test_headline_model_has_every_key_of_the_kit_template():
     template = json.loads((KIT / "system" / "00e_template_headline.json").read_text())
 

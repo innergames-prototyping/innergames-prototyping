@@ -1,7 +1,7 @@
 """before_run.py: check the upload set before a run is started. Changes nothing.
 
     python tools/before_run.py                    # every game folder in the kit's games folder
-    python tools/before_run.py lethal_dungeon     # one game (name or part of it)
+    python tools/before_run.py <game>             # one game (name or part of it)
 
 Checks:
   - system/ holds exactly the 8 instruction files, byte-identical to tools/kit_hashes.json;
@@ -113,6 +113,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     sys_problems = []
     sys_rows = check_system(sys_problems)
+    if not os.path.isdir(GAMES):
+        sys.exit(f"no games folder at {GAMES}: make games/<game>/ there with the game's upload set")
     games = sorted(d for d in os.listdir(GAMES) if os.path.isdir(os.path.join(GAMES, d)))
     if a.game:
         games = [d for d in games if a.game.lower() in d.lower()] or sys.exit(f"no game folder matches '{a.game}'")

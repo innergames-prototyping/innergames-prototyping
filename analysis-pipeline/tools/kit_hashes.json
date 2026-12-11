@@ -2,37 +2,37 @@
   "kit": "v5.2",
   "system": {
     "00a_START_HERE.md": {
-      "bytes": 9667,
-      "sha256": "7a290d1ae43c41a3fecc7571abde7a60511ba736c84f35642cb950dd7a722f5f"
+      "bytes": 10046,
+      "sha256": "fe21c2ae1cc2231bc6de2a3a54982d1b7a665b95c08e60d7834ae61e85c5a42e"
     },
     "00b_output_contract.md": {
-      "bytes": 20193,
-      "sha256": "70778af7a07667ae85bb0636446d468c9fd34dc6a45174181c96d45f596a8add"
+      "bytes": 20227,
+      "sha256": "f64272f905e9c29f0e130f94f299a253f4f970b4a2398c44fa70340cf2b8001f"
     },
     "00c_reporting_standard.md": {
       "bytes": 4338,
       "sha256": "284698f01be3035c816b80a2f8742d187fd4f71dcda7f0e711395630c335b810"
     },
     "00d_stat_definitions.md": {
-      "bytes": 16831,
-      "sha256": "0ba0018de63da8f6a3935c678e2ccc9e57645f41e7f25038e8e5f0e8a64855c4"
+      "bytes": 16785,
+      "sha256": "99fc9488702d605acec4bc6b4a2ad7107cdf8680c32e3795c957be52a963562d"
     },
     "00e_template_headline.json": {
-      "bytes": 4455,
-      "sha256": "cc40c372bf8d06276c3a7d194c130d637cec9789aad79fe80b2245306bafb835"
+      "bytes": 4460,
+      "sha256": "e32f2d3cda667b7152ae9c03865d4613b5653b58fbc3ea785baeb1f71170fdb7"
     },
     "00f_template_summary.json": {
       "bytes": 2770,
       "sha256": "772f6243e8301960593dad6a475cb67d13506b2b24ed1ceab91557c172a2e39d"
     },
     "00g_template_run_manifest.json": {
-      "bytes": 2393,
-      "sha256": "497b24ef0e06fb62a78a57dd0c0f21260fe0e13b90761a190da650ddd4f60d36"
+      "bytes": 2338,
+      "sha256": "b7d5e2335acd75d2255ee33210abcd610fddf58d96a61f35a180bae756e9e59f"
     },
     "00h_template_per_game.json": {
       "bytes": 2683,
       "sha256": "bab86335bc4ced9a90082e96dff43ad11e5ac12b01630db508714234ea43e423"
     }
   },
-  "note": "system/ is byte-identical to kit v5.1: v5.2 changes tools, operator procedure and documentation only"
+  "note": "system/ is kit v5.1's, changed so that player counts and targets come from the rules and 00a, 00b and 00d hold no names or examples from a specific game"
 }
