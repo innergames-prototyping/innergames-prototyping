@@ -256,9 +256,16 @@ def _merged_timings(path: Path, timings: JsonObject) -> JsonObject:
     return merged
 
 
+def check_steering(folder: Path, steering: Steering) -> None:
+    """Raises `AnalysisError` when `apply_steering` would refuse `steering` in `folder`."""
+    check_designer_numbers(steering.timings, steering.focus)
+    if steering.timings is not None:
+        _merged_timings(folder / "01_timings.json", steering.timings)
+
+
 def apply_steering(folder: Path, steering: Steering) -> str:
     """Writes the extra designer numbers and returns the message that continues the session."""
-    check_designer_numbers(steering.timings, steering.focus)
+    check_steering(folder, steering)
     parts = ["Checkpoint B is passed. Continue the brief from D4 to the end, with the RUNLOG line."]
     if steering.timings is not None:
         path = folder / "01_timings.json"
