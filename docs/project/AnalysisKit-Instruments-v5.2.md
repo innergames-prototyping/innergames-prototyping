@@ -1,4 +1,9 @@
 # PROMPT INSTRUMENTS v5.2: SINGLE only
+
+> A record of analysis kit v5.2 and the runs it was built for, moved here from `analysis-pipeline/`. The kit itself is in `analysis-pipeline/`. Since then, its instruction files hold no values for a specific game.
+>
+> Kit v5.3 runs through the backend only. The chat-app files this record names (`operator/` with RUN-END, RESEND and CONTINUE, `AFTER_RUN`, `BEFORE_RUN`, `after_run.py`, `before_run.py`, `usage_extract.py`) were removed in v5.3 ([change list](https://github.com/innergames-prototyping/innergames-prototyping/blob/staging/analysis-pipeline/CHANGES_v5.3.md)); they are in the git history.
+
 Project Pipeline / InnerGames. Built 2026-11-19 from v5.1 (itself built the same day from v5,
 after the v5 pilot Run12 and the first client run Run13). Study document: **never upload this
 file to a test chat.**

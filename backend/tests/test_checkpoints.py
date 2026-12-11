@@ -174,14 +174,14 @@ def test_steering_merges_timings_and_builds_the_message(tmp_path):
             "categories": {"setup": {"min_s": 60}},
             "sessions": [{"b": 2}],
         },
-        answers=("Doors stay open",),
-        note="Check the boss",
+        answers=("Yes, every round",),
+        note="Check the final round",
     )
     message = apply_steering(tmp_path, steering)
     merged = json.loads((tmp_path / "01_timings.json").read_text())
     assert set(merged["categories"]) == {"move", "setup"}
     assert len(merged["sessions"]) == 2
-    assert "Doors stay open" in message and "Check the boss" in message
+    assert "Yes, every round" in message and "Check the final round" in message
 
 
 def test_steering_replaces_read_only_designer_numbers(tmp_path):
@@ -266,7 +266,7 @@ def test_analysis_alone_keeps_the_versions_of_its_extraction(tmp_path):
     assert status.skill_version == "abc123abc123"
     assert status.agent_model == "older-model"
     assert status.reader_model == "r"
-    assert status.kit_version == "v5.2"
+    assert status.kit_version == "v5.3-draft"
     assert status.analysis_model == "claude-opus-5-5"
 
 
@@ -296,7 +296,7 @@ def test_analysis_alone_on_a_run_saved_before_versions_has_no_extraction_version
     assert status.skill_version is None
     assert status.agent_model is None
     assert status.reader_model is None
-    assert status.kit_version == "v5.2"
+    assert status.kit_version == "v5.3-draft"
     assert status.analysis_model == "claude-opus-5-5"
 
 
@@ -315,7 +315,7 @@ def test_run_with_analysis_shows_its_versions_and_models(tmp_path):
     assert status["skill_version"] == skill_version()
     assert status["agent_model"] == "a"
     assert status["reader_model"] == "r"
-    assert status["kit_version"] == "v5.2"
+    assert status["kit_version"] == "v5.3-draft"
     assert status["analysis_model"] == "claude-opus-5-5"
 
 
@@ -338,4 +338,4 @@ def test_continued_run_records_the_analysis_model_it_continues_with(tmp_path, ch
 
     assert status.state == "done"
     assert status.analysis_model == "newer-model"
-    assert status.kit_version == "v5.2"
+    assert status.kit_version == "v5.3-draft"

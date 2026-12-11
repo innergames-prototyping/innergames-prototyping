@@ -134,7 +134,7 @@ One Claude Agent SDK session runs the kit in `analysis-pipeline/`. It writes its
 - Tools: `Bash`, `Read`, `Write`, `Edit`, in `acceptEdits` mode with `Bash` allowed. Unlike the extraction, there is no auto mode: every call the guard lets through runs. No user settings, skills or MCP servers.
 - Guard: the extraction's `PreToolUse` hook (`backend/app/guard.py`), for `analysis/` and `/tmp`, because the rules text comes from the uploaded PDFs and the session runs the Python it writes. It is the only check on a tool call. It refuses calls that name a path outside the folder, but it does not see paths that a variable, a symlink or code builds at run time, so a command or script can still reach outside the folder: `cp $HOME/.ssh/id_ed25519 out/k`, `python3 -c "open('../run.json', 'w')"`, or a script written with `Write` and then run. A file copied into `analysis/out/` is served by the files call. Replayed over the one recorded analysis session (the earlier `claude -p` runner, kit v5), it refuses 4 of its 55 tool calls, none of which reaches outside the folder.
 - Input: the `00` and `01` files are read-only, but the session can make them writable again. The run fails when the session changed, added or removed one.
-- Budget: none, unlike the extraction. The kit's runs go to completion (`AB_prompt_instruments_v5.2.md` §1).
+- Budget: none, unlike the extraction. The kit's runs go to completion ([Analysis Kit Instruments v5.2](../project/AnalysisKit-Instruments-v5.2.md) §1, held constant since then).
 
 Run the backend only on a trusted machine: an uploaded PDF can carry instructions, and the analysis session can read and copy anything the backend's user can.
 
@@ -144,7 +144,7 @@ flowchart LR
     components["results/components.json"] --> c01["01_components.json"]
     timings["timings"] -.-> t01["01_timings.json"]
     focus["focus"] -.-> f01["01_focus.json"]
-    kit["system/00a to 00h<br/>hash-checked"] --> folder["analysis/"]
+    kit["system/00a to 00i<br/>hash-checked"] --> folder["analysis/"]
     r01 --> folder
     c01 --> folder
     t01 -.-> folder
@@ -156,7 +156,7 @@ flowchart LR
 
 When the output check (`check_outputs.py`) gives exit 1, the run starts a repair round: it resumes the same session with the FAIL items of `analysis/check.json`, each with its `id`, `message` and `fix`, and runs the check again. The session fixes the engine, the runner or the code that writes the output and runs again what it produces, with other parameters if needed. It never edits per-game records, zips, ledger batches or computed numbers by hand, and it regenerates the summary files and `run_manifest.json` from the re-run. A repair reply without a RUNLOG line falls back to the earlier RUNLOG, so the check still runs L1 to L3 and `analysis_runlog` keeps its value. A run gets at most 2 repair rounds, also with `verify` on and after checkpoint B. Exit 2, a session error or a stop at checkpoint B never start one, and neither do WARN items. When items still fail after the second round, the run fails with their ids. `analysis_repair_rounds` in the status counts the rounds, and `analysis_cost_usd` includes their cost.
 
-`game_model_v1.json` and the original uploads do not go to the analysis. The target play time and player counts are fixed in `00a`.
+`game_model_v1.json` and the original uploads do not go to the analysis. The player counts and any target play time come from the rules text.
 
 | Deliverable | Output | Written |
 | --- | --- | --- |

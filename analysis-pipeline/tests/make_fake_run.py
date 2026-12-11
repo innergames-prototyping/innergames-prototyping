@@ -1,12 +1,13 @@
 """Build a small synthetic run folder that follows output contract v2.3 exactly.
-Used only to test check_outputs.py. Percentiles here come from numpy, independently of the checker.
-usage: python make_fake_run.py <out_folder> [raw|extraction] [competitive|cooperative]"""
+Used only to test check_outputs.py and playtime_recompute.py. Percentiles here come from numpy, independently of the checker.
+usage: python make_fake_run.py <out_folder> [raw|extraction] [competitive|cooperative] [tolerance|no_tolerance|no_target]"""
 import hashlib, json, os, random, sys, zipfile
 import numpy as np
 
 out = sys.argv[1]
 path = sys.argv[2] if len(sys.argv) > 2 else "raw"
 MODE = sys.argv[3] if len(sys.argv) > 3 else "competitive"
+TARGETS = sys.argv[4] if len(sys.argv) > 4 else "tolerance"
 # id: (low, typical, high, category, in_play, per). One move action = a move event (n=1) plus a
 # move_step event (n=STEPS) sharing an action_id: 30 / 60 / 120 s per move on the three clocks.
 DUR = {"set_up": (300, 480, 720, "setup", False, "event"), "move": (10, 20, 40, "move", True, "event"),
@@ -14,9 +15,11 @@ DUR = {"set_up": (300, 480, 720, "setup", False, "event"), "move": (10, 20, 40, 
 STEPS = 2
 os.makedirs(out, exist_ok=True)
 rng = random.Random(7)
-ROLES = ["shovel", "torch", "teleporter", "backpack"]
-TARGET = {"2": 30, "3": 45, "4": 60}
-TOL = 20
+PCS = [4, 5, 6, 7]
+TOP = max(PCS)
+ROLES = ["role_a", "role_b", "role_c", "role_d", "role_e", "role_f", "role_g"]
+TARGET = {} if TARGETS == "no_target" else {"4": 30, "5": 30, "6": 45, "7": 60}
+TOL = 10 if TARGETS == "tolerance" else None
 
 
 def game(purpose, eng, pc, seed, arm=None, kind=None, focal=None, boost=0.0):
@@ -86,10 +89,10 @@ def batch(purpose, eng, pc, s0, n, pfile, efile, arm=None, kind=None, focal_fn=N
 
 
 batch("test", "v0", 4, 1, 20, "per_game_other", None)
-d4l = batch("D4_logged", "v1", 4, 400000, 1, "per_game_D04", "events_D04")
-d4 = batch("D4_batch", "v1", 4, 400001, 1000, "per_game_D04", "events_D04")
-d5 = {pc: batch("D5", "v2", pc, 500001 + 10000 * pc, 1000, "per_game_D05", "events_D05") for pc in (2, 3, 4)}
-d7 = batch("D7_rerun", "v2", 4, 400001, 1000, "per_game_D07", "events_D07", rerun="deterministic_rerun")
+d4l = batch("D4_logged", "v1", TOP, 400000, 1, "per_game_D04", "events_D04")
+d4 = batch("D4_batch", "v1", TOP, 400001, 1000, "per_game_D04", "events_D04")
+d5 = {pc: batch("D5", "v2", pc, 500001 + 10000 * pc, 1000, "per_game_D05", "events_D05") for pc in PCS}
+d7 = batch("D7_rerun", "v2", TOP, 400001, 1000, "per_game_D07", "events_D07", rerun="deterministic_rerun")
 rot = lambda s: s % 4 + 1
 base = batch("D8_baseline", "v2", 4, 600001, 400, "per_game_D08", "events_D08", arm="B0", logged=100)
 arms = {"S1": batch("D8_arm", "v2", 4, 600001, 400, "per_game_D08", "events_D08", "S1", "strategy", rot, 2, logged=100),
@@ -125,19 +128,21 @@ playtime, outcome, groups, focus_pc = [], [], [], []
 for pc, recs in d5.items():
     typ = [r["time"]["play_min"]["typical"] for r in recs]
     smp = [r["time"]["play_min"]["sampled"] for r in recs]
-    tgt = TARGET[str(pc)]; lo, hi = tgt * .8, tgt * 1.2
+    tgt = TARGET.get(str(pc))
+    lo, hi = (tgt * (1 - TOL / 100), tgt * (1 + TOL / 100)) if tgt is not None and TOL is not None else (None, None)
     q = lambda xs: {"p10": P(xs, 10), "median": P(xs, 50), "p90": P(xs, 90), "mean": float(np.mean(xs))}
     frac = lambda xs, f: sum(f(x) for x in xs) / len(xs)
+    shares = lambda ok, f: {"typical": frac(typ, f), "sampled": frac(smp, f)} if ok else {"typical": None, "sampled": None}
     med = P(typ, 50)
     playtime.append({"player_count": pc, "engine_version": "v2", "n_games": len(recs),
                      "play_min": {"typical": q(typ), "sampled": q(smp), "low_median": med * .5, "high_median": med * 2},
                      "session_min_typical_median": med + 8, "round_min_typical_mean": float(np.mean(typ)) / 12,
                      "turn_min_typical_mean": float(np.mean(typ)) / 12 / pc, "rounds_played_median": 12.0,
                      "turns_played_median": float(12 * pc),
-                     "p_play_exceeds_target": {"typical": frac(typ, lambda x: x > tgt), "sampled": frac(smp, lambda x: x > tgt)},
-                     "p_play_within_tolerance": {"typical": frac(typ, lambda x: lo <= x <= hi), "sampled": frac(smp, lambda x: lo <= x <= hi)},
-                     "p_play_below_tolerance": {"typical": frac(typ, lambda x: x < lo), "sampled": frac(smp, lambda x: x < lo)},
-                     "verdict": "short" if med < lo else ("long" if med > hi else "on_target")})
+                     "p_play_exceeds_target": shares(tgt is not None, lambda x: x > tgt),
+                     "p_play_within_tolerance": shares(lo is not None, lambda x: lo <= x <= hi),
+                     "p_play_below_tolerance": shares(lo is not None, lambda x: x < lo),
+                     "verdict": None if lo is None else "short" if med < lo else ("long" if med > hi else "on_target")})
     sc = [p["score"] for r in recs for p in r["players"]]
     w = ws(recs, pc)
     team = sum(r["outcome"]["team_result"] == "win" for r in recs) / len(recs)
@@ -181,10 +186,10 @@ for aid, recs in arms.items():
                "significant": not (ci[0] <= 0 <= ci[1])})
 
 if path == "extraction":
-    run = {"game": "Lethal Dungeon", "d1_source": "extraction", "rulebook_file": "01_rules.txt",
+    run = {"game": "Test Game", "d1_source": "extraction", "rulebook_file": "01_rules.txt",
            "upstream_files": ["01_rules.txt", "01_components.json"], "user_input_files": [], "game_material_files": []}
 else:
-    run = {"game": "Lethal Dungeon", "d1_source": "raw", "rulebook_file": "rulebook.pdf",
+    run = {"game": "Test Game", "d1_source": "raw", "rulebook_file": "rulebook.pdf",
            "upstream_files": [], "user_input_files": [], "game_material_files": ["rulebook.pdf", "preview.webp"]}
 table_rows = [{"id": rid, "category": cat, "per": per, "in_play": inplay, "low_s": lo, "typical_s": ty, "high_s": hi,
                "value_source": "assumed", "assumed": {"low_s": lo, "typical_s": ty, "high_s": hi}, "note": None}
@@ -193,8 +198,8 @@ dtable = {"schema": "duration_table_v1", "timings_file": None, "rows": table_row
           "scale_factors": {"low": 1.0, "typical": 1.0, "high": 1.0}}
 
 d4typ = [r["time"]["play_min"]["typical"] for r in d4]
-headline = {"schema": "headline_v2", "game": "Lethal Dungeon", "rulebook_file": run["rulebook_file"],
-            "player_counts": [2, 3, 4], "targets": {"basis": "play", "tolerance_pct": TOL, "min_by_player_count": TARGET},
+headline = {"schema": "headline_v2", "game": "Test Game", "rulebook_file": run["rulebook_file"],
+            "player_counts": PCS, "targets": {"basis": "play", "tolerance_pct": TOL, "min_by_player_count": TARGET},
             "headline_clock": "typical", "engine_version_final": "v2", "games_executed": sum(e["games"] for e in ledger),
             "duration_table": [{"event_type": r["id"], "category": r["category"], "low_s": r["low_s"], "typical_s": r["typical_s"],
                                 "high_s": r["high_s"], "value_source": r["value_source"], "tag": "G"} for r in table_rows],
@@ -211,7 +216,7 @@ headline = {"schema": "headline_v2", "game": "Lethal Dungeon", "rulebook_file": 
                          "rerun_play_min_typical_median": {"before": P(d4typ, 50), "after": P([r["time"]["play_min"]["typical"] for r in d7], 50)}},
             "interpretations": [{"id": "I3", "topic": "bonus", "reading": "once", "tag": "L", "tested_arm_ids": ["R-I3a"]}],
             "d8_arms": d8,
-            "designer_questions": [{"rank": 1, "question": "Once or per exit?", "measured_difference": "+x", "source_arm_ids": ["R-I3a"]}],
+            "designer_questions": [{"rank": 1, "question": "Once or every time?", "measured_difference": "+x", "source_arm_ids": ["R-I3a"]}],
             "untested": []}
 summary = {"schema_version": "0.6", "groups": groups, "strategies": [{"id": a["arm_id"]} for a in d8], "unmatched": [], "flags": []}
 
@@ -228,14 +233,14 @@ for f in ["D02_engine_v1.py", "D02_engine_v2.py", "D02_run.py"]:
     open(os.path.join(out, f), "w").write("print('engine')\n")
 
 manifest = {"schema_version": "0.8", "run": run,
-            "config": {"target_min": TARGET, "target_basis": "play", "tolerance_pct": TOL, "player_counts": [2, 3, 4], "headline_clock": "typical"},
+            "config": {"target_min": TARGET, "target_basis": "play", "tolerance_pct": TOL, "player_counts": PCS, "headline_clock": "typical"},
             "engine_versions": [{"id": "v0", "change_note": "dev"}, {"id": "v1", "change_note": "first"}, {"id": "v2", "change_note": "D7 fixes"}],
             "simulation_ledger": ledger,
             "totals": {"games_executed": sum(e["games"] for e in ledger), "games_new": sum(e["games"] for e in ledger if e["new_or_rerun"] == "new")},
             "flags": [],
             "vocabulary": {"roles": {r: "item" for r in ROLES}, "action_types": {"move": "a move", "move_step": "one step of a move"},
                            "phases": {"set_up": "preparing the game"}, "cards": {"player_card": "the card each player holds"},
-                           "readings": {"I3": "exit bonus once per game", "R-I3a": "exit bonus on every exit"},
+                           "readings": {"I3": "bonus once per game", "R-I3a": "bonus every time"},
                            "strategies": {"S1": "test strategy one", "S2": "test strategy two"}}}
 files = []
 for name in sorted(os.listdir(out)):

@@ -3,12 +3,13 @@
 JSON stays the source of truth (team decision); the database is a read copy you can rebuild.
 
     python tools/import_sqlite.py              # newest run -> runs/pipeline.sqlite
-    python tools/import_sqlite.py 14           # Run14_...
+    python tools/import_sqlite.py 14           # Run14_<label>
     python tools/import_sqlite.py 14 --events  # also the event logs (large)
     python tools/import_sqlite.py 12 --force   # import a run that did not pass the validator
 
-Run after_run.py first: the import reads <run>/_check/out and the validator result in
-<run>/_check/check.json, and refuses a run that did not pass unless --force is given.
+The import reads the run's outputs and the output check's result (check.json, written by the backend
+or by `tools/check_outputs.py <out> --json <run>/check.json`), and refuses a run that did not pass
+unless --force is given.
 Importing the same run again replaces its rows. Standard library only.
 
 Tables (run_id = the run folder's name, in every table):
@@ -109,9 +110,10 @@ def main(argv=None):
     run = RF.find_run(a.run, a.runs)
     rid = os.path.basename(run)
     src = RF.check_out(run)
-    if not os.path.isdir(src):
-        sys.exit(f"{rid}: no _check/out folder. Run after_run.py first.")
-    chk = load(os.path.join(run, RF.CHECK_DIR, "check.json")) or {}
+    if not os.path.isfile(os.path.join(src, "REPORT.md")):
+        sys.exit(f"{rid}: no run outputs found (looked in analysis/out, out, _check/out and the run folder).")
+    cj = RF.check_json(run)
+    chk = (load(cj) if cj else None) or {}
     passed = bool(chk.get("passed")) if "passed" in chk else chk.get("result", "").startswith("PASSED")
     vres = chk.get("result") or chk.get("summary") or ("PASSED" if passed else "unknown")
     if not passed and not a.force:

@@ -1,7 +1,7 @@
 {
   "schema": "timings_v1",
   "game": "<game title>",
-  "measured_by": "<who timed it and how, e.g. 'Arjen, stopwatch, 2 sessions with first-time players'>",
+  "measured_by": "<who timed it and how, e.g. 'stopwatch, 2 sessions with first-time players'>",
   "categories": {
     "setup":          {"min_s": null, "max_s": null, "typical_s": null, "observations": null, "note": null},
     "teardown":       {"min_s": null, "max_s": null, "typical_s": null, "observations": null, "note": null},
