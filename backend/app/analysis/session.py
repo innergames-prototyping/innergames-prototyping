@@ -5,6 +5,7 @@
 <folder>/out/           what the session writes
 <folder>/events.jsonl   one line per tool call or text block
 <folder>/check.json     the result of the kit's validator
+<folder>/check.log      the validator's stderr
 """
 
 import asyncio
@@ -294,7 +295,8 @@ def find_runlog(reply: str) -> str | None:
 async def validate(folder: Path, runlog: str | None) -> int:
     """Exit code of the kit's validator: 0 passed, 1 failed, 2 could not finish.
 
-    A cancelled run kills the validator, so it cannot write `check.json` after the run ended.
+    Its stderr goes to `check.log`. A cancelled run kills the validator, so it cannot write
+    `check.json` after the run ended.
     """
     command = [
         str(KIT / "tools" / "check_outputs.py"),
@@ -305,16 +307,28 @@ async def validate(folder: Path, runlog: str | None) -> int:
     if runlog:
         command += ["--runlog", runlog]
     env = os.environ | {"PYTHONDONTWRITEBYTECODE": "1"}
-    process = await asyncio.create_subprocess_exec(
-        sys.executable,
-        *command,
-        env=env,
-        stdout=asyncio.subprocess.DEVNULL,
-        stderr=asyncio.subprocess.DEVNULL,
-    )
+    with (folder / "check.log").open("w") as log:
+        process = await asyncio.create_subprocess_exec(
+            sys.executable,
+            *command,
+            env=env,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=log,
+        )
     try:
         return await process.wait()
     except asyncio.CancelledError:
         process.kill()
         await process.wait()
         raise
+
+
+def validator_error(folder: Path, exit_code: int | None) -> str:
+    """The run error for a validator that gave neither 0 nor 1, with the last line of
+    `check.log`. Exit None means the validator did not run, so its `check.log` is not used."""
+    error = f"the kit's validator gave exit {exit_code}"
+    log = folder / "check.log"
+    if exit_code is None or not log.is_file():
+        return error
+    lines = [line.strip() for line in log.read_text().splitlines() if line.strip()]
+    return f"{error}: {lines[-1]}" if lines else error

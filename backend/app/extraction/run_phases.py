@@ -13,6 +13,7 @@ from ..analysis.session import (
     Steering,
     analyse_results,
     resume_analysis,
+    validator_error,
 )
 from ..json_types import JsonObject
 from ..settings import Settings
@@ -173,7 +174,7 @@ class RunPhases(RunStore):
                 f"the output check still fails after {MAX_REPAIR_ROUNDS} repair rounds: {ids}"
             )
         if result.validator_exit != 0:
-            raise AnalysisError(f"the kit's validator gave exit {result.validator_exit}")
+            raise AnalysisError(validator_error(workspace.root / "analysis", result.validator_exit))
 
     async def _repair_round(
         self, workspace: Workspace, status: RunStatus, session_id: str, on_event: EventSink
