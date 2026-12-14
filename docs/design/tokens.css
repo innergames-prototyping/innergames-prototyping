@@ -1,0 +1,57 @@
+/* InnerGames design tokens, read from design.png (Version 5).
+   The single source for colours, type, spacing, radius and control sizes: copy as is. */
+:root {
+  /* Colour */
+  --color-orange: #ff653f; /* primary action, key accent, current step */
+  --color-orange-dark: #c94218; /* accent bars, edge of the current nav item and tab, pressed */
+  --color-orange-tint: #ffece8; /* fill of the current nav item and tab */
+  --color-yellow: #ffc85c; /* supporting highlight only */
+  --color-cream: #fff6e5; /* caveat boxes, chips, dropzone while dragging */
+  --color-white: #ffffff; /* main surface */
+  --color-text: #1e1e1e;
+  --color-text-muted: #595959;
+  --color-border-strong: #6b6f76; /* outline buttons, inputs, thumbnails, caveat boxes */
+  --color-border: #8a8f98; /* cards, dividers, chips, progress track, disabled fill */
+
+  /* Type */
+  --font-sans: "Manrope", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-size-xs: 12px;
+  --font-size-sm: 13px;
+  --font-size-md: 14px;
+  --font-size-base: 15px;
+  --font-size-lg: 16px;
+  --font-size-title: 22px;
+  --font-size-display: 24px;
+  --font-size-value: 30px;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --line-height-tight: 1.25;
+  --line-height-body: 1.45;
+
+  /* Space */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Shape and size */
+  --radius: 8px;
+  --radius-small: 6px; /* boxes of 28px and smaller: icon boxes, step badges, chips */
+  --border-width: 1px;
+  --accent-width: 3px;
+  --divider-width: 2px;
+  --control-height: 40px;
+  --control-height-small: 28px;
+  --icon-box: 24px;
+  --thumb-size: 56px;
+  --progress-height: 8px;
+  --sidebar-width: 288px;
+  --aside-width: 320px;
+}
