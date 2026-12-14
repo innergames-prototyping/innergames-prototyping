@@ -237,6 +237,20 @@ def _(o):
                 x.update(bytes=len(b), sha256=hashlib.sha256(b).hexdigest())
     edit_json(MAN(o), g)
 
+@case("test batch seeded from 0 is allowed", None)
+def _(o):
+    p = os.path.join(o, "per_game_other.jsonl.zip")
+    def f(r):
+        r["seed"] -= 1; r["game_id"] = f"{r['game_id'].rsplit('/', 1)[0]}/{r['seed']}"; return r
+    edit_zip(p, f)
+    def g(d):
+        import hashlib
+        d["simulation_ledger"][0].update(seed_from=0, seed_to=19)
+        for x in d["files"]:
+            if x["name"] == "per_game_other.jsonl.zip":
+                b = open(p, "rb").read(); x.update(bytes=len(b), sha256=hashlib.sha256(b).hexdigest())
+    edit_json(MAN(o), g)
+
 @case("ledger claims more test games than recorded", "P2")
 def _(o): edit_json(MAN(o), lambda d: d["simulation_ledger"][0].__setitem__("games", 25))
 
