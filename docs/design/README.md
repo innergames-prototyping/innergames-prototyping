@@ -263,7 +263,7 @@ The Logbook from `scaffold/progress-pages`, restyled in the base: its content mo
 | Failed, cancelled or interrupted | during the reading | Import the files again (the reading is not kept) |
 | Failed, cancelled or interrupted | during the analysis | Simulate again: `POST /api/v1/runs/analysis` with this run as `source_run`, which keeps the reading |
 
-The cancel dialog says what is kept in the same terms. A run that reuses a reading, or that only simulates again, shows the reading as one done chapter with a link to the run it came from (`source_run`, event `extraction_reused`).
+The cancel dialog says what is kept in the same terms. A run that reuses a reading or only simulates again shows the reading as one done chapter with a link to the run it came from: take that run from `source_run`. Only a run from `POST /api/v1/runs` that reuses a reading has the event `extraction_reused`; a run from `POST /api/v1/runs/analysis` starts in the analysis with `source_run` set and has no such event.
 
 ## Words for API errors
 
