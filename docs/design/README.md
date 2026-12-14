@@ -179,7 +179,7 @@ The type is Manrope, read from the shapes of the letters in the image. How the f
 
 #### Assumptions tab
 
-`screens/results-assumptions.html` · issue #138 · Base, graphics adapted
+`screens/results-assumptions.html` · issue #138 · Base, graphics adapted. The mockup shows a game nobody timed. The chip of each duration row follows its `value_source`: Assumed, Provided or Inferred. The box "Every duration is assumed" shows only when `timings.assumed_share_of_play_time` is 1. When `timings.sessions` has games, a card "Games you timed" lists each one with its players, `observed_play_min` and `simulated_median_play_min`, as a table like the one on the Playtime tab.
 
 ![Assumptions tab](./screens/results-assumptions.png)
 
@@ -224,13 +224,13 @@ The type is Manrope, read from the shapes of the letters in the image. How the f
 | Where | What changed | Why |
 |---|---|---|
 | Overview, play-time chart | A histogram became a range per player count: the 10th to 90th percentile as a bar, the median as a mark, against the target ±tolerance as a shaded band. | `headline.json` holds no distribution, only `play_min.typical.p10`, `median` and `p90` per player count, `targets.min_by_player_count` and `tolerance_pct`. Decided by the user. |
-| Result card "Inside one lesson" | Now "Fits the target": the share of games that end within the target of the chosen player count. | The analysis has a target per player count (30, 45 and 60 minutes), not one lesson. The value is 1 − `p_play_exceeds_target.typical`. |
+| Result card "Inside one lesson" | Now "Ends in time": the share of games that end within the target of the chosen player count. | The analysis has a target per player count (30, 45 and 60 minutes), not one lesson. The value is 1 − `p_play_exceeds_target.typical`. It is not "Fits the target": a game far below the target ends in time too, and the Verdict card says it is short. `p_play_within_tolerance` would give the share inside the band instead. |
 | Result card "Verdict" | Shows `verdict` (short, on target, long) with the edge of the target band it is measured against. | Same meaning; the sub line names the numbers. |
-| Results subtitle | "Does one game fit the target time for its player count?" | Same reason as "Fits the target". |
+| Results subtitle | "Does one game fit the target time for its player count?" | Same reason as "Ends in time". |
 | Results, all tabs | "Sessions" became "games". | In the analysis a session is play plus setup; the figures are the play time of one game. |
-| Playtime tab | Columns Short end, Middle, Long end, Target, Fits the target. | p10, median and p90 of the typical clock, and the target per player count. |
+| Playtime tab | Columns Short end, Middle, Long end, Target, Ends in time. | p10, median and p90 of the typical clock, and the target per player count. |
 | Assumptions tab | Adds "Durations used", the rows of `duration_table`; "Rules questions still open XX of XX" became "Rules questions tested". | The duration table is the main assumption. The headline lists the tested `interpretations`, not a count of open ones. |
-| Details tab | "Rules questions open" became "Questions for the designer" (the number of `designer_questions`); "Checks passed XX of XX" became "Output check: Passed, no repairs"; adds Cost. | The run status has the validator's exit code (`analysis_validator`) and `analysis_repair_rounds`, not a count of checks. Cost is `agent_cost_usd` + `reads_cost_usd` + `analysis_cost_usd`. |
+| Details tab | "Rules questions open" became "Questions for the designer" (the number of `designer_questions`); "Checks passed XX of XX" became "Checks: Passed, no repairs needed"; adds Cost. | The run status has the validator's exit code (`analysis_validator`) and `analysis_repair_rounds`, not a count of checks. Cost is `agent_cost_usd` + `reads_cost_usd` + `analysis_cost_usd`. |
 | Outcome tab | "Do the physical pieces last the session" became "Per game": score per player, players who end without points, players who lose all lives. | The analysis does not count whether pieces run out. The new figures are `score_per_player_mean`, `players_with_zero_score_per_game_mean` and `players_reaching_zero_lives_per_game_mean`. |
 | Outcome tab, seat and role lines | Fed by `win_share_by_seat` and `win_share_by_role` with their `fair` share. | Same as the base. |
 | What to try next | Each of the ranked `designer_questions` as two lines: `question`, and `measured_difference` under it. | The base had placeholder slots. Both are strings the analysis writes; the recorded data has placeholder text in them, so the mockup shows a realistic pair. |
@@ -250,9 +250,10 @@ The Logbook from `scaffold/progress-pages`, restyled in the base: its content mo
 - The game's pieces get the space: survey sheets of every file, pages with the cut outlines, the cut-out pieces grouped into designs with their count, the kinds found, every read with its outcome (agree, read again, disagree, not read yet), and the flags with both votes and what was kept.
 - Text is either taken from the game (piece names, rules text) or a short line. What the AI writes is cut to its first line; commands and outputs are behind "Technical detail".
 - Who did what: AI, Readers, Tool, and You for the checkpoints.
-- The status card gives the round, the time left as a range, the time it will be ready, the time so far and the cost so far. "Found so far" counts the pieces cut out so far per kind (`Kind.copies`); kinds no file prints show the count the rules give (`Kind.in_rules`).
+- The status card gives the round, the time left as a range, the time it will be ready, the time so far and the readers' cost so far (`reads_cost_usd`); the AI's cost (`agent_cost_usd`) is known only when the reading ends, and not at all when it is stopped. "Found so far" counts the pieces cut out so far per kind (`Kind.copies`); kinds no file prints show the count the rules give (`Kind.in_rules`).
 - The analysis has no rounds: its chapter lists text lines and tool calls, with an indeterminate bar and no time left. Its cost is known only when its session ends (at checkpoint B and at the end), so while it runs the screen shows the cost of the reading. Repair rounds are lines of their own.
 - With checkpoint B the analysis is two steps: "Build the game from the rules" (D1 to D3) before B, "Simulate the game" after it. Without B it is one step.
+- A finished "Read the files" chapter shows the reading as it was delivered (218 pieces, Room Card ×50); corrections at checkpoint A are a chapter of their own. A run that reuses that reading shows the corrected files it copied (219 pieces, Room Card ×51).
 - A run that stopped by a restart has no end event: "Stopped after" uses the time of its last event.
 
 ### What each ending offers
@@ -287,6 +288,7 @@ The cancel dialog says what is kept in the same terms. A run that reuses a readi
 | Screen | Needs | Now |
 |---|---|---|
 | Run progress | `GET /api/v1/runs/{id}/activity`. | Not in the API. The scaffold's `activity.py` on `scaffold/progress-pages` already has: session messages and tool calls in plain words, rendered pages and survey sheets, cut-out pieces, designs and their copies, kinds with `copies` and `in_rules`, each read with its result and image, a count of flags per type, the time left as a range and the files. Still to build: the readers' votes per read, each flag with how it was resolved, the text of each rules region next to its image, and the cost per step. |
+| Run progress, reading | The cost of the AI session while it runs. | Only `reads_cost_usd` moves; `agent_cost_usd` is set when the session ends and stays empty when the run is stopped. The screens call the running figure the readers' cost. |
 | Run progress, replay | The activity as it was at `elapsed_s`. | `replay` serves status and events only. |
 | Run progress, analysis | A time estimate, and the cost while the session runs. | Neither: the screen says so. `analysis_cost_usd` is set when the session ends. |
 | Checkpoint A | A link from each entry of `components.json` to its cut-out images, and the flags per entry for "Look at these first". | `components.json` has no sources; the paper trail in `work/skill/work/` has them. |
