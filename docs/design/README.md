@@ -3,9 +3,9 @@
 The screens of the InnerGames web UI, for the people and agents that build it. Everything here is static: HTML mockups that use `tokens.css` and `components.css`, and a picture of each at 1440 pixels wide. Content comes from the recorded run of Lethal Dungeon in `backend/tests/recorded/`; the other game names are made up.
 
 - `design.png` is the base design, a Figma export (Version 5). Its screens are fixed, except the analysis graphics of the results.
-- `tokens.css` holds every colour, font size, spacing, radius and control height. The frontend copies it as is.
-- `components.css` builds the components of the base sheet on the tokens.
-- `screens/` has one HTML file and one PNG per screen and state.
+- `tokens.css` holds every colour, font size, spacing, radius, control height and fixed layout width. The frontend copies it as is.
+- `components.css` builds the components of the base sheet on the tokens, and has no values of its own.
+- `screens/` has one HTML file and one PNG per screen and state. Inline styles in them are only positions computed from data, such as the bars of the play-time chart.
 
 The game pieces drawn in the mockups (tiles, cards, pages) stand for the images the API serves. The build shows those images, not drawings.
 
@@ -13,19 +13,19 @@ The game pieces drawn in the mockups (tiles, cards, pages) stand for the images 
 
 ![The base design](./design.png)
 
-The note in the base names its sources: Carbon, adapted; one 8 px radius; 40 px controls; orange for the primary action and key accents; yellow as a supporting highlight only; white as the main surface; cream boxes for caveats. The colours in `tokens.css` are read from the image:
+The note in the base names its sources: Carbon, adapted; one 8 px radius; 40 px controls; orange for the primary action and key accents; yellow as a supporting highlight only; white as the main surface; cream boxes for caveats. The note gives #D7592A and #F0BA4B as the orange and the yellow, but the screens are drawn in #FF653F and #FFC85C; `tokens.css` follows the drawn pixels:
 
 | Token | Value | Use |
 |---|---|---|
 | `--color-orange` | `#FF653F` | primary button, current step, current nav icon |
-| `--color-orange-dark` | `#C94218` | accent bars, edge of the current nav item and tab |
-| `--color-orange-tint` | `#FFECE8` | fill of the current nav item and tab |
-| `--color-yellow` | `#FFC85C` | supporting highlight: readers, step badges, range bars |
-| `--color-cream` | `#FFF6E5` | caveat boxes, chips, target band |
+| `--color-orange-dark` | `#C94218` | accent bars, edge of the current nav item and tab, error text |
+| `--color-orange-tint` | `#FFECE8` | fill of the current nav item and tab, done steps |
+| `--color-yellow` | `#FFC85C` | supporting highlight: readers, step badges, range bars, a selected game |
+| `--color-cream` | `#FFF6E5` | caveat boxes, chips, the target band, changed inputs |
 | `--color-text` | `#1E1E1E` | text |
 | `--color-text-muted` | `#595959` | secondary text |
 | `--color-border-strong` | `#6B6F76` | outline buttons, inputs, thumbnails, caveat boxes |
-| `--color-border` | `#8A8F98` | cards, dividers, chips, progress track |
+| `--color-border` | `#8A8F98` | cards, dividers, chips, switches, progress track |
 
 The type is Manrope, read from the shapes of the letters in the image. How the frontend loads it, a self-hosted file or a package, is still to decide. The base has no red or green: errors use a cream box with the dark orange accent bar, as its caveats and result cards do.
 
@@ -95,9 +95,15 @@ The type is Manrope, read from the shapes of the letters in the image. How the f
 
 ![Simulating the game](./screens/run-analysis.png)
 
+#### Reading reused
+
+`screens/run-reused.html` · issue #138 · New. A run on PDFs that were read before, and a run that only simulates again: no rounds, a link to the run whose reading it uses.
+
+![Reading reused](./screens/run-reused.png)
+
 #### Waiting at checkpoint B
 
-`screens/run-waiting-b.html` · issue #138 · New
+`screens/run-waiting-b.html` · issue #138 · New. With B the analysis has two steps: building the game from the rules before B, simulating after it.
 
 ![Waiting at checkpoint B](./screens/run-waiting-b.png)
 
@@ -219,19 +225,22 @@ The type is Manrope, read from the shapes of the letters in the image. How the f
 |---|---|---|
 | Overview, play-time chart | A histogram became a range per player count: the 10th to 90th percentile as a bar, the median as a mark, against the target ±tolerance as a shaded band. | `headline.json` holds no distribution, only `play_min.typical.p10`, `median` and `p90` per player count, `targets.min_by_player_count` and `tolerance_pct`. Decided by the user. |
 | Result card "Inside one lesson" | Now "Fits the target": the share of games that end within the target of the chosen player count. | The analysis has a target per player count (30, 45 and 60 minutes), not one lesson. The value is 1 − `p_play_exceeds_target.typical`. |
-| Result card "Verdict" | Shows `verdict` (short, on target, long) with the edge of the target band it is measured against. | Unchanged in meaning; the sub line names the numbers. |
+| Result card "Verdict" | Shows `verdict` (short, on target, long) with the edge of the target band it is measured against. | Same meaning; the sub line names the numbers. |
 | Results subtitle | "Does one game fit the target time for its player count?" | Same reason as "Fits the target". |
+| Results, all tabs | "Sessions" became "games". | In the analysis a session is play plus setup; the figures are the play time of one game. |
 | Playtime tab | Columns Short end, Middle, Long end, Target, Fits the target. | p10, median and p90 of the typical clock, and the target per player count. |
-| Assumptions tab | Adds "Durations used", the rows of `duration_table`; "Rules questions still open XX of XX" became "Rules questions tested". | The duration table is the main assumption. The headline has the tested interpretations, not a count of open ones. |
-| Details tab | "Checks passed XX of XX" became "Output check: Passed, no repairs"; adds Cost. | The run status has the validator's exit code (`analysis_validator`) and `analysis_repair_rounds`, not a count of checks. Cost is `agent_cost_usd` + `reads_cost_usd` + `analysis_cost_usd`. |
+| Assumptions tab | Adds "Durations used", the rows of `duration_table`; "Rules questions still open XX of XX" became "Rules questions tested". | The duration table is the main assumption. The headline lists the tested `interpretations`, not a count of open ones. |
+| Details tab | "Rules questions open" became "Questions for the designer" (the number of `designer_questions`); "Checks passed XX of XX" became "Output check: Passed, no repairs"; adds Cost. | The run status has the validator's exit code (`analysis_validator`) and `analysis_repair_rounds`, not a count of checks. Cost is `agent_cost_usd` + `reads_cost_usd` + `analysis_cost_usd`. |
 | Outcome tab | "Do the physical pieces last the session" became "Per game": score per player, players who end without points, players who lose all lives. | The analysis does not count whether pieces run out. The new figures are `score_per_player_mean`, `players_with_zero_score_per_game_mean` and `players_reaching_zero_lives_per_game_mean`. |
-| Outcome tab, seat and role lines | Fed by `win_share_by_seat` and `win_share_by_role` with their `fair` share. | Unchanged; listed for the data check. |
-| What to try next | The ranked `designer_questions` with their measured difference. | The recorded data has one question; a game can have up to five. |
-| Saved games and Import | "PDF, PNG, JPG or plain text" became "PDF files only". | The API refuses everything but real PDFs (400). |
-| Import | Adds "Stop for me to check" with two choices. | `verify` on `POST /api/v1/runs` takes `A` and `B`; #93 and #11 need a way to turn them on. |
+| Outcome tab, seat and role lines | Fed by `win_share_by_seat` and `win_share_by_role` with their `fair` share. | Same as the base. |
+| What to try next | Each of the ranked `designer_questions` as two lines: `question`, and `measured_difference` under it. | The base had placeholder slots. Both are strings the analysis writes; the recorded data has placeholder text in them, so the mockup shows a realistic pair. |
+| Details behind this | Opens the limitations and the data that would help (D09 and D11, Markdown through the files call). | The base did not say what the items are. |
+| Saved games, empty, and Import | "PDF, PNG, JPG or plain text. File types need confirming" became "PDF files only". | The API refuses everything but real PDFs (400). |
+| Import | File rows show the name and size. Adds "Stop for me to check" with two choices. | A page count needs a PDF parser in the browser. `verify` on `POST /api/v1/runs` takes `A` and `B`; #93 and #11 need a way to turn them on. |
 | Preparing the review | Replaced by the run progress screens. | The stub had no data; the Logbook was chosen for the run. |
 | Saved games, filled | Each game lists its runs with their state. | #74. |
 | Variant switch | Kept. Variant B is another run of the same game. | The base asks for a comparison between variants; the API has runs, but no link between the runs of one game (see below). Hide the switch while a game has one run. |
+| Onboarding | Kept as it is, "inside one lesson" included. | It is the pitch, not a figure: one lesson matches the 60-minute target at 4 players. |
 
 ## Run progress
 
@@ -241,9 +250,20 @@ The Logbook from `scaffold/progress-pages`, restyled in the base: its content mo
 - The game's pieces get the space: survey sheets of every file, pages with the cut outlines, the cut-out pieces grouped into designs with their count, the kinds found, every read with its outcome (agree, read again, disagree, not read yet), and the flags with both votes and what was kept.
 - Text is either taken from the game (piece names, rules text) or a short line. What the AI writes is cut to its first line; commands and outputs are behind "Technical detail".
 - Who did what: AI, Readers, Tool, and You for the checkpoints.
-- The status card gives the round, the time left as a range, the time it will be ready, the time so far and the cost so far.
-- The analysis has no rounds: its chapter lists text lines and tool calls, with an indeterminate bar and no time left. Repair rounds are lines of their own.
-- States: running, waiting at A or B (a "Your turn" card leads to the checkpoint), done, failed, cancelled, interrupted, and the replay of a finished run.
+- The status card gives the round, the time left as a range, the time it will be ready, the time so far and the cost so far. "Found so far" counts the pieces cut out so far per kind (`Kind.copies`); kinds no file prints show the count the rules give (`Kind.in_rules`).
+- The analysis has no rounds: its chapter lists text lines and tool calls, with an indeterminate bar and no time left. Its cost is known only when its session ends (at checkpoint B and at the end), so while it runs the screen shows the cost of the reading. Repair rounds are lines of their own.
+- With checkpoint B the analysis is two steps: "Build the game from the rules" (D1 to D3) before B, "Simulate the game" after it. Without B it is one step.
+- A run that stopped by a restart has no end event: "Stopped after" uses the time of its last event.
+
+### What each ending offers
+
+| How the run ended | Where | Buttons |
+|---|---|---|
+| Done | | Read the review, Replay the run |
+| Failed, cancelled or interrupted | during the reading | Import the files again (the reading is not kept) |
+| Failed, cancelled or interrupted | during the analysis | Simulate again: `POST /api/v1/runs/analysis` with this run as `source_run`, which keeps the reading |
+
+The cancel dialog says what is kept in the same terms. A run that reuses a reading, or that only simulates again, shows the reading as one done chapter with a link to the run it came from (`source_run`, event `extraction_reused`).
 
 ## Words for API errors
 
@@ -251,10 +271,13 @@ The Logbook from `scaffold/progress-pages`, restyled in the base: its content mo
 |---|---|---|
 | No answer | any | InnerGames is not running. Start it again, then try again. |
 | 400 on `POST /runs` | Import | Per file: a photo or Word file is not a PDF; a file named .pdf that is not a PDF inside. The client checks the name and the `%PDF-` start itself, so it can name the reason per file. |
-| 409 on `POST /runs` | Import | Another game is being read; name it and link to it. |
+| 409 on `POST /runs` or `POST /runs/analysis` | Import, Run | Another game is being read; name it and link to it. |
+| 404 on `POST /runs/analysis` | Run | That run is gone; import the files again. |
+| 422 on `POST /runs/analysis` | Run | The reading of that run can't be used, with the line from the answer under "Technical detail". |
 | 409 on `continue` | Checkpoints | This run is no longer waiting, or another run is busy. |
 | 422 on `continue` | Checkpoints | The changes could not be used, with the line from the answer under "Technical detail". |
-| 404 on a result | Results | The review is not ready yet. |
+| 409 on `replay` | Run | A replay can start when the run has finished. |
+| 404 on a result | Results | Check the run's `state` first. Running or waiting: the review is not ready yet. Failed, cancelled or interrupted: show the run's ending instead. |
 | 500 on a result | Results | This review could not be opened; try again in a minute. |
 | `failed` | Run | The run stopped, in words for the step that failed, with `error` under "Technical detail". |
 | `interrupted` | Run | The run stopped when InnerGames was closed. |
@@ -263,12 +286,12 @@ The Logbook from `scaffold/progress-pages`, restyled in the base: its content mo
 
 | Screen | Needs | Now |
 |---|---|---|
-| Run progress | `GET /api/v1/runs/{id}/activity`: pages, survey sheets, cut-out pieces, designs and their counts, kinds, reads with votes, flags and how they were resolved, rules regions with their text, the time left, cost per step. | Planned; only on `scaffold/progress-pages`. |
+| Run progress | `GET /api/v1/runs/{id}/activity`. | Not in the API. The scaffold's `activity.py` on `scaffold/progress-pages` already has: session messages and tool calls in plain words, rendered pages and survey sheets, cut-out pieces, designs and their copies, kinds with `copies` and `in_rules`, each read with its result and image, a count of flags per type, the time left as a range and the files. Still to build: the readers' votes per read, each flag with how it was resolved, the text of each rules region next to its image, and the cost per step. |
 | Run progress, replay | The activity as it was at `elapsed_s`. | `replay` serves status and events only. |
-| Run progress, analysis | A time estimate for the analysis. | None: the screen says so. |
-| Checkpoint A | A link from each entry of `components.json` to its cut-out images. | `components.json` has no sources; the paper trail in `work/skill/work/` has them. |
-| Checkpoint B | The interpretations I1..In as data, before B. | Only in the Markdown of `D01_rules_dossier.md`; `headline.interpretations` comes after B. |
-| Checkpoint B | The rows of the duration table grouped by `category`, as `timings` takes them. | `missing-numbers` has `category` on each row; the client groups. No change needed. |
-| Saved games, variants | Which runs belong to one game, and its title. | `RunStatus` has `files` and `extraction_key` (changes with every new PDF), not a game. The title is in `components.json` and `headline.json`. |
+| Run progress, analysis | A time estimate, and the cost while the session runs. | Neither: the screen says so. `analysis_cost_usd` is set when the session ends. |
+| Checkpoint A | A link from each entry of `components.json` to its cut-out images, and the flags per entry for "Look at these first". | `components.json` has no sources; the paper trail in `work/skill/work/` has them. |
+| Checkpoint B | The interpretations I1..In as data, before B. | Only in the Markdown of `D01_rules_dossier.md`; `headline.interpretations` comes after B. The answers go back as strings in `answers`, so the client writes the id in front. |
+| Checkpoint B | The duration rows per `category`, as `timings` takes them (`min_s` and `max_s` per category). | `missing-numbers` has `category` on each row; the client groups and converts minutes and seconds. No change needed. |
+| Saved games, variants | Which runs belong to one game, and its title. | `RunStatus` has `files` and `extraction_key` (it changes with every new PDF), not a game. The title is in `components.json` and `headline.json`. |
 | Saved games | The thumbnail of a game. | Could be the first survey sheet from the activity. |
 | Import, busy | The name of the busy game. | `GET /runs` gives the running run, with `files` but no title. |

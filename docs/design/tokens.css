@@ -45,13 +45,32 @@
   --radius: 8px;
   --radius-small: 6px; /* boxes of 28px and smaller: icon boxes, step badges, chips */
   --border-width: 1px;
+  --border-width-strong: 2px; /* flagged pieces, focus ring, markers */
   --accent-width: 3px;
   --divider-width: 2px;
   --control-height: 40px;
   --control-height-small: 28px;
+  --control-padding-x: 14px;
+  --chip-height: 26px;
+  --tab-height: 36px;
+  --badge-size: 26px; /* step badges */
   --icon-box: 24px;
-  --thumb-size: 56px;
+  --thumb-size: 56px; /* game rows, dropzone */
+  --thumb-size-list: 40px; /* kinds, flags, table rows */
+  --thumb-size-file: 32px; /* file rows */
   --progress-height: 8px;
   --sidebar-width: 288px;
+  --sidebar-padding-left: 52px;
   --aside-width: 320px;
+  --dialog-width: 480px;
+
+  /* Layout of the Logbook and the play-time chart */
+  --piece-size: 76px;
+  --piece-size-large: 104px;
+  --log-time-width: 44px;
+  --log-actor-width: 72px;
+  --vote-image-width: 64px;
+  --range-label-width: 84px;
+  --range-value-width: 112px;
+  --range-height: 32px;
 }
