@@ -10,19 +10,6 @@ body {
 }
 h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; }
 ul, ol { padding: 0; list-style: none; }
-.muted { color: var(--color-text-muted); }
-.small { font-size: var(--font-size-xs); }
-.num { font-variant-numeric: tabular-nums; }
-.strong { font-weight: var(--font-weight-semibold); }
-.nowrap { flex-wrap: nowrap; white-space: nowrap; }
-.mt-1 { margin-top: var(--space-1); }
-.mt-2 { margin-top: var(--space-2); }
-.mt-3 { margin-top: var(--space-3); }
-.mt-4 { margin-top: var(--space-4); }
-.mt-5 { margin-top: var(--space-5); }
-.mt-6 { margin-top: var(--space-6); }
-.gap-2 { gap: var(--space-2); }
-.gap-3 { gap: var(--space-3); }
 
 /* App frame: sidebar and main area */
 .app {
@@ -39,7 +26,7 @@ ul, ol { padding: 0; list-style: none; }
 }
 .brand { font-size: var(--font-size-lg); font-weight: var(--font-weight-medium); }
 .brand-sub { font-size: var(--font-size-xs); color: var(--color-text-muted); margin-top: var(--space-1); }
-.nav-list { display: grid; gap: var(--space-2); margin-top: var(--space-8); }
+.nav-list { display: grid; gap: var(--nav-item-gap); margin-top: var(--space-8); }
 .nav-item {
   display: flex;
   align-items: center;
@@ -77,22 +64,10 @@ ul, ol { padding: 0; list-style: none; }
 .row { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
 .spread { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); }
 .foot-actions { display: flex; gap: var(--space-3); margin-top: var(--space-8); }
-.centered { display: grid; place-items: center; min-height: calc(var(--sidebar-width) * 2.5); }
-.intro { width: calc(var(--aside-width) * 2.4); padding: var(--space-10); }
-.intro-title { font-size: var(--font-size-display); font-weight: var(--font-weight-medium); margin-top: var(--space-4); }
-.lead { font-size: var(--font-size-lg); }
-.card-compact { padding: var(--space-4); }
 .figure-card { border: var(--border-width) solid var(--color-border); border-radius: var(--radius); padding: var(--space-3) var(--space-4); }
 .figure-value { font-size: var(--font-size-title); font-weight: var(--font-weight-medium); }
 .legend { display: grid; grid-template-columns: auto 1fr; gap: var(--space-3); align-items: start; }
-.list { display: grid; gap: var(--space-3); }
 .numbered { list-style: decimal; padding-left: var(--space-5); display: grid; gap: var(--space-1); }
-.pull-up { margin-top: calc(-1 * var(--space-2)); }
-.alert-text { color: var(--color-orange-dark); }
-.chapter-badge.is-current { background: var(--color-orange); border-color: var(--color-orange-dark); }
-.chapter-badge.is-done { background: var(--color-orange-tint); }
-.textarea-short { min-height: calc(var(--control-height) * 1.6); }
-.textarea-tall { min-height: calc(var(--control-height) * 14); }
 
 /* Cards and boxes */
 .card {
@@ -303,7 +278,7 @@ ul, ol { padding: 0; list-style: none; }
   place-items: center;
   align-content: center;
   gap: var(--space-2);
-  min-height: calc(var(--control-height) * 6.5);
+  min-height: var(--dropzone-height);
   border: var(--border-width) dashed var(--color-border);
   border-radius: var(--radius);
   text-align: center;
@@ -330,8 +305,8 @@ ul, ol { padding: 0; list-style: none; }
 .input:focus, .textarea:focus, .input.is-focus { outline: var(--border-width-strong) solid var(--color-orange); outline-offset: var(--border-width); }
 .input.is-changed, .textarea.is-changed { background: var(--color-cream); }
 .input-small { height: var(--control-height-small); padding: 0 var(--space-2); font-size: var(--font-size-sm); }
-.input-num { width: calc(var(--control-height) * 1.8); text-align: right; font-variant-numeric: tabular-nums; }
-.textarea { height: auto; min-height: calc(var(--control-height) * 2.4); padding: var(--space-3); line-height: var(--line-height-body); resize: vertical; }
+.input-num { width: var(--input-num-width); text-align: right; font-variant-numeric: tabular-nums; }
+.textarea { height: auto; min-height: var(--textarea-height); padding: var(--space-3); line-height: var(--line-height-body); resize: vertical; }
 .label { display: block; font-weight: var(--font-weight-semibold); margin-bottom: var(--space-2); }
 .help { font-size: var(--font-size-xs); color: var(--color-text-muted); margin-top: var(--space-1); }
 .check { display: flex; gap: var(--space-3); align-items: flex-start; }
@@ -380,6 +355,8 @@ ul, ol { padding: 0; list-style: none; }
 .actor-tool { background: var(--color-white); }
 .actor-you { background: var(--color-cream); }
 .say { font-size: var(--font-size-md); }
+.chapter-badge.is-current { background: var(--color-orange); border-color: var(--color-orange-dark); }
+.chapter-badge.is-done { background: var(--color-orange-tint); }
 
 .pieces { align-items: start; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--piece-size), 1fr)); gap: var(--space-2); }
 .pieces.is-large { grid-template-columns: repeat(auto-fill, minmax(var(--piece-size-large), 1fr)); }
@@ -438,3 +415,28 @@ ul, ol { padding: 0; list-style: none; }
 /* Skeleton for loading */
 .skeleton { background: var(--color-orange-tint); border-radius: var(--radius-small); height: var(--space-4); }
 .skeleton-value { height: var(--font-size-value); margin-top: var(--space-3); }
+
+/* Modifiers and helpers come last, so they win over the components above at equal specificity */
+.muted { color: var(--color-text-muted); }
+.small { font-size: var(--font-size-xs); }
+.num { font-variant-numeric: tabular-nums; }
+.strong { font-weight: var(--font-weight-semibold); }
+.lead { font-size: var(--font-size-lg); }
+.alert-text { color: var(--color-orange-dark); }
+.nowrap { flex-wrap: nowrap; white-space: nowrap; }
+.list { display: grid; gap: var(--space-3); }
+.centered { display: grid; place-items: center; min-height: var(--centered-min-height); }
+.intro { width: var(--intro-width); padding: var(--space-10); }
+.intro-title { font-size: var(--font-size-display); font-weight: var(--font-weight-medium); margin-top: var(--space-4); }
+.card-compact { padding: var(--space-4); }
+.textarea-short { min-height: var(--textarea-short-height); }
+.textarea-tall { min-height: var(--editor-height); }
+.pull-up { margin-top: calc(-1 * var(--space-2)); }
+.mt-1 { margin-top: var(--space-1); }
+.mt-2 { margin-top: var(--space-2); }
+.mt-3 { margin-top: var(--space-3); }
+.mt-4 { margin-top: var(--space-4); }
+.mt-5 { margin-top: var(--space-5); }
+.mt-6 { margin-top: var(--space-6); }
+.gap-2 { gap: var(--space-2); }
+.gap-3 { gap: var(--space-3); }

@@ -63,6 +63,14 @@
   --sidebar-padding-left: 52px;
   --aside-width: 320px;
   --dialog-width: 480px;
+  --nav-item-gap: 10px;
+  --intro-width: 768px; /* onboarding card */
+  --centered-min-height: 720px; /* area that centres the onboarding card */
+  --dropzone-height: 260px;
+  --editor-height: 560px; /* rules text editor */
+  --textarea-height: 96px;
+  --textarea-short-height: 64px;
+  --input-num-width: 72px; /* minutes, counts */
 
   /* Layout of the Logbook and the play-time chart */
   --piece-size: 76px;
