@@ -4,7 +4,7 @@
 
 from pydantic import BaseModel, JsonValue
 
-from .folder import FoundFile, RunFolder
+from .folder import RunFolder
 from .open_flags import FlagFactory
 from .parts import Skipped
 from .piece_models import Flag
@@ -120,7 +120,8 @@ def word_fixes(folder: RunFolder, skipped: Skipped) -> list[Flag]:
             ("text", fixes.text),
             ("back", fixes.back),
         ):
-            found += [_word_flag(folder, file, file.stem, attribute, fix) for fix in words]
+            make = FlagFactory(folder, file.at)
+            found += [_word_flag(make, file.stem, attribute, fix) for fix in words]
     conflicts = folder.work("rules_conflicts.json")
     if conflicts is not None:
         try:
@@ -132,14 +133,12 @@ def word_fixes(folder: RunFolder, skipped: Skipped) -> list[Flag]:
             regions = []
         for region in regions:
             target = f"region {region.region}"
-            found += [_word_flag(folder, conflicts, target, "text", fix) for fix in region.fixed]
+            make = FlagFactory(folder, conflicts.at)
+            found += [_word_flag(make, target, "text", fix) for fix in region.fixed]
     return found
 
 
-def _word_flag(
-    folder: RunFolder, file: FoundFile, target: str, attribute: str, fix: WordFix
-) -> Flag:
-    make = FlagFactory(folder, file.at)
+def _word_flag(make: FlagFactory, target: str, attribute: str, fix: WordFix) -> Flag:
     return make.flag(
         "spelling",
         f"Spelling set to {fix.now!r} from a picture of the word alone",

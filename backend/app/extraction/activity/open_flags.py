@@ -2,6 +2,7 @@
 `audit.json`. Each of them holds only what is still open."""
 
 from datetime import datetime
+from typing import NamedTuple
 
 from pydantic import BaseModel, JsonValue
 
@@ -67,6 +68,13 @@ class Difference(BaseModel):
     diffs: list[str]
 
 
+class Spot(NamedTuple):
+    """What a flag is about, and the picture of it as the script names it."""
+
+    target: str
+    image: str | None
+
+
 class FlagFactory:
     """Makes the open flags of one file."""
 
@@ -130,7 +138,7 @@ def _checked(folder: RunFolder, file: FoundFile, skipped: Skipped) -> list[Flag]
         elif name == "text_uncertain":
             for doubt in skipped.entries(name, raw, UncertainText):
                 found += [
-                    _passage_flag(make, name, doubt.design, doubt.image, span)
+                    _passage_flag(make, name, Spot(doubt.design, doubt.image), span)
                     for span in doubt.spans
                 ]
         elif name == "spelling":
@@ -159,16 +167,14 @@ def _conflict_flags(make: FlagFactory, conflict: Conflict) -> list[Flag]:
     return flags
 
 
-def _passage_flag(
-    make: FlagFactory, type_: str, target: str, image: str | None, span: Passage
-) -> Flag:
+def _passage_flag(make: FlagFactory, type_: str, spot: Spot, span: Passage) -> Flag:
     return make.flag(
         type_,
         WORDS["text_uncertain"],
-        target,
+        spot.target,
         attribute="text",
         versions=[span.kept, *span.alternatives],
-        image=make.picture(image),
+        image=make.picture(spot.image),
     )
 
 
@@ -230,7 +236,8 @@ def _rules(folder: RunFolder, file: FoundFile, skipped: Skipped) -> list[Flag]:
     for conflict in skipped.entries(file.name, folder.json_of(file), RegionConflict):
         target, image = f"region {conflict.region}", conflict.image
         found += [
-            _passage_flag(make, "rules_text", target, image, span) for span in conflict.unresolved
+            _passage_flag(make, "rules_text", Spot(target, image), span)
+            for span in conflict.unresolved
         ]
         found += [
             _spelling_flag(make, spelling.model_copy(update={"image": image}), target)
