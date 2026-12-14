@@ -2,6 +2,7 @@
 
 import re
 import shlex
+from functools import lru_cache
 
 COMMANDS = {
     "render": "Turns every page into an image",
@@ -43,18 +44,31 @@ RESULTS = (
 
 def commands(command: str) -> list[str]:
     """The script's commands in a shell command, in order."""
+    return list(_commands(command))
+
+
+@lru_cache(maxsize=4096)
+def _commands(command: str) -> tuple[str, ...]:
     try:
         words = shlex.split(command, posix=True)
     except ValueError:
         words = SEPARATORS.findall(command)
-    found = []
-    for i, word in enumerate(words):
-        if not SCRIPT.match(word):
-            continue
-        after = [later for later in words[i + 1 : i + 6] if not later.startswith("-")]
-        if after and after[0] in COMMANDS:
-            found.append(after[0])
-    return found
+    found = [
+        _command_after(words[i + 1 : i + 8]) for i, word in enumerate(words) if SCRIPT.match(word)
+    ]
+    return tuple(command for command in found if command)
+
+
+def _command_after(words: list[str]) -> str | None:
+    """The command after the script's options: `--work . check` gives `check`."""
+    takes_value = False
+    for word in words:
+        if word in COMMANDS:
+            return word
+        if not word.startswith("-") and not takes_value:
+            return None
+        takes_value = word.startswith("--") and "=" not in word
+    return None
 
 
 def doing(found: list[str]) -> str:

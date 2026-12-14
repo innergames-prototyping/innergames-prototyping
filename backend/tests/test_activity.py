@@ -127,6 +127,8 @@ def test_a_list_the_check_did_not_have_before_still_gives_flags(client, run):
     [sideways] = [flag for flag in flags if flag["type"] == "sideways"]
     assert sideways["target"] == "d002"
     assert "turn 90" in sideways["text"]
+    [layer] = [flag for flag in flags if flag["type"] == "layer_common"]
+    assert (layer["target"], layer["text"].rpartition(" ")[2]) == ("die", "pips")
 
 
 def test_the_rules_text_is_next_to_its_picture(client, run):
@@ -364,4 +366,14 @@ def test_a_run_without_a_recording_takes_its_log_from_the_events(client, data_di
         ("files", "1 pages are images now"),
         ("tool_call", "Cut out"),
         ("files", "3 pieces are 2 different designs"),
+    ]
+
+
+def test_the_replay_shows_the_lines_of_the_recording_up_to_the_moment(client, run):
+    log = activity(client, elapsed_s=5.5 * 60)["log"]
+
+    assert [entry["text"] for entry in log if entry["kind"] != "files"][:3] == [
+        "One rulebook with the cards on its last page.",
+        "Turns every page into an image",
+        "Cuts out every piece, then puts identical pieces together",
     ]

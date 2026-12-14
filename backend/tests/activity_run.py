@@ -163,6 +163,7 @@ def finished_run(data_dir: Path) -> RunFolder:
         "spelling": [],
         "checks": ["Die: the rules count 2 and no file shows one"],
         "sideways": [{"design": "d002", "turn": 90}],
+        "layer_common": {"plant": [], "die": ["pips"]},
     }
     run.work("check.json", check, 14)
     arbiter = {

@@ -15,6 +15,7 @@ from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path, PurePosixPath
 
 from pydantic import BaseModel
@@ -37,6 +38,8 @@ LAYOUT = (
     "rules/regions.json",
 )
 REGION_PICTURES = "rules/region_"
+GROWING = ("work/session.jsonl",)
+"""Files that grow line by line, each line with its own time: there from the start."""
 
 
 @dataclass(frozen=True)
@@ -103,9 +106,9 @@ class RunFolder:
 
     def json_of(self, file: FoundFile) -> object:
         """The JSON in the file. Raises `ValueError` when it is half-written, or holds a number or
-        text that JSON cannot send on (`NaN`, half a surrogate pair)."""
-        parsed: object = from_json(self.bytes_of(file), allow_inf_nan=False)
-        return parsed
+        text that JSON cannot send on (`NaN`, half a surrogate pair). Do not change what it
+        returns: it is kept for the next call."""
+        return _parsed(f"{self.root}/{file.path}", file.written, file.size)
 
     def required(self, path: str) -> FoundFile:
         """A file of the script's `work/`. Raises `MissingSourceError` when it is not there."""
@@ -130,16 +133,24 @@ class RunFolder:
         return loaded
 
 
+@lru_cache(maxsize=8192)
+def _parsed(path: str, written: datetime, size: int) -> object:
+    """Kept for as long as the file has the same time and size: the client asks every few seconds,
+    and most files of a run are written once. A file that cannot be read is not kept."""
+    parsed: object = from_json(Path(path).read_bytes(), allow_inf_nan=False)
+    return parsed
+
+
 def _found(workspace: Workspace, clock: Clock) -> Iterator[FoundFile]:
     written = [
         (path, size, clock.within(at))
         for folder in (workspace.work, workspace.results)
-        for path, size, at in _listed(folder, workspace.root)
+        for path, size, at in _listed(folder, len(str(workspace.root)) + 1)
     ]
     reads = (f"{WORK}reads/", f"{WORK}rules/reads/")
     first_read = min((at for path, _, at in written if path.startswith(reads)), default=None)
     for path, size, at in written:
-        seen = at
+        seen = clock.started if path in GROWING else at
         if first_read is not None and _is_layout(path.removeprefix(WORK)):
             seen = min(at, first_read)
         yield FoundFile(path, size, at, seen)
@@ -149,9 +160,10 @@ def _is_layout(path: str) -> bool:
     return path.startswith(LAYOUT) or (path.startswith(REGION_PICTURES) and path.endswith(".png"))
 
 
-def _listed(folder: Path, root: Path) -> Iterator[tuple[str, int, datetime]]:
+def _listed(folder: Path, cut: int) -> Iterator[tuple[str, int, datetime]]:
     """Every plain file below `folder` with its size and time. No symlinks: one can point outside
-    the run. No folder that starts with a dot: the copy of the skill is in `.claude/`."""
+    the run. No folder that starts with a dot: the copy of the skill is in `.claude/`. `cut` is
+    the length of the run folder's path with its slash."""
     try:
         entries = list(os.scandir(folder))
     except OSError:
@@ -159,13 +171,13 @@ def _listed(folder: Path, root: Path) -> Iterator[tuple[str, int, datetime]]:
     for entry in entries:
         if entry.is_dir(follow_symlinks=False):
             if not entry.name.startswith("."):
-                yield from _listed(Path(entry.path), root)
+                yield from _listed(Path(entry.path), cut)
         elif entry.is_file(follow_symlinks=False) and _is_text(entry.name):
             try:
                 stat = entry.stat(follow_symlinks=False)
             except OSError:
                 continue  # gone since the folder was listed
-            path = Path(entry.path).relative_to(root).as_posix()
+            path = entry.path[cut:].replace(os.sep, "/")
             yield path, stat.st_size, datetime.fromtimestamp(stat.st_mtime, UTC)
 
 

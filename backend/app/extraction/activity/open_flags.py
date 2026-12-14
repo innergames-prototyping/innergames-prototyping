@@ -189,6 +189,7 @@ def _other_flags(make: FlagFactory, name: str, raw: object) -> list[Flag]:
         return [
             make.flag(name, f"{_words_for(name)}: {_said(entry)}", str(target))
             for target, entry in raw.items()
+            if entry
         ]
     flags = []
     for entry in raw if isinstance(raw, list) else [raw]:
