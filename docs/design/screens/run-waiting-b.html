@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>Run progress, waiting at checkpoint B · InnerGames mockup</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+</head>
+<body>
+<div class="app">
+  <nav class="nav">
+    <div class="brand">InnerGames</div>
+    <div class="brand-sub">Playtime review</div>
+    <div class="nav-list">
+      <a class="nav-item"><span class="icon-box"></span>Onboarding</a>
+      <a class="nav-item"><span class="icon-box"></span>Saved games</a>
+      <a class="nav-item is-current"><span class="icon-box"></span>Import a game</a>
+    </div>
+  </nav>
+  <main class="main">
+    <header class="page-head">
+      <div><h1 class="page-title">Lethal Dungeon</h1><p class="page-sub">Waiting for you.</p></div>
+      <div class="page-actions"><button class="btn">Stop the run</button></div>
+    </header>
+    <div class="cols">
+      <div class="stack">
+        <section class="card chapter is-current"><p class="eyebrow">Your turn</p><h2 class="card-title mt-2">Check durations and rules questions</h2>
+        <p class="mt-2">The game is built from the rules. Before thousands of games are simulated, check how long each action takes and answer what the rules leave open.</p>
+        <div class="row mt-4"><button class="btn btn-primary">Check durations and questions</button><span class="small muted num">Waiting since 14:52 · ran 51 min · $4.20</span></div></section>
+        <section class="card chapter"><div class="chapter-head"><h2 class="chapter-title"><span class="step-badge chapter-badge">3</span>Building the game from the rules</h2><span class="small muted num">14:22 – 14:52</span></div><ul class="log"><li class="log-line"><time>14:51</time><span><span class="actor actor-ai">AI</span></span><div><p class="say">The rules are written out, the game plays, and the durations are set. Ready for your check.</p></div></li><li class="log-line"><time>14:41</time><span><span class="actor actor-tool">Tool</span></span><div><p>Wrote 2 files</p><div class="row gap-2"><span class="chip chip-plain">D02_engine_v1.py</span><span class="chip chip-plain">D02_run.py</span></div></div></li><li class="log-line"><time>14:24</time><span><span class="actor actor-ai">AI</span></span><div><p class="say">Read the rules and the list of pieces. Writing the rules out step by step.</p></div></li></ul></section><section class="card chapter"><div class="chapter-head"><h2 class="chapter-title"><span class="step-badge chapter-badge is-done">✓</span>Read the files</h2><span class="small muted num">14:01 – 14:19 · 18 min · $2.31</span></div>
+        <p class="mt-3">218 pieces in 8 kinds, and the rules text</p><div class="pieces mt-3"><figure class="piece"><svg viewBox="0 0 60 60" aria-hidden="true"><rect width="60" height="60" rx="3" fill="#d6b98f"/><path d="M30 30H60M30 30H0M30 30V60" fill="none" stroke="#4b3a2a" stroke-width="16" stroke-linecap="square"/><path d="M30 30H60M30 30H0M30 30V60" fill="none" stroke="#d6b98f" stroke-width="9" stroke-linecap="square"/></svg><span class="count">×36</span><figcaption>Map Tile</figcaption></figure><figure class="piece"><svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="26" fill="#e9a0a0" stroke="#4b4b4b" stroke-width="1.5"/><text x="30" y="34" font-family="Manrope, sans-serif" font-size="10" font-weight="700" text-anchor="middle" fill="#1e1e1e">HP</text></svg><span class="count">×70</span><figcaption>Token</figcaption></figure><figure class="piece"><svg viewBox="0 0 60 30" aria-hidden="true"><rect x="1" y="1" width="58" height="28" rx="2" fill="#d6b98f" stroke="#4b3a2a"/><text x="30" y="19" font-family="Manrope, sans-serif" font-size="9" text-anchor="middle" fill="#4b3a2a">Exit</text></svg><span class="count">×43</span><figcaption>Marker</figcaption></figure><figure class="piece"><svg viewBox="0 0 60 84" aria-hidden="true"><rect x="0.5" y="0.5" width="59" height="83" rx="4" fill="#cdb38f" stroke="#8c7350"/><circle cx="8" cy="8" r="4" fill="#2e8b57"/><circle cx="52" cy="8" r="4" fill="#2e8b57"/><text x="30" y="11" font-family="Manrope, sans-serif" font-size="7" font-weight="700" fill="#3a2a1a" text-anchor="middle">Torch</text><text x="30" y="22" font-size="8" text-anchor="middle" fill="#e0b100">⚡ ⚡ ⚡</text><rect x="16" y="28" width="28" height="22" rx="4" fill="#2e8b57" opacity="0.75"/><text x="30" y="61" font-size="8" text-anchor="middle" fill="#e07b00">♥ ♥ ♥</text><path d="M4 66h52M17 66v14M30 66v14M43 66v14" stroke="#3a2a1a" stroke-width="1"/></svg><span class="count">×4</span><figcaption>Player Card</figcaption></figure><figure class="piece"><svg viewBox="0 0 60 84" aria-hidden="true"><rect x="0.5" y="0.5" width="59" height="83" rx="4" fill="#f4efe6" stroke="#b9ac98"/><rect x="4" y="4" width="52" height="16" rx="2" fill="#4f5d6b"/><text x="30" y="15" font-family="Manrope, sans-serif" font-size="6.5" font-weight="700" fill="#fff" text-anchor="middle">Monster Card</text><circle cx="30" cy="44" r="13" fill="#4f5d6b" opacity="0.18"/><text x="30" y="49" font-family="Manrope, sans-serif" font-size="13" text-anchor="middle" fill="#4f5d6b">◆</text></svg><span class="count">×50</span><figcaption>Room Card</figcaption></figure><figure class="piece"><svg viewBox="0 0 60 84" aria-hidden="true"><rect x="0.5" y="0.5" width="59" height="83" rx="4" fill="#f4efe6" stroke="#b9ac98"/><rect x="4" y="4" width="52" height="16" rx="2" fill="#6b4f7a"/><text x="30" y="15" font-family="Manrope, sans-serif" font-size="6.5" font-weight="700" fill="#fff" text-anchor="middle">Lightning Storm</text><circle cx="30" cy="44" r="13" fill="#6b4f7a" opacity="0.18"/><text x="30" y="49" font-family="Manrope, sans-serif" font-size="13" text-anchor="middle" fill="#6b4f7a">⚡</text></svg><span class="count">×12</span><figcaption>Round Card</figcaption></figure><figure class="piece"><svg viewBox="0 0 60 60"><rect x="8" y="8" width="44" height="44" rx="8" fill="#fff" stroke="#444" stroke-width="2"/><circle cx="20" cy="20" r="4"/><circle cx="40" cy="40" r="4"/><circle cx="30" cy="30" r="4"/></svg><span class="count">×2</span><figcaption>Six-sided Die</figcaption></figure><figure class="piece"><svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="26" fill="#e0c060" stroke="#4b4b4b" stroke-width="1.5"/><text x="30" y="34" font-family="Manrope, sans-serif" font-size="10" font-weight="700" text-anchor="middle" fill="#1e1e1e">1</text></svg><span class="count">×1</span><figcaption>Coin</figcaption></figure></div>
+        <details class="log-more"><summary>Show the 5 rounds</summary></details></section>
+      </div>
+      <div class="stack">
+        <section class="card"><h2 class="card-title">What happens next</h2><ol class="steps "><li class="step is-done"><span class="step-badge">1</span><span class="step-label">Add the game files</span></li><li class="step is-done"><span class="step-badge">2</span><span class="step-label">Read the files</span></li><li class="step is-done"><span class="step-badge">3</span><span class="step-label">Build the game from the rules</span></li><li class="step is-current is-you"><span class="step-badge">4</span><span class="step-label">Check durations and questions</span></li><li class="step"><span class="step-badge">5</span><span class="step-label">Simulate the game</span></li><li class="step"><span class="step-badge">6</span><span class="step-label">Read the review</span></li></ol></section><section class="card"><h2 class="card-title">Who does what</h2><dl class="legend">
+          <dt><span class="actor actor-ai">AI</span></dt><dd class="small muted">One AI writes the game as a program and plays it many times.</dd>
+          <dt><span class="actor actor-tool">Tool</span></dt><dd class="small muted">The commands it runs.</dd></dl></section>
+      </div>
+    </div>
+  </main>
+</div>
+<script>document.body.setAttribute('data-height', document.documentElement.scrollHeight)</script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>Results, details · InnerGames mockup</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+</head>
+<body>
+<div class="app">
+  <nav class="nav">
+    <div class="brand">InnerGames</div>
+    <div class="brand-sub">Playtime review</div>
+    <div class="nav-list">
+      <a class="nav-item"><span class="icon-box"></span>Onboarding</a>
+      <a class="nav-item is-current"><span class="icon-box"></span>Saved games</a>
+      <a class="nav-item"><span class="icon-box"></span>Import a game</a>
+    </div>
+  </nav>
+  <main class="main">
+    <header class="page-head">
+      <div><h1 class="page-title">Lethal Dungeon</h1><p class="page-sub">Does one game fit the target time for its player count?</p></div>
+      <div class="page-actions"><div class="switch"><span class="switch-label">Players</span><span class="switch-option">2</span><span class="switch-option">3</span><span class="switch-option is-current">4</span></div></div>
+    </header>
+    <div class="cols">
+      <div class="stack">
+        <div class="switch mt-1"><span class="switch-label">Variant</span><span class="switch-option is-current">A</span><span class="switch-option">B</span><span class="muted">Run of 11 Dec, current rules</span></div>
+        <div class="result-cards">
+          <div class="result-card"><p class="result-label">Typical playtime</p><p class="result-value">28 min</p><p class="result-sub">middle game of 1,000, play time only</p></div>
+          <div class="result-card"><p class="result-label">Ends in time</p><p class="result-value">100%</p><p class="result-sub">of games end within 60 min</p></div>
+          <div class="result-card"><p class="result-label">Verdict</p><p class="result-value">Short</p><p class="result-sub">below 48 min, the low end of the target</p></div>
+        </div>
+        <nav class="tabs"><a class="tab">Overview</a><a class="tab">Playtime</a><a class="tab">Assumptions</a><a class="tab is-current">Details</a><a class="tab">Outcome</a></nav>
+        <section class="card"><h2 class="card-title">Behind this result</h2><dl class="kv">
+          <dt>Games simulated</dt><dd class="num">6,621</dd><dt>Engine version</dt><dd>v2</dd><dt>Questions for the designer</dt><dd class="num">1</dd><dt>Checks</dt><dd>Passed, no repairs needed</dd><dt>Clock used</dt><dd>middle of three</dd><dt>Last run</dt><dd class="num">11 Dec 2026, 15:13</dd><dt>Cost</dt><dd class="num">$7.18</dd></dl></section>
+      </div>
+      <div class="stack">
+        <section class="card"><h2 class="card-title">What to try next</h2><ol class="steps steps-ranked"><li class="step"><span class="step-badge">1</span><span class="step-label">Does the exit bonus count once, or every time a player leaves?<br><span class="small muted">Measured: +1.0 points per player when it counts every time</span></span></li></ol><p class="small muted mt-3">The rules questions that change the result most, from the simulation.</p></section>
+        <details class="card disclosure"><summary>Details behind this</summary><p class="muted mt-2">Limitations and the data that would make this sharper.</p></details>
+        <div class="caveat"><p class="caveat-title">How sure is this</p><p>Every duration is assumed: nobody timed this game yet. Each figure is a range from 1,000 simulated games per player count.</p></div>
+      </div>
+    </div>
+    <div class="foot-actions"><button class="btn">Back to saved games</button><button class="btn">Import another game</button></div>
+  </main>
+</div>
+<script>document.body.setAttribute('data-height', document.documentElement.scrollHeight)</script>
+</body>
+</html>

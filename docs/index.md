@@ -32,6 +32,10 @@ Documentation for the InnerGames Prototyping project.
 - [Component File](./extraction/components-file.md)
 - [Extraction Dev Log](./extraction/extraction-dev-log.md)
 
+## Design
+
+- [Screen Design](./design/README.md)
+
 ## Team
 
 - [Collaboration Agreement](./team/CollaborationAgreement.md)
