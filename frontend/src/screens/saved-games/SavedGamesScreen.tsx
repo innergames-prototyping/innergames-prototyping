@@ -50,7 +50,7 @@ export function SavedGamesScreen() {
   return (
     <>
       <PageHeader title="Saved games" subtitle={subtitle(games.length)} actions={importButton} />
-      {games.length === 0 ? <NoGamesYet /> : <GameList games={games} />}
+      {games.length === 0 ? <NoGamesYet /> : <GameList runsPerGame={games} />}
     </>
   );
 }

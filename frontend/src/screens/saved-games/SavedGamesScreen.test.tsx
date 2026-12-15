@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { RunStatus } from '../../api/types';
 import { apiError, mockApi, type Answer } from '../../test/mockApi';
 import { renderRoute } from '../../test/renderRoute';
-import { sampleHeadline, sampleRun } from '../../test/samples';
+import { sampleComponents, sampleHeadline, sampleRun } from '../../test/samples';
 
 const HARBOUR = ['Harbour Run - Rules.pdf', 'Harbour Run - Cards.pdf'];
 
@@ -124,6 +124,21 @@ describe('saved games', () => {
     await userEvent.click(await gameHeading('Lethal Dungeon'));
     expect(runRow('Lethal Dungeon', 1)).toHaveTextContent('11 Dec');
     expect(screen.queryByText('Game without a name')).not.toBeInTheDocument();
+  });
+
+  it('names a game by the title in its component file, also when its files do not', async () => {
+    const generic = { ...doneRun, files: ['Cards.pdf', 'Rulebook.pdf'] };
+    runsAt([generic], { [`/api/v1/runs/${doneRun.id}/components`]: sampleComponents });
+
+    expect(await gameHeading('Lethal Dungeon')).toBeInTheDocument();
+    expect(screen.queryByText('Cards')).not.toBeInTheDocument();
+  });
+
+  it('names a game by its files when its component file does not load', async () => {
+    runsAt([waitingRun, { ...doneRun, files: ['Cards.pdf', 'Rulebook.pdf'] }]);
+
+    expect(await gameHeading('Harbour Run')).toBeInTheDocument();
+    expect(await gameHeading('Cards')).toBeInTheDocument();
   });
 
   it('shows the state of a done run whose review cannot be read, not 0 or an error', async () => {

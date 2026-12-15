@@ -2,13 +2,15 @@ import { useState } from 'react';
 import { useLoad } from '../../api/useLoad';
 import { GameRow } from './GameRow';
 import { GameRuns } from './GameRuns';
+import { useGameTitles } from './gameTitles';
 import type { Game } from './games';
 import { LastReview } from './LastReview';
 import { OneGameAtATime } from './OneGameAtATime';
 import { loadReviews, type Review } from './reviews';
 
 /** The games, the chosen one with its runs, and at the right its last review. */
-export function GameList({ games }: { games: Game[] }) {
+export function GameList({ runsPerGame }: { runsPerGame: Game[] }) {
+  const games = useGameTitles(runsPerGame);
   const [chosenKey, setChosenKey] = useState<string>();
   const reviewOf = useReviews(games);
   const chosen = games.find((game) => game.key === chosenKey) ?? games[0];

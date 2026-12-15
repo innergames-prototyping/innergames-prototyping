@@ -11,12 +11,13 @@ The earlier runs, grouped per game, so a designer finds a game again and opens a
 - Behaviour: Saved games lists the runs of `GET /api/v1/runs` per game, the game with the newest run first. Each game shows its name, its last review (`28 min at 4 players, short`), its number of runs, the state of its newest run and an Open link to that run. The chosen game (at first the newest) shows its runs, newest first: start time, state, result, cost and a link. The side column has the two main figures of the chosen game's last review and, while a run is running, the note that only one game runs at a time.
 - A run opens where it stands: a waiting run at its checkpoint, a done run at its results, any other at its progress (`pathForRun`).
 - A done run shows its review figures at the largest player count, the count its results open on. A run whose headline is missing or does not read shows its state and "No figures to show", never 0 and never an error for the whole page.
-- Grouping: the backend has no game yet (#72, #73). A game is the name of its uploaded files, as `gameName` makes it, the name the run screens show without a title. A run that only simulates again has no files; it belongs to the game of its `source_run`. `extraction_key` is not used: it changes with every new export of a PDF and with the skill version, so one game would split into many.
+- Grouping: the backend has no game yet (#72, #73). A game is the name of its uploaded files, as `gameName` makes it, the name the run screens show without a title. A run that only simulates again has no files; it belongs to the game of its `source_run`. The game shows the title in the component file of its newest run that has one, as the run screens do; without it, the file name. `extraction_key` is not used: it changes with every new export of a PDF and with the skill version, so one game would split into many.
 - No runs: the screen leads to Import a game.
 - Out of scope: thumbnails (no data), the round of a running reading (only in the activity of a run), the variant switch.
 
 Success criteria:
 
+- [x] A game shows the title of its component file, also when the file names do not have it.
 - [x] Runs on files with the same name are one game; a run from `POST /runs/analysis` joins the game of its source run.
 - [x] A done run shows `28 min at 4 players, short` for the recorded headline; one with a failing headline shows Done and "No figures to show".
 - [x] Each run links to its checkpoint, results or progress.
