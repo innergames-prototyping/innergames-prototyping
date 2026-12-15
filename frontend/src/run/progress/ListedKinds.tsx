@@ -1,7 +1,7 @@
 import { getComponents, RUN_FILES } from '../../api/runs';
 import type { ActivityFeed, ComponentsFile } from '../../api/types';
 import { useLoad } from '../../api/useLoad';
-import { formatCount } from '../../format/format';
+import { formatCount, formatCountOf } from '../../format/format';
 
 /** The reading delivered a component list, but cut no piece out of the files: a rulebook only. */
 export const hasOnlyTheList = (activity: ActivityFeed) =>
@@ -40,6 +40,5 @@ function kindCounts(file: ComponentsFile): { name: string; count: number }[] {
 /** `218 pieces in 8 kinds, and the rules text`; without a count, what the reading delivers. */
 export function piecesWords(pieces: number | null, kinds: number): string {
   if (pieces === null || kinds === 0) return 'The list of pieces and the rules text';
-  const kindWords = kinds === 1 ? '1 kind' : `${String(kinds)} kinds`;
-  return `${formatCount(pieces)} pieces in ${kindWords}, and the rules text`;
+  return `${formatCount(pieces)} pieces in ${formatCountOf(kinds, 'kind')}, and the rules text`;
 }

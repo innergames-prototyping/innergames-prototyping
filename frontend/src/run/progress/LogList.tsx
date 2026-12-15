@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { plural } from '../../format/format';
 
 type LogListProps = {
   /** The lines, newest first. */
@@ -20,7 +21,7 @@ export function LogList({ lines, isFolded, shown = 0 }: LogListProps) {
       <li>
         <details className="log-more">
           <summary>
-            {count} {which} {count === 1 ? 'line' : 'lines'}
+            {count} {which} {plural(count, 'line')}
           </summary>
           <ul>{others}</ul>
         </details>

@@ -1,5 +1,6 @@
 import type { Design } from '../../api/types';
 import { Piece } from './Piece';
+import { plural } from '../../format/format';
 
 /** How a design looks in the grid for each outcome of its reads. */
 const STATE_CLASS: Record<Design['state'], string | undefined> = {
@@ -38,7 +39,7 @@ export function DesignGrid({ designs, withOutcome, withCount, limit }: DesignGri
       </div>
       {more > 0 && (
         <p className="small muted">
-          and {more} more {more === 1 ? 'design' : 'designs'}
+          and {more} more {plural(more, 'design')}
         </p>
       )}
     </>

@@ -3,9 +3,9 @@
  * Calls in a row become one line: the files it wrote, or the commands it ran.
  */
 import type { RunEvent, RunStatus } from '../../api/types';
+import type { Actor } from './ActorLabel';
 import { readToolCall } from './toolCall';
-
-export type Actor = 'ai' | 'readers' | 'tool' | 'you';
+import { formatCountOf } from '../../format/format';
 
 export type AnalysisLine = {
   at: string;
@@ -126,7 +126,7 @@ function finish(draft: Draft): AnalysisLine {
     const count = items.length;
     return {
       ...line,
-      text: `Wrote ${String(count)} ${count === 1 ? 'file' : 'files'}`,
+      text: `Wrote ${formatCountOf(count, 'file')}`,
       files: items,
     };
   }

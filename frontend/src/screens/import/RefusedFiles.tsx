@@ -1,6 +1,7 @@
 import { CaveatBox } from '../../components/CaveatBox';
 import { REFUSED_TEXT } from './acceptedFiles';
 import type { AddedFile } from './useAddedFiles';
+import { formatCountOf } from '../../format/format';
 
 /** How many added files can't be used. Each row says why. */
 export function RefusedFiles({ files }: { files: AddedFile[] }) {
@@ -8,7 +9,7 @@ export function RefusedFiles({ files }: { files: AddedFile[] }) {
   if (count === 0) return null;
   const hasRefusedType = files.some((added) => added.isRefusedType);
   return (
-    <CaveatBox title={`${String(count)} ${count === 1 ? 'file' : 'files'} can't be used`} isAlert>
+    <CaveatBox title={`${formatCountOf(count, 'file')} can't be used`} isAlert>
       <p>
         {hasRefusedType
           ? REFUSED_TEXT

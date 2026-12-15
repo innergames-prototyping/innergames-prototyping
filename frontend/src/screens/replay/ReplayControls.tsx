@@ -1,7 +1,7 @@
 import type { KeyboardEvent, PointerEvent } from 'react';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
-import { formatDate } from '../../format/format';
+import { formatCount, formatDate, formatMinutes } from '../../format/format';
 import type { ReplayClock } from './useReplayClock';
 
 export const SPEEDS = [1, 10, 60];
@@ -19,7 +19,7 @@ type ReplayControlsProps = {
 
 /** Play, pause, speed and position of the replay. */
 export function ReplayControls({ clock, started, duration, waits }: ReplayControlsProps) {
-  const minutes = `at ${String(Math.round(clock.elapsed / 60))} of ${String(Math.round(duration / 60))} min`;
+  const minutes = `at ${formatCount(Math.round(clock.elapsed / 60))} of ${formatMinutes(duration / 60)}`;
   return (
     <Card
       title={`Replay of the run of ${formatDate(started)}`}

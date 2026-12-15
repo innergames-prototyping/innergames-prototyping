@@ -8,6 +8,7 @@ import { OutcomeKey } from './OutcomeKey';
 import { Piece } from './Piece';
 import { pictureCaption, resultChip, shownValue } from './readingWords';
 import { SaidText } from './SaidText';
+import { plural } from '../../format/format';
 
 /** The designs a line of grouping shows; the rest is a count. */
 const GROUP_LIMIT = 10;
@@ -99,7 +100,7 @@ function RegionsLine({ at, regions }: { at: string; regions: Region[] }) {
   return (
     <LogItem at={at} actor="readers">
       <p>
-        Read {regions.length} rules {regions.length === 1 ? 'block' : 'blocks'}
+        Read {regions.length} rules {plural(regions.length, 'block')}
       </p>
       <div className="pieces is-row">
         {regions.map((region) => (
@@ -126,7 +127,7 @@ function FlagsLine({ at, flags, activity }: FlagsLineProps) {
   return (
     <LogItem at={at} actor="ai">
       <p>
-        Settles {count} {count === 1 ? 'disagreement' : 'disagreements'}
+        Settles {count} {plural(count, 'disagreement')}
       </p>
       {flags.map((flag) => {
         const design = activity.designs.find((one) => one.id === flag.target);

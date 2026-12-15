@@ -33,6 +33,16 @@ export function formatCount(value: number | Unknown): string {
   return formatKnown(value, (known) => count.format(known));
 }
 
+/** The word for `count` things: `piece` or `pieces`. */
+export function plural(count: number, one: string, many = `${one}s`): string {
+  return count === 1 ? one : many;
+}
+
+/** `1 piece`, `51 pieces` */
+export function formatCountOf(count: number, one: string, many?: string): string {
+  return `${formatCount(count)} ${plural(count, one, many)}`;
+}
+
 /** The seconds of one action as `0:10`. */
 export function formatSeconds(seconds: number | Unknown): string {
   return formatKnown(seconds, (known) => {

@@ -11,7 +11,7 @@ import { LookFirstCard } from './LookFirstCard';
 import { PiecesView } from './PiecesView';
 import { doubtsOf, rulebookPages } from './readingLinks';
 import { RulebookCard } from './RulebookCard';
-import { RulesView } from './RulesView';
+import { RulesTextEditor } from './RulesTextEditor';
 import { useCheckpointDraft, type CheckpointDraft } from './useCheckpointDraft';
 import { STILL_EDITING, useContinue } from './useContinue';
 
@@ -43,7 +43,7 @@ export function CheckpointAReview({ view, file, originalRules, feed }: Checkpoin
         {view === 'pieces' ? (
           <PiecesView file={file} feed={feed} draft={draft} />
         ) : (
-          <RulesView originalRules={originalRules} draft={draft} />
+          <RulesTextEditor originalRules={originalRules} draft={draft} />
         )}
       </div>
       <SideColumn {...{ view, file, originalRules, feed, draft }} />

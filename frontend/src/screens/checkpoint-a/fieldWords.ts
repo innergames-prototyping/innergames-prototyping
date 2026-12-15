@@ -1,6 +1,5 @@
 /** Words for the parts of a component file, as the designer reads them. */
 import type { ComponentsFile } from '../../api/types';
-import { formatCount } from '../../format/format';
 
 export type ComponentKind = ComponentsFile['component_kinds'][number];
 export type Component = ComponentsFile['components'][number];
@@ -24,9 +23,4 @@ export function formatFieldValue(value: FieldValue | undefined): string {
 export function pieceName(piece: Component, kindName: string, position: number): string {
   if (piece.title) return piece.title;
   return `${kindName} ${String(position)}`;
-}
-
-/** "1 piece", "51 pieces". */
-export function countWords(count: number, one: string, many: string): string {
-  return `${formatCount(count)} ${count === 1 ? one : many}`;
 }

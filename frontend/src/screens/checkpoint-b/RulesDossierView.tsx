@@ -6,10 +6,10 @@ import { Markdown } from '../../components/Markdown';
 import { describeLoadError } from './loadWords';
 
 /** From `useRunMarkdown`: without its first heading, which names the file (D01). */
-type RulesViewProps = { dossier: Loaded<string> & { reload: () => void } };
+type RulesDossierViewProps = { dossier: Loaded<string> & { reload: () => void } };
 
 /** The rules dossier (D01): how the analysis read the rules before it simulates. */
-export function RulesView({ dossier }: RulesViewProps) {
+export function RulesDossierView({ dossier }: RulesDossierViewProps) {
   if (dossier.status === 'loading') return <LoadingState label="Loading the rules dossier" />;
   if (dossier.status === 'failed') {
     return (

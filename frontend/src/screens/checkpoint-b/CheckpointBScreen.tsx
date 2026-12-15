@@ -10,7 +10,7 @@ import './checkpoint-b.css';
 import { groupDurations } from './durations';
 import { DurationsView } from './DurationsView';
 import { readInterpretations } from './interpretations';
-import { RulesView } from './RulesView';
+import { RulesDossierView } from './RulesDossierView';
 import { SideColumn } from './SideColumn';
 import { summarize } from './steering';
 import { useSteering } from './useSteering';
@@ -43,7 +43,7 @@ function CheckpointB({ view }: { view: CheckpointBView }) {
         <div className="stack">
           <Tabs label="Checkpoint B" tabs={viewTabs(run.id, view)} />
           {view === 'rules' ? (
-            <RulesView dossier={dossier} />
+            <RulesDossierView dossier={dossier} />
           ) : (
             <DurationsView
               durations={durations}

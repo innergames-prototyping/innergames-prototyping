@@ -3,7 +3,7 @@
  * that will be revisited with the simulation's output, so the whole mapping stays in this one file.
  */
 import type { Headline, RunStatus } from '../../api/types';
-import { formatCost, formatCount } from '../../format/format';
+import { formatCost, formatCount, formatCountOf } from '../../format/format';
 import type { Fact } from './FactList';
 
 export type Untested = Headline['untested'][number];
@@ -74,7 +74,7 @@ function checks(run: RunStatus): string | null {
   if (code !== 0) return 'Not passed';
   const rounds = run.analysis_repair_rounds;
   if (rounds === 0) return 'Passed, no repairs needed';
-  return `Passed after ${String(rounds)} repair ${rounds === 1 ? 'round' : 'rounds'}`;
+  return `Passed after ${formatCountOf(rounds, 'repair round')}`;
 }
 
 /**

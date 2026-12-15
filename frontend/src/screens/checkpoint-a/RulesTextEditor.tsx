@@ -2,10 +2,10 @@ import { Card } from '../../components/Card';
 import { formatCount } from '../../format/format';
 import type { CheckpointDraft } from './useCheckpointDraft';
 
-type RulesViewProps = { originalRules: string; draft: CheckpointDraft };
+type RulesTextEditorProps = { originalRules: string; draft: CheckpointDraft };
 
 /** The rules text the reading wrote, to correct as plain text. */
-export function RulesView({ originalRules, draft }: RulesViewProps) {
+export function RulesTextEditor({ originalRules, draft }: RulesTextEditorProps) {
   const isEdited = draft.rules !== originalRules;
   const length = `${formatCount(draft.rules.length)} characters${isEdited ? ' · edited' : ''}`;
   return (

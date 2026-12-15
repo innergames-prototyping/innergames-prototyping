@@ -2,12 +2,13 @@ import { useState } from 'react';
 import type { ActivityFeed } from '../../api/types';
 import { Button } from '../../components/Button';
 import { Table, type Column } from '../../components/Table';
-import { countWords, fieldLabel, type Component, type ComponentKind } from './fieldWords';
+import { fieldLabel, type Component, type ComponentKind } from './fieldWords';
 import { PieceEditor } from './PieceEditor';
 import { isChanged, type PieceDraft } from './piecesDraft';
 import { PieceRow } from './PieceRow';
 import { designOf, isDisputed } from './readingLinks';
 import type { CheckpointDraft } from './useCheckpointDraft';
+import { formatCountOf, plural } from '../../format/format';
 
 type ShownPiece = PieceDraft & { current: Component };
 
@@ -50,8 +51,7 @@ export function KindCard({ kind, pieces, feed, draft }: KindCardProps) {
           className="more-pieces small muted pull-up"
           onClick={() => setIsAllShown(true)}
         >
-          and {hidden} more {kind.name.toLowerCase()}
-          {hidden === 1 ? '' : 's'}
+          and {hidden} more {plural(hidden, kind.name.toLowerCase())}
         </button>
       )}
     </>
@@ -82,7 +82,7 @@ function KindHead({ kind, pieces, onAdd }: KindHeadProps) {
       <div>
         <h2 className="card-title">{kind.name}</h2>
         <p className="small muted">
-          {`${countWords(total, 'piece', 'pieces')} in ${countWords(pieces.length, 'entry', 'entries')}`}
+          {`${formatCountOf(total, 'piece')} in ${formatCountOf(pieces.length, 'entry', 'entries')}`}
           {` · back: ${kind.back ?? 'not printed'}`}
         </p>
       </div>

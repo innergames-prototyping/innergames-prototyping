@@ -8,6 +8,7 @@ import {
   isChanged,
   type PieceDraft,
 } from './piecesDraft';
+import { formatCountOf } from '../../format/format';
 
 /** The files to send. Both left out: the designer approves the reading as it is. */
 export type Corrections = { rules?: string; components?: ComponentsFile };
@@ -39,7 +40,7 @@ export function describeChanges({ file, pieces, originalRules, rules }: Draft): 
   const changes = describePieceChanges(file, pieces);
   const lines = changedLineCount(originalRules, rules);
   if (rules !== originalRules) {
-    changes.push(`Rules text: ${String(lines)} ${lines === 1 ? 'line' : 'lines'} changed`);
+    changes.push(`Rules text: ${formatCountOf(lines, 'line')} changed`);
   }
   return changes;
 }

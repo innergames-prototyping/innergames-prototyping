@@ -1,7 +1,7 @@
 import type { ActivityFeed, Round } from '../../api/types';
 import { Card } from '../../components/Card';
 import { Chip } from '../../components/Chip';
-import { formatCost, formatTime } from '../../format/format';
+import { formatCost, formatMinutes, formatTime } from '../../format/format';
 import { currentRound, roundHeading } from '../../run/progress/logbook';
 import { ProgressBar } from './ProgressBar';
 
@@ -78,7 +78,7 @@ function soFarWords({ moment, cost, counts }: ActivityFeed): string {
       : '',
   ].filter(Boolean);
   return [
-    `${String(Math.max(1, Math.round(moment.elapsed_s / 60)))} min so far`,
+    `${formatMinutes(Math.max(1, moment.elapsed_s / 60))} so far`,
     cost.readers_usd === null ? '' : `${formatCost(cost.readers_usd)} for the readers so far`,
     read.length > 0 ? `${read.join(' and ')} read` : '',
   ]

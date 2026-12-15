@@ -25,6 +25,10 @@ describe('format', () => {
     [format.formatTime(at), '15:03'],
     [format.formatDate(at), '11 Dec'],
     [format.formatDateTime(at), '11 Dec, 15:03'],
+    [format.formatCountOf(1, 'piece'), '1 piece'],
+    [format.formatCountOf(51, 'piece'), '51 pieces'],
+    [format.formatCountOf(2, 'entry', 'entries'), '2 entries'],
+    [format.plural(0, 'line'), 'lines'],
   ])('writes %s', (written, expected) => {
     expect(written).toBe(expected);
   });
