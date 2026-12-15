@@ -23,10 +23,18 @@ export function SavedGamesScreen() {
   );
   return (
     <>
-      <PageHeader title="Saved games" actions={importButton} />
+      <PageHeader
+        title="Saved games"
+        actions={runs.status === 'failed' ? undefined : importButton}
+      />
       {runs.status === 'loading' && <LoadingState label="Loading your saved games" />}
       {runs.status === 'failed' && (
-        <ErrorState words={describeError(runs.error)} onRetry={runs.reload} />
+        <div className="cols">
+          <div className="stack">
+            <ErrorState words={describeError(runs.error)} onRetry={runs.reload} />
+          </div>
+          <div className="stack" />
+        </div>
       )}
       {runs.status === 'ready' && (
         <Placeholder title="Saved games" issue="#74">
