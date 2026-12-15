@@ -169,6 +169,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{run_id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Activity
+         * @description Everything the run's extraction produced, now or `elapsed_s` seconds after its start.
+         */
+        get: operations["get_activity_api_v1_runs__run_id__activity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{run_id}/headline": {
         parameters: {
             query?: never;
@@ -321,6 +341,58 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ActivityFeed */
+        ActivityFeed: {
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
+            /** Run Id */
+            run_id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "running" | "waiting" | "done" | "failed" | "cancelled" | "interrupted";
+            /** Source Run */
+            source_run: string | null;
+            /** Skill Version */
+            skill_version: string | null;
+            /** Agent Model */
+            agent_model: string | null;
+            /** Title */
+            title: string | null;
+            moment: components["schemas"]["Moment"];
+            /** Parts */
+            parts: components["schemas"]["Part"][];
+            /** Rounds */
+            rounds: components["schemas"]["Round"][];
+            time_left: components["schemas"]["TimeLeft"] | null;
+            counts: components["schemas"]["Counts"];
+            /** Log */
+            log: components["schemas"]["LogEntry"][];
+            /** Documents */
+            documents: components["schemas"]["Document"][];
+            /** Items */
+            items: components["schemas"]["Item"][];
+            /** Designs */
+            designs: components["schemas"]["Design"][];
+            /** Kinds */
+            kinds: components["schemas"]["Kind"][];
+            /** Regions */
+            regions: components["schemas"]["Region"][];
+            /** Flags */
+            flags: components["schemas"]["Flag"][];
+            /** Check Output */
+            check_output: string | null;
+            cost: components["schemas"]["Cost"];
+            /** Results */
+            results: components["schemas"]["ResultFile"][];
+            /** Files */
+            files: components["schemas"]["FileEntry"][];
+        };
         /** AnalysisStart */
         AnalysisStart: {
             /** Source Run */
@@ -485,6 +557,97 @@ export interface components {
             run_id: string;
             components: components["schemas"]["ComponentsFile"];
         };
+        /** Cost */
+        Cost: {
+            /** Steps */
+            steps: components["schemas"]["CostStep"][];
+            /** Readers Usd */
+            readers_usd: number | null;
+            /** Readers Known Usd */
+            readers_known_usd: number;
+            /** Session Usd */
+            session_usd: number | null;
+        };
+        /**
+         * CostStep
+         * @description What one step of the extraction cost.
+         */
+        CostStep: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Calls */
+            calls: number;
+            /** Cost Usd */
+            cost_usd: number | null;
+            /** Known Usd */
+            known_usd: number;
+        };
+        /**
+         * Counts
+         * @description Totals of what the response lists. None when the part it counts could not be read.
+         */
+        Counts: {
+            /** Pages */
+            pages: number | null;
+            /** Items */
+            items: number | null;
+            /** Designs */
+            designs: number | null;
+            /** Designs Read */
+            designs_read: number | null;
+            /** Regions */
+            regions: number | null;
+            /** Regions Read */
+            regions_read: number | null;
+            /** Flags Open */
+            flags_open: number | null;
+        };
+        /**
+         * Design
+         * @description Identical pieces, and what the readers made of them.
+         */
+        Design: {
+            /** Id */
+            id: string;
+            /** Items */
+            items: string[];
+            /** Copies */
+            copies: number | null;
+            /** Image */
+            image: string | null;
+            /** Back */
+            back: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "unread" | "again" | "disagree" | "agree";
+            /** Kind */
+            kind: string | null;
+            /** Title */
+            title: string | null;
+            /** Text */
+            text: string | null;
+            /** Fields */
+            fields: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Reads */
+            reads: components["schemas"]["Read"][];
+            /** Agreed */
+            agreed: string[];
+            /** Votes */
+            votes: components["schemas"]["Vote"][];
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Read At */
+            read_at: string | null;
+        };
         /** DesignerQuestion */
         DesignerQuestion: {
             /** Rank */
@@ -508,6 +671,18 @@ export interface components {
             run_id: string;
             /** Questions */
             questions: components["schemas"]["DesignerQuestion"][];
+        };
+        /**
+         * Document
+         * @description An uploaded PDF, or pages joined into one picture, as images.
+         */
+        Document: {
+            /** Name */
+            name: string;
+            /** Pages */
+            pages: components["schemas"]["Page"][];
+            /** Survey Sheets */
+            survey_sheets: components["schemas"]["Sheet"][];
         };
         /** DurationTableRow */
         DurationTableRow: {
@@ -550,6 +725,53 @@ export interface components {
              * @description Where on the piece the value is printed and what exactly it records.
              */
             description: string;
+        };
+        /** FileEntry */
+        FileEntry: {
+            /** Path */
+            path: string;
+            /** Size */
+            size: number;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
+        /**
+         * Flag
+         * @description Something the check or the readers were not sure of, and how it ended.
+         */
+        Flag: {
+            /** Id */
+            id: string;
+            /** Type */
+            type: string;
+            /** Text */
+            text: string;
+            /** Target */
+            target: string | null;
+            /** Attribute */
+            attribute: string | null;
+            /** Versions */
+            versions: components["schemas"]["JsonValue"][];
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "open" | "resolved";
+            /** Resolved By */
+            resolved_by: ("second_model" | "word_image" | "ai") | null;
+            resolution: components["schemas"]["JsonValue"];
+            /** Reason */
+            reason: string;
+            /** Image */
+            image: string | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
         };
         /** FocusByPlayerCount */
         FocusByPlayerCount: {
@@ -710,6 +932,130 @@ export interface components {
             ci95: components["schemas"]["Ci95"];
         };
         /**
+         * Item
+         * @description One cut-out piece.
+         */
+        Item: {
+            /** Id */
+            id: string;
+            /** Document */
+            document: string | null;
+            /** Page */
+            page: number | null;
+            /** Row */
+            row: number | null;
+            /** Column */
+            column: number | null;
+            /** Front */
+            front: string | null;
+            /** Back */
+            back: string | null;
+            /** Design */
+            design: string | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
+        JsonValue: unknown;
+        /**
+         * Kind
+         * @description A kind of component the session decided on.
+         */
+        Kind: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Designs */
+            designs: number;
+            /** Copies */
+            copies: number;
+            /** In Rules */
+            in_rules: number | null;
+            /** Image */
+            image: string | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
+        /**
+         * LogEntry
+         * @description One line of the Logbook.
+         */
+        LogEntry: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Until */
+            until: string | null;
+            /** Round */
+            round: number;
+            /**
+             * Actor
+             * @enum {string}
+             */
+            actor: "ai" | "readers" | "tool";
+            /**
+             * Is Subagent
+             * @default false
+             */
+            is_subagent: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "message" | "tool_call" | "read" | "files";
+            /** Text */
+            text: string;
+            /**
+             * Result
+             * @default
+             */
+            result: string;
+            /** Tool */
+            tool: string | null;
+            /**
+             * Commands
+             * @default []
+             */
+            commands: string[];
+            /**
+             * Input
+             * @default
+             */
+            input: string;
+            /**
+             * Output
+             * @default
+             */
+            output: string;
+            /**
+             * Is Cut
+             * @default false
+             */
+            is_cut: boolean;
+            /**
+             * Is Error
+             * @default false
+             */
+            is_error: boolean;
+            /** Target */
+            target: string | null;
+            /**
+             * Images
+             * @default []
+             */
+            images: string[];
+        };
+        /**
          * MissingNumbersResult
          * @description The durations no designer number gave: what `01_timings.json` can still supply (D11).
          */
@@ -727,6 +1073,28 @@ export interface components {
             scale_factors: components["schemas"]["ScaleFactors"];
             /** Timings File */
             timings_file: string | null;
+        };
+        /**
+         * Moment
+         * @description The moment the response shows.
+         */
+        Moment: {
+            /**
+             * Started
+             * Format: date-time
+             */
+            started: string;
+            /**
+             * Shown
+             * Format: date-time
+             */
+            shown: string;
+            /** Elapsed S */
+            elapsed_s: number;
+            /** Duration S */
+            duration_s: number | null;
+            /** Ended */
+            ended: boolean;
         };
         /** ObservedSession */
         ObservedSession: {
@@ -764,6 +1132,39 @@ export interface components {
             win_share_by_seat: components["schemas"]["SeatWinShare"][];
             /** Win Share By Role */
             win_share_by_role: components["schemas"]["RoleWinShare"][];
+        };
+        /** Page */
+        Page: {
+            /** Number */
+            number: number;
+            /** Image */
+            image: string;
+            /** Preview */
+            preview: string | null;
+            /** Outlines */
+            outlines: string | null;
+            /** Rules Outlines */
+            rules_outlines: string | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
+        /**
+         * Part
+         * @description Whether one part of the response could be read.
+         */
+        Part: {
+            /** Name */
+            name: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ok" | "partial" | "missing" | "unreadable";
+            /** Reason */
+            reason: string;
         };
         /** Percentiles */
         Percentiles: {
@@ -819,6 +1220,98 @@ export interface components {
             /** Verdict */
             verdict: string;
         };
+        /**
+         * Read
+         * @description One call of one reader on one design: what it saw.
+         */
+        Read: {
+            /** Id */
+            id: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Model */
+            model: string | null;
+            /** Image */
+            image: string | null;
+            /** Is Current */
+            is_current: boolean;
+            /** Kind */
+            kind: string | null;
+            /** Title */
+            title: string | null;
+            /** Text */
+            text: string | null;
+            /** Back Text */
+            back_text: string | null;
+            /** Fields */
+            fields: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Mismatch */
+            mismatch: string;
+            /** Misspelled */
+            misspelled: string[];
+            /** Unreadable */
+            unreadable: string;
+            /** Observations */
+            observations: string;
+            /** Cost Usd */
+            cost_usd: number | null;
+        };
+        /**
+         * Region
+         * @description One block of rules text.
+         */
+        Region: {
+            /** Number */
+            number: number;
+            /** Document */
+            document: string | null;
+            /** Page */
+            page: number | null;
+            /** Image */
+            image: string | null;
+            /** Text */
+            text: string | null;
+            /** Is Final */
+            is_final: boolean;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "unread" | "again" | "disagree" | "agree";
+            /** Reads */
+            reads: components["schemas"]["RegionRead"][];
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Read At */
+            read_at: string | null;
+        };
+        /**
+         * RegionRead
+         * @description One transcription of a rules region by one reader.
+         */
+        RegionRead: {
+            /** Id */
+            id: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Model */
+            model: string | null;
+            /** Text */
+            text: string;
+            /** Cost Usd */
+            cost_usd: number | null;
+        };
         /** ReplayFrame */
         ReplayFrame: {
             /** Run Id */
@@ -843,6 +1336,23 @@ export interface components {
             /** Events */
             events: components["schemas"]["RunEvent"][];
         };
+        /**
+         * ResultFile
+         * @description One of the two files the extraction delivers.
+         */
+        ResultFile: {
+            /** Path */
+            path: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Size */
+            size: number;
+            /** Entries */
+            entries: number | null;
+        };
         /** RoleWinShare */
         RoleWinShare: {
             /** Role */
@@ -852,6 +1362,27 @@ export interface components {
             ci95: components["schemas"]["Ci95"];
             /** Fair */
             fair: number | null;
+        };
+        /**
+         * Round
+         * @description One of the five rounds of the extraction.
+         */
+        Round: {
+            /** Number */
+            number: number;
+            /** Name */
+            name: string;
+            /** Doing */
+            doing: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "done" | "active" | "waiting";
+            /** Started */
+            started: string | null;
+            /** Ended */
+            ended: string | null;
         };
         /** RunEvent */
         RunEvent: {
@@ -1009,6 +1540,16 @@ export interface components {
             share: number | null;
             ci95: components["schemas"]["Ci95"];
         };
+        /** Sheet */
+        Sheet: {
+            /** Image */
+            image: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
         /** SingleGame */
         SingleGame: {
             /** Seed */
@@ -1032,6 +1573,30 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /**
+         * TimeLeft
+         * @description How long the extraction still takes: a range, from earlier runs or this run's own pace.
+         */
+        TimeLeft: {
+            /** Low Min */
+            low_min: number;
+            /** High Min */
+            high_min: number;
+            /**
+             * Ready From
+             * Format: date-time
+             */
+            ready_from: string;
+            /**
+             * Ready To
+             * Format: date-time
+             */
+            ready_to: string;
+            /** Basis */
+            basis: string;
+            /** Is Over */
+            is_over: boolean;
+        };
         /** Untested */
         Untested: {
             /** Item */
@@ -1051,6 +1616,24 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** Version */
+        Version: {
+            value: components["schemas"]["JsonValue"];
+            /** Reads */
+            reads: string[];
+        };
+        /**
+         * Vote
+         * @description One attribute the current reads give more than one value for.
+         */
+        Vote: {
+            /** Attribute */
+            attribute: string;
+            /** Versions */
+            versions: components["schemas"]["Version"][];
+            /** Has Majority */
+            has_majority: boolean;
         };
     };
     responses: never;
@@ -1378,6 +1961,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReplayFrame"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_activity_api_v1_runs__run_id__activity_get: {
+        parameters: {
+            query?: {
+                elapsed_s?: number | null;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityFeed"];
                 };
             };
             /** @description Validation Error */

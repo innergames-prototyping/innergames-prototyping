@@ -9,6 +9,7 @@ export type RunPhase = RunStatus['phase'];
 export type Checkpoint = NonNullable<RunStatus['checkpoint']>;
 export type RunEvent = Schemas['RunEvent'];
 export type ReplayFrame = Schemas['ReplayFrame'];
+export type ActivityFeed = Schemas['ActivityFeed'];
 
 export type Headline = Schemas['Headline'];
 export type Playtime = Schemas['Playtime'];
