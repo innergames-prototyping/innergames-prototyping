@@ -3,7 +3,9 @@ import { Chip } from '../../components/Chip';
 import { TechnicalDetail } from '../../components/TechnicalDetail';
 import { LogItem } from './LogItem';
 import type { LogLine } from './logbook';
-import { DesignGrid, OutcomeKey, Piece } from './Pieces';
+import { DesignGrid } from './DesignGrid';
+import { OutcomeKey } from './OutcomeKey';
+import { Piece } from './Piece';
 import { pictureCaption, resultChip, shownValue } from './readingWords';
 import { SaidText } from './SaidText';
 

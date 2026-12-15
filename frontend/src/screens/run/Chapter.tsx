@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { classNames } from '../../components/classNames';
-import { formatTime } from '../../format/format';
 
 type ChapterProps = {
   /** The number of the round or step, or ✓. */
@@ -34,28 +33,5 @@ export function Chapter({ badge, title, time, isCurrent, isDone, children }: Cha
       </div>
       {children}
     </section>
-  );
-}
-
-/** `from 14:09` while it goes on, `14:04 – 14:09` when it is over. */
-export function chapterTime(
-  from: string | null | undefined,
-  to: string | null | undefined,
-  isCurrent: boolean,
-): string | undefined {
-  if (!from) return undefined;
-  if (isCurrent) return `from ${formatTime(from)}`;
-  if (!to || formatTime(to) === formatTime(from)) return formatTime(from);
-  return `${formatTime(from)} – ${formatTime(to)}`;
-}
-
-type CheckedChapterProps = { title: string; at: string; children?: ReactNode };
-
-/** A checkpoint the person has passed. */
-export function CheckedChapter({ title, at, children }: CheckedChapterProps) {
-  return (
-    <Chapter badge="✓" isDone title={title} time={formatTime(at)}>
-      {children}
-    </Chapter>
   );
 }

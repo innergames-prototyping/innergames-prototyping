@@ -6,7 +6,7 @@ import { LoadingState } from '../../components/LoadingState';
 import { runSteps } from '../../run/runSteps';
 import { AnalysisChapter } from './AnalysisChapter';
 import { analysisParts } from './analysisLog';
-import { CheckedChapter } from './Chapter';
+import { CheckedChapter } from './CheckedChapter';
 import { ReadingSummary } from './ReadingSummary';
 import { RoundChapters } from './RoundChapters';
 import { continuedAt } from './runWords';

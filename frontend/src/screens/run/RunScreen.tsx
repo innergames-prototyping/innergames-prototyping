@@ -7,7 +7,10 @@ import { useRunContext } from '../../run/RunContext';
 import { EndingBox } from './EndingBox';
 import { RunProgress } from './RunProgress';
 import { runSubtitle } from './runWords';
-import { AnalysisStatus, DoneCard, ReadingStatus, YourTurn } from './StatusCards';
+import { AnalysisStatus } from './AnalysisStatus';
+import { DoneCard } from './DoneCard';
+import { ReadingStatus } from './ReadingStatus';
+import { YourTurn } from './YourTurn';
 import { StopRunButton } from './StopRunButton';
 
 const loadActivity = (runId: string, signal: AbortSignal) => getActivity(runId, undefined, signal);

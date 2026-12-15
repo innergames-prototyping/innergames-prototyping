@@ -1,7 +1,9 @@
 import { Chip } from '../../components/Chip';
 import type { AnalysisLine, AnalysisPart } from './analysisLog';
-import { Chapter, chapterTime } from './Chapter';
-import { LogItem, LogList } from './LogItem';
+import { Chapter } from './Chapter';
+import { chapterTime } from './chapterTime';
+import { LogItem } from './LogItem';
+import { LogList } from './LogList';
 import { SaidText } from './SaidText';
 
 type AnalysisChapterProps = {

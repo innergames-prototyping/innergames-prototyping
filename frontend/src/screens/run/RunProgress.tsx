@@ -1,7 +1,10 @@
 import type { ReactNode } from 'react';
 import { Logbook, type LogbookProps } from './Logbook';
 import { PictureRun } from './pictureRun';
-import { FoundSoFar, HowSure, StepsCard, WhoDoesWhat } from './SideCards';
+import { FoundSoFar } from './FoundSoFar';
+import { HowSure } from './HowSure';
+import { StepsCard } from './StepsCard';
+import { WhoDoesWhat } from './WhoDoesWhat';
 import './run.css';
 
 type RunProgressProps = LogbookProps & {

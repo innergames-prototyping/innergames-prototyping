@@ -1,7 +1,8 @@
 import type { ActivityFeed } from '../../api/types';
-import { Chapter, chapterTime } from './Chapter';
+import { Chapter } from './Chapter';
+import { chapterTime } from './chapterTime';
 import { roundChapters, roundHeading, shownLine } from './logbook';
-import { LogList } from './LogItem';
+import { LogList } from './LogList';
 import { ReadingLine } from './ReadingLine';
 
 type RoundChaptersProps = {
