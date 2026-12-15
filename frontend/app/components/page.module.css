@@ -1,0 +1,158 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-8);
+  max-width: var(--layout-width);
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.eyebrow {
+  font-size: var(--text-eyebrow);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
+  color: var(--color-text-secondary);
+}
+
+.title {
+  font-size: var(--text-card-title);
+  font-weight: var(--weight-semibold);
+}
+
+.lead {
+  max-width: 680px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.sectionTitle {
+  font-size: var(--text-section);
+  font-weight: var(--weight-bold);
+}
+
+.note {
+  max-width: 680px;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+/* The button matrix: one label column plus four state columns. */
+.matrix {
+  display: grid;
+  grid-template-columns: 110px repeat(4, max-content);
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  width: max-content;
+}
+
+.matrixHead {
+  font-size: var(--text-eyebrow);
+  font-weight: var(--weight-bold);
+  color: var(--color-text-secondary);
+}
+
+.matrixRow {
+  display: contents;
+}
+
+.matrixLabel {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.cell {
+  display: flex;
+}
+
+.navStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: var(--sidebar-width);
+  padding: var(--space-5);
+  border: var(--border-hairline) solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.cardRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.sample {
+  width: 280px;
+}
+
+.sampleTitle {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+
+.sampleBody {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.calloutWidth {
+  width: 680px;
+}
+
+.stepWidth {
+  width: var(--column-right);
+}
+
+.dropzoneWidth {
+  width: 696px;
+  max-width: 100%;
+}
+
+/* Step 7. A column of samples with room to tell them apart. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+/* Step 8. The result components. */
+.slotRow {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-3);
+  width: var(--layout-content-width);
+  max-width: 100%;
+}
+
+.chartWidth {
+  width: 696px;
+  max-width: 100%;
+}
+
+/*
+  A stand in for a result panel, so the tabs on this sheet open something.
+  It takes focus, the same way the real panel does.
+*/
+.panelSample {
+  padding: var(--pad-panel);
+  border: var(--border-hairline) dashed var(--color-border);
+  border-radius: var(--radius-card);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}

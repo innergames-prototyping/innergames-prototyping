@@ -1,0 +1,47 @@
+/*
+  Figma centres the welcome card in the whole of Main, not inside a page
+  body. Main's padding is the same top and bottom, so centring inside the
+  padded box puts the card in the same place the frame does.
+*/
+.centre {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+}
+
+.card {
+  width: var(--width-welcome-card);
+  /* Below about 1240px wide there is no room for 760px plus the sidebar,
+     so the card gives way rather than pushing the page sideways. */
+  max-width: 100%;
+}
+
+/*
+  Written in normal case and uppercased by CSS. Typing it in capitals would
+  make some screen readers read it out letter by letter.
+*/
+.eyebrow {
+  font-size: var(--text-eyebrow);
+  font-weight: var(--weight-bold);
+  color: var(--color-text-secondary);
+  text-transform: uppercase;
+}
+
+.title {
+  font-size: var(--text-card-title);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.body {
+  font-size: var(--text-base);
+  color: var(--color-text);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}

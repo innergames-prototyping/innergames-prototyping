@@ -1,0 +1,37 @@
+/*
+  The game list and the line under it, from Figma node 452:283.
+
+  Figma puts 12px between the rows and the same 12px between the last row
+  and the note, which is tighter than the 16px the two column layout uses
+  between its blocks. So the list and its note are one block with their own
+  rhythm, rather than two blocks taking the column's.
+*/
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  /*
+    The markers go, the list does not. A <ul> with list-style: none is still
+    announced as a list of so many items, which is the whole reason for
+    using one here.
+  */
+  list-style: none;
+}
+
+.note {
+  font-size: var(--text-chip);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading);
+  color: var(--color-text-secondary);
+}

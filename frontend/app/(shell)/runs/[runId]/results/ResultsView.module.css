@@ -1,0 +1,100 @@
+/*
+  Layout for the results screen, from Figma node 387:288.
+
+  Figma draws this frame with a 706px left column and a 320px right column,
+  and the right column is empty: no children at all.
+
+  So there is no second column here. An <aside> with nothing in it would be a
+  landmark a screen reader announces and then finds hollow.
+
+  The space it would have taken is kept, though, because the designer kept
+  it: every card on this screen lines up with the cards on the import and
+  saved games screens, and letting the chart run the full width would break
+  that and make this one screen wider than the rest for no reason. The width
+  is worked out from the same two tokens the two column layout uses, rather
+  than being typed in, so the three screens cannot drift apart.
+*/
+
+.body {
+  width: 100%;
+  max-width: calc(100% - var(--column-right) - var(--column-gap));
+}
+
+/* ----- The player filter, in the page header's action slot ----- */
+
+.filter {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.filterLabel {
+  font-size: var(--text-detail);
+  font-weight: var(--weight-bold);
+  color: var(--color-text-secondary);
+}
+
+/* ----- The summary band: variant toggle, then the three big numbers ----- */
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+
+.variant {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.variantLabel {
+  font-size: var(--text-detail);
+  font-weight: var(--weight-bold);
+  color: var(--color-text-secondary);
+}
+
+.variantNote {
+  font-size: var(--text-detail);
+  font-weight: var(--weight-regular);
+  color: var(--color-text-secondary);
+}
+
+/*
+  Three slots across, each taking an equal share. MetricSlot sets its own
+  "flex: 1 0 0", so this only has to be a row.
+*/
+.slots {
+  display: flex;
+  gap: var(--space-3);
+  align-items: stretch;
+  width: 100%;
+}
+
+/* ----- The tabs and the panel under them ----- */
+
+.views {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/*
+  The panel takes focus, because the tab pattern sends focus here when it
+  holds no focusable control of its own. The ring comes from the one global
+  :focus-visible rule, so there is nothing to add for it.
+*/
+.panel {
+  width: 100%;
+}
+
+/* ----- Actions ----- */
+
+.actions {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: var(--space-5);
+}

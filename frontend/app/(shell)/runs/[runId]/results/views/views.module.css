@@ -1,0 +1,212 @@
+/*
+  The bits of the five result views that are not already a component.
+  One file, because the views share most of these and splitting them into
+  five would mean five copies of the same note and row rules.
+*/
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+/* The quiet line under a card, explaining what the numbers above it mean. */
+.note {
+  font-size: var(--text-chip);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading);
+  color: var(--color-text-secondary);
+}
+
+.accentBody {
+  font-size: var(--text-detail);
+  line-height: var(--leading);
+  color: var(--color-text);
+}
+
+/* ----- Playtime table ----- */
+
+/*
+  Figma gives this card a tighter inset and the smaller control radius than
+  the other panels, which is why it is not a ResultCard.
+*/
+.tableCard {
+  width: 100%;
+  padding: var(--pad-table);
+  border: var(--border-hairline) solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.table thead th {
+  padding-bottom: var(--space-2);
+  font-size: var(--text-chip);
+  font-weight: var(--weight-bold);
+  color: var(--color-text-secondary);
+}
+
+.table tbody th,
+.table tbody td {
+  padding-block: var(--pad-table-row);
+  font-size: var(--text-sm);
+  line-height: var(--leading);
+  color: var(--color-text);
+}
+
+.table tbody th {
+  font-weight: var(--weight-bold);
+}
+
+.table tbody td {
+  font-weight: var(--weight-regular);
+}
+
+/* Five equal columns, as Figma sets them. */
+.table th,
+.table td {
+  width: 20%;
+  padding-right: var(--space-3);
+}
+
+/* ----- Assumptions ----- */
+
+.bullets {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-panel);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/*
+  The dot is drawn, not typed, so a screen reader never reads a stray
+  bullet character before every line.
+*/
+.bullet {
+  position: relative;
+  padding-left: calc(var(--size-bullet) + var(--space-2));
+  font-size: var(--text-detail);
+  line-height: var(--leading);
+  color: var(--color-text);
+}
+
+.bullet::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: calc((1em * var(--leading) - var(--size-bullet)) / 2);
+  width: var(--size-bullet);
+  height: var(--size-bullet);
+  border-radius: 50%;
+  background: var(--color-primary);
+}
+
+/* ----- Details ----- */
+
+.details {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  margin: 0;
+}
+
+.detailRow {
+  display: flex;
+  gap: var(--space-3);
+  align-items: baseline;
+  padding-block: var(--pad-row-band);
+}
+
+.detailLabel {
+  flex: 1 0 0;
+  min-width: 0;
+  font-size: var(--text-detail);
+  font-weight: var(--weight-regular);
+  color: var(--color-text-secondary);
+}
+
+.detailValue {
+  flex-shrink: 0;
+  margin: 0;
+  font-size: var(--text-detail);
+  font-weight: var(--weight-bold);
+  color: var(--color-text);
+}
+
+/* ----- Outcome ----- */
+
+.outcomeSlots {
+  display: flex;
+  gap: var(--space-3);
+  align-items: stretch;
+  width: 100%;
+}
+
+.outcomeSlot {
+  display: flex;
+  flex: 1 0 0;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--gap-tight);
+  padding: var(--pad-slot-small);
+  border: var(--border-hairline) solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.outcomeLabel {
+  font-size: var(--text-chip);
+  font-weight: var(--weight-medium);
+  color: var(--color-text-secondary);
+}
+
+.outcomeValue {
+  font-size: var(--text-metric-small);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+/*
+  A slot that does not apply gets a sentence instead of a number, so it is
+  set at reading size rather than at the big number size. It has to be
+  obvious at a glance that there is no figure here.
+*/
+.outcomeMissing {
+  font-size: var(--text-chip);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading);
+  color: var(--color-text-secondary);
+}
+
+.outcomeSource {
+  font-size: var(--text-note);
+  font-weight: var(--weight-regular);
+  color: var(--color-text-secondary);
+}
+
+.fairRow {
+  display: flex;
+  gap: var(--gap-row);
+  align-items: center;
+  width: 100%;
+  font-size: var(--text-detail);
+  line-height: var(--leading);
+  color: var(--color-text);
+}
+
+.marker {
+  flex-shrink: 0;
+  width: var(--size-marker-width);
+  height: var(--size-marker-row);
+  border-radius: var(--radius-marker);
+  background: var(--color-primary-strong);
+}
