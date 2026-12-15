@@ -37,7 +37,7 @@ Success criteria:
 4. [x] Task: add the route with `elapsed_s`, using the replay clock.
    Check: `backend/tests/test_activity_parts.py` (404, 409 while running, the replay moment, after the end).
 5. [x] Task: measure the call on copies of finished runs, and keep parsed files between calls.
-   Check: a local script against a running backend; the numbers are in `docs/backend/pipeline-flow.md`.
+   Check: a local script that calls the endpoint on copies of finished runs; the numbers are in `docs/backend/pipeline-flow.md`.
 6. [x] Task: document the endpoint, its response and how it degrades.
    Check: `docs/backend/pipeline-flow.md`, Activity.
 
