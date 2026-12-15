@@ -29,7 +29,8 @@ export function RunMarkdownFile({ title, runId, load }: RunMarkdownFileProps) {
         </div>
       )}
       {file.status === 'ready' && (
-        <div className="mt-2">
+        // The files hold wide tables and code: they scroll, so the side column keeps its width.
+        <div className="mt-2" style={{ overflowX: 'auto', contain: 'inline-size' }}>
           <Markdown text={withoutTitle(file.data)} />
         </div>
       )}
