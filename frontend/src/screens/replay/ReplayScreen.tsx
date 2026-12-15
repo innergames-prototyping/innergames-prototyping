@@ -81,7 +81,7 @@ function useReplay(run: RunStatus, events: RunEvent[]) {
   const isAtEnd = clock.elapsed >= duration;
   const at = isAtEnd ? Math.ceil(duration) : Math.floor(clock.elapsed / step) * step;
   const isReused = Boolean(run.source_run);
-  const moment = useReplayFrame({ runId: run.id, at, withActivity: !isReused });
+  const moment = useReplayFrame({ runId: run.id, at, shouldLoadActivity: !isReused });
   // A run that reuses a reading has none of its own: the reading is that of `source_run`.
   const reused = useLoad(loadActivity, run.source_run ?? null);
   const { frame, error } = moment;

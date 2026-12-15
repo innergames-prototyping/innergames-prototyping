@@ -21,7 +21,7 @@ export function ReadingSummary({ run, activity }: ReadingSummaryProps) {
           read then.
         </p>
         {kinds.length > 0 && <KindGrid kinds={kinds} />}
-        {hasOnlyTheList(activity) && <ListedKinds runId={run.source_run} withWords={false} />}
+        {hasOnlyTheList(activity) && <ListedKinds runId={run.source_run} shouldShowWords={false} />}
         <div className="row mt-3">
           <ButtonLink to={paths.run(run.source_run)} isSmall>
             Open that run
@@ -33,7 +33,7 @@ export function ReadingSummary({ run, activity }: ReadingSummaryProps) {
   return (
     <Chapter badge="✓" isDone title="Read the files" time={readingTime(activity)}>
       {hasOnlyTheList(activity) ? (
-        <ListedKinds runId={run.id} withWords />
+        <ListedKinds runId={run.id} shouldShowWords />
       ) : (
         <p className="mt-3">{deliveredWords(kinds)}</p>
       )}

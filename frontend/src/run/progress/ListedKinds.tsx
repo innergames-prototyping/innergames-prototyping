@@ -8,19 +8,19 @@ export const hasOnlyTheList = (activity: ActivityFeed) =>
   activity.kinds.length === 0 &&
   activity.results.some((file) => file.path === RUN_FILES.components);
 
-type ListedKindsProps = { runId: string; withWords: boolean };
+type ListedKindsProps = { runId: string; shouldShowWords: boolean };
 
 /** The kinds and counts of the component list, as text: there are no pictures to show. */
-export function ListedKinds({ runId, withWords }: ListedKindsProps) {
+export function ListedKinds({ runId, shouldShowWords }: ListedKindsProps) {
   const components = useLoad(getComponents, runId);
   if (components.status !== 'ready') {
-    return withWords ? <p className="mt-3">{piecesWords(null, 0)}</p> : null;
+    return shouldShowWords ? <p className="mt-3">{piecesWords(null, 0)}</p> : null;
   }
   const kinds = kindCounts(components.data.components);
   const pieces = kinds.reduce((sum, kind) => sum + kind.count, 0);
   return (
     <>
-      {withWords && <p className="mt-3">{piecesWords(pieces, kinds.length)}</p>}
+      {shouldShowWords && <p className="mt-3">{piecesWords(pieces, kinds.length)}</p>}
       <p className="mt-2 small muted">
         {kinds.map((kind) => `${kind.name} ${formatCount(kind.count)}`).join(' · ')}
       </p>

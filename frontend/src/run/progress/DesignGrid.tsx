@@ -13,15 +13,20 @@ const STATE_CLASS: Record<Design['state'], string | undefined> = {
 type DesignGridProps = {
   designs: Design[];
   /** Mark each design with the outcome of its reads. */
-  withOutcome?: boolean;
+  shouldShowOutcome?: boolean;
   /** Show the number of copies of each design. */
-  withCount?: boolean;
+  shouldShowCount?: boolean;
   /** Show this many, and the number of the others. */
   limit?: number;
 };
 
 /** The designs of the game as a grid of pictures. */
-export function DesignGrid({ designs, withOutcome, withCount, limit }: DesignGridProps) {
+export function DesignGrid({
+  designs,
+  shouldShowOutcome,
+  shouldShowCount,
+  limit,
+}: DesignGridProps) {
   const shown = limit === undefined ? designs : designs.slice(0, limit);
   const more = designs.length - shown.length;
   return (
@@ -31,9 +36,9 @@ export function DesignGrid({ designs, withOutcome, withCount, limit }: DesignGri
           <Piece
             key={design.id}
             image={design.image}
-            caption={design.title ?? (withOutcome ? 'Not read yet' : undefined)}
-            count={withCount ? design.copies : undefined}
-            className={withOutcome ? STATE_CLASS[design.state] : undefined}
+            caption={design.title ?? (shouldShowOutcome ? 'Not read yet' : undefined)}
+            count={shouldShowCount ? design.copies : undefined}
+            className={shouldShowOutcome ? STATE_CLASS[design.state] : undefined}
           />
         ))}
       </div>

@@ -24,7 +24,7 @@ export function ReadingLine({ line, activity }: ReadingLineProps) {
       return (
         <LogItem at={line.at} actor="readers">
           <p>Read {line.readCount} designs</p>
-          <DesignGrid designs={line.designs} withOutcome />
+          <DesignGrid designs={line.designs} shouldShowOutcome />
           <OutcomeKey />
         </LogItem>
       );
@@ -61,7 +61,7 @@ function EntryLine({ entry, activity }: { entry: LogEntry; activity: ActivityFee
 /** What a line of the AI or the tool made: pages, designs, kinds or result files. */
 function EntryPictures({ entry, activity }: { entry: LogEntry; activity: ActivityFeed }) {
   if (entry.commands.includes('group') && activity.designs.length > 0) {
-    return <DesignGrid designs={activity.designs} withCount limit={GROUP_LIMIT} />;
+    return <DesignGrid designs={activity.designs} shouldShowCount limit={GROUP_LIMIT} />;
   }
   if (entry.commands.includes('assemble') && activity.results.length > 0) {
     return (

@@ -123,6 +123,20 @@ def finished_run(data_dir: Path) -> RunFolder:
     rules region, a flag the check left open and two that were settled."""
     run = RunFolder(data_dir)
     run.event(0, "phase_started", "extraction")
+    keys = _cut_items(run)
+    _read_designs(run, keys)
+    _read_rules(run)
+    _check(run, keys)
+    _settle(run)
+    _deliver(run, keys)
+    record_session(run)
+    run.event(29, "step_started", "propose_model")
+    run.event(30, "run_finished", "done")
+    return run
+
+
+def _cut_items(run: RunFolder) -> list[str]:
+    """Rounds 1 and 2: the pages, and the three items cut from them in two designs."""
     run.write("input/moon.pdf", b"%PDF-moon", 0)
     run.write("work/skill/moon.pdf", b"%PDF-moon", 0)
     run.write("work/skill/.claude/skills/extract-game-components/SKILL.md", "skill", 0)
@@ -140,17 +154,27 @@ def finished_run(data_dir: Path) -> RunFolder:
         run.work(f"items/{key}/front.png", FRONT, 25)
     run.work("groups.json", {"designs": {"d001": keys[:2], "d002": keys[2:]}, "backs": {}}, 25)
     run.work("config.json", CONFIG, 26)
+    return keys
+
+
+def _read_designs(run: RunFolder, keys: list[str]) -> None:
     run.work("reads/d001/00.json", read(keys[0], "Moon Lily"), 10)
     run.work("reads/d001/01.json", read(keys[1], "Moon Lily"), 11)
     run.work("reads/d002/00.json", read(keys[2], "Moonflower"), 10)
     run.work("reads/d002/01.json", read(keys[2], "Moonflowr"), 11)
     run.work("reads/d002/02.json", read(keys[2], "Moon flower"), 12)
+
+
+def _read_rules(run: RunFolder) -> None:
     key = region_key(REGION)
     run.work(f"rules/reads/{key}.read0.json", {"text": "Plant a card.", "cost_usd": 0.02}, 11)
     run.work(f"rules/reads/{key}.read1.json", {"text": "Plant a card.", "cost_usd": 0.02}, 12)
     run.work("rules/region_00.png", b"region", 9)
     run.work("rules/region_00.txt", "Plant a card.\n", 27)
     run.work("rules/regions.json", {"0": key}, 13)
+
+
+def _check(run: RunFolder, keys: list[str]) -> None:
     check = {
         "conflicts": [],
         "text_uncertain": [
@@ -166,6 +190,10 @@ def finished_run(data_dir: Path) -> RunFolder:
         "layer_common": {"plant": [], "die": ["pips"]},
     }
     run.work("check.json", check, 14)
+
+
+def _settle(run: RunFolder) -> None:
+    """The arbiter, a sketch call without a cost, and a spelling fix."""
     arbiter = {
         "sig": "s",
         "model": "sonnet",
@@ -176,6 +204,9 @@ def finished_run(data_dir: Path) -> RunFolder:
     run.work("calls/arbiter/d001.json", arbiter, 13)
     run.work("calls/sketch/one.json", {"cost_usd": None}, 13)
     run.work("spell/d001.json", {"sig": "s", "title": [{"was": "Lilly", "now": "Lily"}]}, 13)
+
+
+def _deliver(run: RunFolder, keys: list[str]) -> None:
     components = {
         "items": [
             {"id": f"moon#p1_r{key[-6:-4]}_c{key[-2:]}", "kind": "plant", "title": title}
@@ -186,10 +217,6 @@ def finished_run(data_dir: Path) -> RunFolder:
     run.work("notes.md", "Round 4: check the moons.", 20)
     run.write("results/components.json", {"components": [{"count": 2}, {"count": 1}]}, 29)
     run.write("results/rules.md", "Plant a card.\n", 29)
-    record_session(run)
-    run.event(29, "step_started", "propose_model")
-    run.event(30, "run_finished", "done")
-    return run
 
 
 SCRIPT = ".claude/skills/extract-game-components/extract.py"
