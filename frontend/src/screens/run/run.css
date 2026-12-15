@@ -1,0 +1,24 @@
+/* The run screens show real pictures where the mockups draw an svg. Only tokens. */
+.piece > img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* A kind that no file prints, such as a die, has no picture. */
+.piece-blank {
+  aspect-ratio: 1;
+  border-radius: var(--radius-small);
+  background: var(--color-cream);
+}
+.piece.is-waiting > img {
+  opacity: 0.35;
+}
+.thumb > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.scrubber {
+  cursor: pointer;
+}

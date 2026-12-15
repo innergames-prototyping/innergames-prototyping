@@ -17,6 +17,7 @@ from app.extraction.run_models import RunEvent, RunStatus
 from app.extraction.workspace import Workspace
 
 from . import timeline as t
+from .extraction import write_extraction
 
 HERE = Path(__file__).parent
 RECORDED = HERE.parent / "recorded" / "lethal-dungeon"
@@ -136,6 +137,7 @@ def done(runs_dir: Path) -> None:
     run.analysis_cost_usd, run.analysis_validator = 4.87, 0
     files = {**READING, **ANALYSIS, f"{OUT}/headline.json": headline()}
     write_run(runs_dir, run, steps, files)
+    write_extraction(runs_dir / run.id, started)
 
 
 def waiting_a(runs_dir: Path) -> None:
@@ -147,6 +149,7 @@ def waiting_a(runs_dir: Path) -> None:
     run.activity = "checkpoint_reached: A"
     request = json.dumps(NO_DESIGNER_NUMBERS)
     write_run(runs_dir, run, steps, {**READING, "analysis_request.json": request})
+    write_extraction(runs_dir / run.id, run.started)
 
 
 def waiting_b(runs_dir: Path) -> None:
@@ -191,6 +194,7 @@ def cancelled(runs_dir: Path) -> None:
     run.reads_cost_usd, run.agent_cost_usd = 0.31, None
     run.kit_version = run.analysis_model = None
     write_run(runs_dir, run, steps, {})
+    write_extraction(runs_dir / run.id, started, until_s=end)
 
 
 def interrupted(runs_dir: Path) -> None:

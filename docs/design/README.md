@@ -291,6 +291,7 @@ The cancel dialog says what is kept in the same terms. A run that reuses a readi
 | Run progress, reading | The cost of the AI session while it runs. | Only `reads_cost_usd` moves; `agent_cost_usd` is set when the session ends and stays empty when the run is stopped. The screens call the running figure the readers' cost. |
 | Run progress, replay | The activity as it was at `elapsed_s`. | `activity?elapsed_s=n`. Files the session writes again (the kinds, the merged rules text, the pictures) show their last version. |
 | Run progress, analysis | A time estimate, and the cost while the session runs. | Neither: the screen says so. `analysis_cost_usd` is set when the session ends. |
+| Run progress, after checkpoint A | What the designer changed at checkpoint A. | Only `corrected_at_a`: whether corrections were sent, not which. The chapter says that much. |
 | Checkpoint A | A link from each entry of `components.json` to its cut-out images, and the flags per entry for "Look at these first". | `components.json` has no sources; the paper trail in `work/skill/work/` has them. |
 | Checkpoint B | The interpretations I1..In as data, before B. | Only in the Markdown of `D01_rules_dossier.md`; `headline.interpretations` comes after B. The answers go back as strings in `answers`, so the client writes the id in front. |
 | Checkpoint B | The duration rows per `category`, as `timings` takes them (`min_s` and `max_s` per category). | `missing-numbers` has `category` on each row; the client groups and converts minutes and seconds. No change needed. |
