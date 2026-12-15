@@ -124,7 +124,7 @@ The last call is not `extract.py`'s: `propose_model` is one reader call through 
 
 The run fails when the session changed its copy of the skill. Cancelling a run stops `extract.py` and its calls too.
 
-The backend records the session in `work/session.jsonl`, outside `work/skill/`, so the session cannot change it (`backend/app/extraction/session_log.py`): one line per text block, tool call and tool result, with its time, the tool's input and its output. Texts longer than 20,000 characters are cut, pictures and thinking are left out. Lines of the handover subagent carry the id of the `Agent` call that started it (`parent`); the session gets `forward_subagent_text` so that the subagent's texts come too. They are only in the recording: not in `events.jsonl`, and never the session's reply. A message the backend cannot record, for example on a full disk, is left out with a warning; the run goes on.
+The backend records the session in `work/session.jsonl`, outside `work/skill/`, so the session cannot change it (`backend/app/extraction/session_log.py`): one line per text block, tool call and tool result, with its time, the tool's input and its output. Texts longer than 20,000 characters are cut, pictures and thinking are left out. Lines of the handover subagent carry the id of the `Agent` call that started it (`parent`); the session gets `forward_subagent_text` so that the subagent's texts come too. They are only in the recording: not in `events.jsonl`, and never the session's reply. A message the backend cannot record, for example on a full disk, is left out with a warning; the run goes on. The first such message writes its time and error to `work/session.failed`, and from then on the activity's `log` part is `partial` with that reason.
 
 ## Analysis
 
@@ -277,7 +277,7 @@ The skill and `extract.py` change, and while a run works a file can be half-writ
 | `ai_flags` | `overrides`, `rules_fixes` and `inventory_waive` in `config.json` | the flags the session settled itself |
 | `region_reads`, `regions` | `rules/reads/`, `rules/region_NN.png` and `.txt`, `rules_regions` in `config.json`, `rules/regions.json` | `regions` |
 | `title`, `kinds` | `config.json` | `title`, `kinds` |
-| `log` | `work/session.jsonl` of the run; for a run recorded before it, the `tool_call` and `text` events of the extraction, without output | `log`, `rounds`, `check_output` |
+| `log` | `work/session.jsonl` of the run, and `work/session.failed` when the recording stopped; for a run recorded before it, the `tool_call` and `text` events of the extraction, without output | `log`, `rounds`, `check_output` |
 | `cost` | the files `extract.py cost` counts | `cost` |
 | `results` | `results/` of the run | `results` |
 
@@ -324,6 +324,7 @@ Each call lists the folder once. A file that is parsed is kept, by its time and 
   input/                 uploaded PDFs; empty when the run reuses an extraction
   work/skill/            the skill session: PDFs, skill copy, its work/ and results/; not when the run reuses
   work/session.jsonl     the recording of the skill session; not when the run reuses
+  work/session.failed    when a message could not be recorded: its time and error
   work/proposal.json     cost of the game model proposal; not when the run reuses
   results/               rules.md, components.json, game_model_v1.json; no game_model_v1.json when the run reuses
   analysis/

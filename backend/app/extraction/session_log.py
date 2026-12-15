@@ -46,11 +46,17 @@ class SessionLog:
 
     def __init__(self, path: Path) -> None:
         self.path = path
-        self.failed = False
+        self.has_failed = False
+
+    @property
+    def failure_note(self) -> Path:
+        """Says why the recording is incomplete: `work/session.failed` next to `session.jsonl`.
+        The activity reads it, so the Logbook says its log is partial."""
+        return self.path.with_suffix(".failed")
 
     def add(self, message: object) -> None:
         """Records the text, tool calls and tool results of an SDK message; ignores the rest.
-        A message it cannot record is left out with a warning, once per session."""
+        A message it cannot record is left out; the first one is noted in `failure_note`."""
         if not isinstance(message, AssistantMessage | UserMessage):
             return
         try:
@@ -59,9 +65,17 @@ class SessionLog:
                 with self.path.open("a", encoding="utf-8") as file:
                     file.write(lines)
         except RECORD_ERRORS as error:
-            if not self.failed:
-                logger.warning("Could not record the session in %s: %s", self.path, error)
-            self.failed = True
+            if not self.has_failed:
+                self._note_failure(error)
+            self.has_failed = True
+
+    def _note_failure(self, error: Exception) -> None:
+        logger.warning("Could not record the session in %s: %s", self.path, error)
+        try:
+            self.failure_note.write_text(f"{now().isoformat()} {error}\n", encoding="utf-8")
+        except OSError as note_error:
+            # A full disk takes the note too; the warning above is then all that is left.
+            logger.warning("Could not write %s: %s", self.failure_note, note_error)
 
 
 def _lines(message: AssistantMessage | UserMessage) -> Iterator[SessionLine]:

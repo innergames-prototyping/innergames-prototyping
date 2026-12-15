@@ -179,6 +179,14 @@ def test_a_run_without_a_recording_takes_its_log_from_the_events(client, data_di
     ]
 
 
+def test_a_recording_that_stopped_makes_the_log_partial_from_then_on(client, run):
+    run.write("work/session.failed", "the disk is full\n", 12)
+
+    assert parts_of(activity(client))["log"]["state"] == "partial"
+    assert "the disk is full" in parts_of(activity(client))["log"]["reason"]
+    assert parts_of(activity(client, elapsed_s=10 * 60))["log"]["state"] == "ok"
+
+
 def test_the_replay_shows_the_lines_of_the_recording_up_to_the_moment(client, run):
     log = activity(client, elapsed_s=5.5 * 60)["log"]
 

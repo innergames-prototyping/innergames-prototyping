@@ -97,3 +97,15 @@ def test_a_message_it_cannot_record_does_not_stop_the_session(tmp_path, caplog):
     [line] = lines(log.path)
     assert line["text"] == "ok"
     assert "Could not record the session" in caplog.text
+
+
+def test_a_recording_that_fails_leaves_a_note_for_the_activity(tmp_path):
+    log = SessionLog(tmp_path / "session.jsonl")
+
+    log.add(said(ToolUseBlock(id="t1", name="Odd", input={"value": object()})))
+    log.add(said(ToolUseBlock(id="t2", name="Odd", input={"value": object()})))
+
+    assert log.has_failed
+    note = (tmp_path / "session.failed").read_text()
+    assert "Unable to serialize unknown type" in note
+    assert note.count("\n") == 1

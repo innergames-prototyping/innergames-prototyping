@@ -7,8 +7,11 @@ import type { Checkpoint } from '../../api/types';
 import { paths } from '../../app/paths';
 import { findBusyRun, useWhenBusyRunEnds, type BusyRun } from './busyRun';
 
-/** Why a start failed. `busy` is the run that keeps it from starting, after a 409. */
-export type StartFailure = { error: unknown; busy?: BusyRun };
+/**
+ * Why a start failed. After a 409, `busy` is the run that keeps it from starting, or
+ * `busyError` why that run could not be found.
+ */
+export type StartFailure = { error: unknown; busy?: BusyRun; busyError?: unknown };
 
 export type StartRun = {
   /** Starts the run, then goes to its progress. */
@@ -36,8 +39,7 @@ export function useStartRun(): StartRun {
       const run = await startRun({ files, verify });
       void navigate(paths.run(run.id));
     } catch (error) {
-      const isBusy = error instanceof ApiError && error.status === 409;
-      setFailure({ error, busy: isBusy ? await findBusyRun() : undefined });
+      setFailure(await startFailure(error));
     } finally {
       setIsStarting(false);
     }
@@ -52,4 +54,13 @@ export function useStartRun(): StartRun {
       setFailure((current) => (current?.busy === undefined ? undefined : current));
     },
   };
+}
+
+async function startFailure(error: unknown): Promise<StartFailure> {
+  if (!(error instanceof ApiError && error.status === 409)) return { error };
+  try {
+    return { error, busy: await findBusyRun() };
+  } catch (busyError) {
+    return { error, busyError };
+  }
 }

@@ -25,13 +25,18 @@ export function RefusedFiles({ files }: { files: AddedFile[] }) {
 }
 
 /** Why the run did not start. A busy game is named, with a link to follow it. */
-export function StartFailed({ failure: { error, busy } }: { failure: StartFailure }) {
+export function StartFailed({ failure: { error, busy, busyError } }: { failure: StartFailure }) {
   const words = describeError(error, {
     call: 'startRun',
     busyGame: busy?.name,
     busyStarted: busy?.started,
   });
   if (!(error instanceof ApiError && error.status === 409)) return <ErrorState words={words} />;
+  if (busyError !== undefined) {
+    const lookup = describeError(busyError);
+    const text = `${words.text} InnerGames could not say which game is running.`;
+    return <ErrorState words={{ ...words, text, detail: lookup.detail ?? lookup.title }} />;
+  }
   // The game is named and linked: the backend's line adds nothing for the designer.
   return (
     <ErrorState
