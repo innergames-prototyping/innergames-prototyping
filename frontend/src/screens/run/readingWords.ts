@@ -1,5 +1,6 @@
 /** Words for the pictures and files of the reading. */
 import type { ActivityFeed } from '../../api/types';
+import { formatCount } from '../../format/format';
 
 type Documents = ActivityFeed['documents'];
 type ResultFile = ActivityFeed['results'][number];
@@ -21,7 +22,7 @@ export function resultChip(file: ResultFile): string {
   const name = file.path.split('/').at(-1) ?? file.path;
   if (file.entries === null) return name;
   const unit = name.endsWith('.md') ? 'characters' : 'entries';
-  return `${name} · ${file.entries.toLocaleString('en-GB')} ${unit}`;
+  return `${name} · ${formatCount(file.entries)} ${unit}`;
 }
 
 /** A value a reader read, as text. */

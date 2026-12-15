@@ -1,7 +1,7 @@
 import type { ActivityFeed, Kind, RunStatus } from '../../api/types';
 import { paths } from '../../app/paths';
 import { ButtonLink } from '../../components/ButtonLink';
-import { formatCost, formatDate, formatTime } from '../../format/format';
+import { formatCost, formatCount, formatDate, formatTime } from '../../format/format';
 import { Chapter } from './Chapter';
 import { Piece } from './Pieces';
 import { RoundChapters } from './RoundChapters';
@@ -64,7 +64,7 @@ function deliveredWords(kinds: Kind[]): string {
   const pieces = kinds.reduce((sum, kind) => sum + (kind.copies || kind.in_rules || 0), 0);
   if (kinds.length === 0) return 'The list of pieces and the rules text';
   const kindWords = kinds.length === 1 ? '1 kind' : `${String(kinds.length)} kinds`;
-  return `${pieces.toLocaleString('en-GB')} pieces in ${kindWords}, and the rules text`;
+  return `${formatCount(pieces)} pieces in ${kindWords}, and the rules text`;
 }
 
 /** `14:01 – 14:19 · 18 min · $2.31` */
