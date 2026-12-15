@@ -1,0 +1,13 @@
+/* The "First game for them" boxes are hidden inputs: their box shows the focus. */
+.checkpoint-b .check {
+  cursor: pointer;
+}
+.checkpoint-b .check:has(input:focus-visible) .check-box {
+  outline: var(--border-width-strong) solid var(--color-orange-dark);
+  outline-offset: var(--border-width);
+}
+
+/* A field with a wrong number gets the colour of its note. */
+.checkpoint-b .input[aria-invalid='true'] {
+  border-color: var(--color-orange-dark);
+}

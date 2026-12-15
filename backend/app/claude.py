@@ -9,7 +9,7 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from claude_agent_sdk import ClaudeAgentOptions
+from claude_agent_sdk import ClaudeAgentOptions, ToolUseBlock
 from claude_agent_sdk.types import McpServerConfig, SystemPromptPreset
 
 from .json_types import JsonObject
@@ -22,6 +22,9 @@ ISOLATED_ENV = {
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
     "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
 }
+
+COMMAND_WORDS = 120
+"""How much of a command without a description the event keeps: its first line, cut here."""
 
 MAX_MESSAGE_BYTES = 2**26
 """Tool results with images are base64 and can be many megabytes; the SDK default is 1 MB."""
@@ -69,3 +72,21 @@ def isolated_options(
         # The SDK's bundled claude is a generic Linux binary, which NixOS can't run.
         cli_path=shutil.which("claude"),
     )
+
+
+def describe_tool_call(block: ToolUseBlock) -> str:
+    """A tool call in a few words, as `<tool> <what it does>`, for the run's events.
+
+    A command without a description reads `Bash $ <its first line>`, so a reader can tell the
+    shell text from the words."""
+    args = block.input
+    if block.name == "Bash":
+        if description := args.get("description"):
+            return f"Bash {description}"
+        command = str(args.get("command", "")).strip().split("\n")[0][:COMMAND_WORDS]
+        return f"Bash $ {command}" if command else "Bash"
+    if "file_path" in args:
+        return f"{block.name} {Path(args['file_path']).name}"
+    if "description" in args:
+        return f"{block.name} {args['description']}"
+    return block.name

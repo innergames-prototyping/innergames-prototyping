@@ -1,0 +1,33 @@
+/* Checkpoint A: the pictures of the reading, and the rows being edited. */
+.checkpoint-a .thumb > img,
+.checkpoint-a .piece img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.checkpoint-a .piece img {
+  height: auto;
+}
+.checkpoint-a .table td .input {
+  min-width: 0;
+}
+.checkpoint-a .table .chip {
+  margin-left: var(--space-1);
+}
+.checkpoint-a .more-pieces {
+  justify-self: start;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.checkpoint-a .problems {
+  display: grid;
+  gap: var(--space-1);
+}
+/* A doubt can be a long line: it wraps next to its picture. */
+.checkpoint-a .row.nowrap .grow {
+  white-space: normal;
+}
