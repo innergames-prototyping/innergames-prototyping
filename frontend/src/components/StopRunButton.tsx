@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { describeError } from '../api/errorWords';
 import { cancelRun } from '../api/runs';
+import { usePost } from '../api/usePost';
 import type { RunStatus } from '../api/types';
 import { formatCost } from '../format/format';
 import { hasReading } from '../run/runFacts';
@@ -34,19 +35,11 @@ export function StopRunButton({ run, readersCost, onStopped }: StopRunButtonProp
 type StopDialogProps = StopRunButtonProps & { onClose: () => void };
 
 function StopDialog({ run, readersCost, onClose, onStopped }: StopDialogProps) {
-  const [isStopping, setIsStopping] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  const words = error === null ? null : describeError(error);
+  const post = usePost();
+  const words = post.error === null ? null : describeError(post.error);
 
   const stop = async () => {
-    setIsStopping(true);
-    try {
-      await cancelRun(run.id);
-      onStopped();
-    } catch (caught) {
-      setError(caught);
-      setIsStopping(false);
-    }
+    if ((await post.send(() => cancelRun(run.id))) !== undefined) onStopped();
   };
   return (
     <Dialog
@@ -55,7 +48,7 @@ function StopDialog({ run, readersCost, onClose, onStopped }: StopDialogProps) {
       actions={
         <>
           <Button onClick={onClose}>Keep running</Button>
-          <Button variant="primary" disabled={isStopping} onClick={() => void stop()}>
+          <Button variant="primary" disabled={post.isBusy} onClick={() => void stop()}>
             Stop the run
           </Button>
         </>

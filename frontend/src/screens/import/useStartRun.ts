@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ApiError } from '../../api/request';
 import { startRun } from '../../api/runs';
+import { usePost } from '../../api/usePost';
 import type { Checkpoint } from '../../api/types';
 import { paths } from '../../app/paths';
 import { findBusyRun, useWhenBusyRunEnds, type BusyRun } from './busyRun';
@@ -26,41 +27,47 @@ export type StartRun = {
 
 export function useStartRun(): StartRun {
   const navigate = useNavigate();
-  const [isStarting, setIsStarting] = useState(false);
-  const [failure, setFailure] = useState<StartFailure>();
-  useWhenBusyRunEnds(failure?.busy, () => {
-    setFailure(undefined);
+  const post = usePost();
+  const [lookup, setLookup] = useState<BusyLookup>({});
+  const failure = post.error === null ? undefined : { error: post.error, ...lookup };
+  useWhenBusyRunEnds(lookup.busy, () => {
+    post.clearError();
+    setLookup({});
   });
 
   async function start(files: File[], verify: Checkpoint[]) {
-    setIsStarting(true);
-    setFailure(undefined);
-    try {
-      const run = await startRun({ files, verify });
-      void navigate(paths.run(run.id));
-    } catch (error) {
-      setFailure(await startFailure(error));
-    } finally {
-      setIsStarting(false);
-    }
+    setLookup({});
+    const run = await post.send(async () => {
+      try {
+        return await startRun({ files, verify });
+      } catch (error) {
+        // Still busy: the start stays off while the busy run is looked up.
+        setLookup(await lookUpBusyRun(error));
+        throw error;
+      }
+    });
+    if (run !== undefined) void navigate(paths.run(run.id));
   }
 
   return {
     start,
-    isStarting,
+    isStarting: post.isBusy,
     failure,
-    isBlocked: failure?.busy !== undefined,
+    isBlocked: lookup.busy !== undefined,
     clear: () => {
-      setFailure((current) => (current?.busy === undefined ? undefined : current));
+      if (lookup.busy === undefined) post.clearError();
     },
   };
 }
 
-async function startFailure(error: unknown): Promise<StartFailure> {
-  if (!(error instanceof ApiError && error.status === 409)) return { error };
+/** What blocks a start, after a 409: the busy run, or why it could not be found. */
+type BusyLookup = Omit<StartFailure, 'error'>;
+
+async function lookUpBusyRun(error: unknown): Promise<BusyLookup> {
+  if (!(error instanceof ApiError && error.status === 409)) return {};
   try {
-    return { error, busy: await findBusyRun() };
+    return { busy: await findBusyRun() };
   } catch (busyError) {
-    return { error, busyError };
+    return { busyError };
   }
 }
