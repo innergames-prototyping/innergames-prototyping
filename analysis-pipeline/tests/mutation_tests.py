@@ -5,7 +5,7 @@ per-engine D8 baselines, archives as game material.
 Player counts and targets from the rules: D4 and D7 at the largest player count, a target without
 tolerance, no target.
 v1.5 (contract v2.4): B0 and names starting with a digit, arm-form ids for test and debug games,
-superseded batches, games without scores.
+superseded batches, games without scores, and the headline's shape (H0).
 usage: python mutation_tests.py <good_competitive_out> <check_outputs.py> <good_cooperative_out>
        <good_no_tolerance_out> <good_no_target_out>"""
 import hashlib, json, os, shutil, subprocess, sys, tempfile, zipfile
@@ -427,6 +427,32 @@ def _(o): no_scores(o)
 
 @case("game without scores, score_diff still filled in", "H7", "--skip-events")
 def _(o): no_scores(o, keep_score_ci=True)
+
+def headline_edit(f):
+    def g(o):
+        edit_json(os.path.join(o, "headline.json"), f); rehash(o)
+    return g
+
+def bare_null_score_diff(o):
+    no_scores(o)
+    edit_json(os.path.join(o, "headline.json"), lambda d: [a.__setitem__("score_diff", None) for a in d["d8_arms"]])
+    rehash(o)
+
+@case("game without scores, score_diff written as a bare null", "H0", "--skip-events")
+def _(o): bare_null_score_diff(o)
+
+case("headline share object written as a bare null", "H0", "--skip-events")(
+    headline_edit(lambda d: d["playtime"][0].__setitem__("p_play_exceeds_target", None)))
+case("headline list written as null", "H0", "--skip-events")(
+    headline_edit(lambda d: d.__setitem__("untested", None)))
+case("headline text field written as null", "H0", "--skip-events")(
+    headline_edit(lambda d: d.__setitem__("game", None)))
+case("headline field left out of a D8 arm", "H0", "--skip-events")(
+    headline_edit(lambda d: d["d8_arms"][0].pop("engine_version")))
+case("D8 arm_id written as null (the check reports, never crashes)", "H0", "--skip-events")(
+    headline_edit(lambda d: d["d8_arms"][0].__setitem__("arm_id", None)))
+case("interval ci95 written as null", None, "--skip-events")(
+    headline_edit(lambda d: d["outcome"][0].__setitem__("team_success_share", {"share": None, "ci95": None})))
 
 
 tmp = tempfile.mkdtemp()
