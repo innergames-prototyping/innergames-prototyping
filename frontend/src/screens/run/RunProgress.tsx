@@ -9,13 +9,16 @@ type RunProgressProps = LogbookProps & {
   pictureRun: string;
   /** The card above the Logbook: where the run is, or the replay controls. */
   top: ReactNode;
+  /** A replay shows no time left: the run is over. */
+  isReplay?: boolean;
 };
 
 /** The progress of a run, live or replayed: a card on top, the Logbook, and the side cards. */
-export function RunProgress({ run, events, activity, pictureRun, top }: RunProgressProps) {
+export function RunProgress(props: RunProgressProps) {
+  const { run, events, activity, pictureRun, top, isReplay } = props;
   const feed = activity.status === 'ready' ? activity.data : undefined;
   const isReading = run.phase === 'extraction' && !run.source_run;
-  const isReadingLive = isReading && run.state === 'running';
+  const isReadingLive = isReading && run.state === 'running' && !isReplay;
   return (
     <PictureRun value={pictureRun}>
       <div className="cols">

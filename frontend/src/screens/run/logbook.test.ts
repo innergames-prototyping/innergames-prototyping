@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { roundChapters, roundHeading } from './logbook';
+import { roundChapters, roundHeading, shownLine } from './logbook';
 import { atMinute, sampleActivity, sampleEntry, sampleRounds } from './sampleActivity';
 
 describe('the chapters of the Logbook', () => {
@@ -62,5 +62,30 @@ describe('the chapters of the Logbook', () => {
 
   it('are empty without rounds, as when the log could not be read', () => {
     expect(roundChapters(sampleActivity({ rounds: [], log: [] }))).toEqual([]);
+  });
+});
+
+describe('the line a folded chapter shows', () => {
+  it('is the newest line that shows the game', () => {
+    const chapter = roundChapters(
+      sampleActivity({
+        rounds: sampleRounds(2),
+        log: [
+          sampleEntry(1, { actor: 'tool', kind: 'tool_call', images: ['work/page 1.png'] }),
+          sampleEntry(2, { text: 'Three files.' }),
+        ],
+        designs: [],
+        regions: [],
+      }),
+    ).find(({ round }) => round.number === 1);
+    const lines = chapter?.lines ?? [];
+    expect(lines[shownLine(lines)]).toMatchObject({
+      type: 'entry',
+      entry: { images: ['work/page 1.png'] },
+    });
+  });
+
+  it('is the newest line when no line shows the game', () => {
+    expect(shownLine([{ type: 'stopped', at: atMinute(3) }])).toBe(0);
   });
 });
