@@ -1,7 +1,8 @@
 """The folder of one extraction run.
 
 <run>/input/      the uploaded PDFs
-<run>/work/       what the run makes: the skill session's folder `skill/`, proposal.json
+<run>/work/       what the run makes: the skill session's folder `skill/`, its recording
+                  session.jsonl, proposal.json
 <run>/results/    rules.md, components.json, game_model_v1.json
 """
 
@@ -49,6 +50,11 @@ class Workspace:
     def skill(self) -> Path:
         """The folder of the skill session (`skill.py`)."""
         return self.work / "skill"
+
+    @property
+    def session_log(self) -> Path:
+        """The recording of the skill session (`session_log.py`), outside its own folder."""
+        return self.work / "session.jsonl"
 
     def uploaded_files(self) -> list[str]:
         return sorted(path.name for path in self.input.iterdir() if path.is_file())
