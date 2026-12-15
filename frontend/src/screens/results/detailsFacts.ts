@@ -42,10 +42,10 @@ export function whatWasTested(headline: Headline): Fact[] {
   const tested = readings.filter((reading) => reading.tested_arm_ids.length > 0);
   return [
     {
-      label: 'Rules readings tested',
+      label: 'Rule readings tested',
       value: `${formatCount(tested.length)} of ${formatCount(readings.length)}`,
     },
-    { label: 'Variants simulated', value: formatCount(headline.d8_arms.length) },
+    { label: 'Alternatives simulated', value: formatCount(headline.d8_arms.length) },
   ];
 }
 
@@ -77,11 +77,15 @@ function checks(run: RunStatus): string | null {
   return `Passed after ${String(rounds)} repair ${rounds === 1 ? 'round' : 'rounds'}`;
 }
 
-/** The reading, its readers and the analysis together. A part that is unknown is left out. */
+/**
+ * The reading, its readers and the analysis together. A run that reused a reading paid only for
+ * the analysis. Otherwise an unknown part makes the sum a lower bound.
+ */
 function cost(run: RunStatus): string | null {
   const parts = [run.agent_cost_usd, run.reads_cost_usd, run.analysis_cost_usd];
   const known = parts.filter((part): part is number => part !== null && part !== undefined);
   if (known.length === 0) return null;
   const total = formatCost(known.reduce((sum, part) => sum + part, 0));
-  return run.source_run ? `${total}, reading reused` : total;
+  if (run.source_run) return `${total}, reading reused`;
+  return known.length < parts.length ? `at least ${total}` : total;
 }

@@ -83,7 +83,7 @@ describe('the details tab', () => {
     expect(fact(behind, 'Games simulated')).toHaveTextContent('–');
     expect(fact(behind, 'Checks')).toHaveTextContent('–');
     expect(fact(behind, 'Last run')).toHaveTextContent('–');
-    expect(fact(behind, 'Cost')).toHaveTextContent('$4.52');
+    expect(fact(behind, 'Cost')).toHaveTextContent('at least $4.52');
   });
 
   it('says the reading was reused when the cost has no reading', async () => {
@@ -113,16 +113,16 @@ describe('the details tab', () => {
           tested_arm_ids: [],
         });
         headline.untested = [
-          { item: 'Players choose their hero', reason: 'the simulation deals them at random' },
+          { item: 'A turn of two moves', reason: 'the rules give one move per turn' },
         ];
       }),
     );
 
     const tested = await card('What was tested');
-    expect(fact(tested, 'Rules readings tested')).toHaveTextContent('1 of 2');
-    expect(fact(tested, 'Variants simulated')).toHaveTextContent('3');
+    expect(fact(tested, 'Rule readings tested')).toHaveTextContent('1 of 2');
+    expect(fact(tested, 'Alternatives simulated')).toHaveTextContent('3');
     expect(tested.getByRole('listitem')).toHaveTextContent(
-      'Players choose their heroThe simulation deals them at random.',
+      'A turn of two movesThe rules give one move per turn.',
     );
   });
 

@@ -14,7 +14,7 @@ What the analysis found and what to try next, for the player count chosen in the
   - The Outcome tab shows how games end: the mode, the share of games the team wins (cooperative games), tied games and the winning score (competitive games), the win share per seat and per role against its fair share, and the per-game figures.
   - The Details tab shows the games simulated, the engine version, the number of designer questions, the checks, the clock used, when the run finished and its cost; and what was tested and what was not.
 - A figure shows its 95% interval where `headline.json` has one (the win shares per seat and role, the team's share).
-- A value `headline.json` does not have shows as a dash, never as 0. A slot that does not apply to the mode of the game shows "n/a".
+- A value `headline.json` does not have shows as a dash, never as 0. A cost with an unknown part is "at least" the known parts. A slot that does not apply to the mode of the game shows "n/a".
 - A part whose call or file answers 404 says it is not available. Any other failure shows its words in that part only. The rest of the page stays.
 - Out of scope: the Assumptions tab and card (#16), the result cards and the note "How sure is this" (#65), the play-time chart and the Playtime tab (#67).
 
