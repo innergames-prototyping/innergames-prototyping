@@ -224,10 +224,25 @@ def reused(runs_dir: Path) -> None:
 FIXTURES = [done, waiting_a, waiting_b, failed, cancelled, interrupted, reused]
 
 
+MARKER = ".innergames-fixtures"
+
+
+class NotAFixtureFolder(Exception):
+    """The data folder holds runs that this script did not make."""
+
+
 def make(data_dir: Path) -> list[str]:
-    """Writes every fixture run into `data_dir/runs/`, in place of runs with the same id."""
+    """Writes every fixture run into `data_dir/runs/`, in place of runs with the same id.
+
+    Refuses a folder with runs but without the marker file, so that real runs never mix with
+    fixtures, as when `INNERGAMES_DATA_DIR` points at `~/.innergames`.
+    """
     runs_dir = data_dir / "runs"
+    has_runs = runs_dir.is_dir() and any(runs_dir.iterdir())
+    if has_runs and not (data_dir / MARKER).exists():
+        raise NotAFixtureFolder(f"{data_dir} holds runs that are not fixtures; use another folder")
     runs_dir.mkdir(parents=True, exist_ok=True)
+    (data_dir / MARKER).write_text("Made by backend/tests/fixture_runs/make.py.\n")
     for fixture in FIXTURES:
         fixture(runs_dir)
     return sorted(path.name for path in runs_dir.iterdir())
@@ -237,6 +252,10 @@ if __name__ == "__main__":
     if len(sys.argv) != 2:
         sys.exit("usage: python -m tests.fixture_runs.make <data folder>")
     target = Path(sys.argv[1]).expanduser().resolve()
-    for run_id in make(target):
+    try:
+        run_ids = make(target)
+    except NotAFixtureFolder as error:
+        sys.exit(str(error))
+    for run_id in run_ids:
         print(run_id)
     print(f"Start the backend with INNERGAMES_DATA_DIR={target}")

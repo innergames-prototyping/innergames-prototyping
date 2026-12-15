@@ -115,3 +115,16 @@ def test_the_fixture_server_runs_a_whole_run_without_a_model(tmp_path, monkeypat
 
         assert at_b["checkpoint"] == "B"
         assert client.get(f"{API}/{started['id']}/headline").status_code == 200
+
+
+def test_the_fixtures_refuse_a_folder_with_real_runs(tmp_path):
+    (tmp_path / "runs" / "20260101-120000-abcd").mkdir(parents=True)
+    with pytest.raises(make.NotAFixtureFolder):
+        make.make(tmp_path)
+    assert sorted(path.name for path in (tmp_path / "runs").iterdir()) == ["20260101-120000-abcd"]
+
+
+def test_the_fixtures_are_made_again_in_their_own_folder(tmp_path):
+    make.make(tmp_path)
+    (tmp_path / "runs" / "20260101-120000-abcd").mkdir()
+    assert len(make.make(tmp_path)) == len(STATES) + 1
