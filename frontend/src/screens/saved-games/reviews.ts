@@ -4,7 +4,7 @@
  */
 import { getHeadline } from '../../api/runs';
 import type { Headline } from '../../api/types';
-import { headlineCards, type ResultCardContent } from '../results/headlineCards';
+import { headlineCards, type ResultCardContent } from '../../run/headlineCards';
 
 /** The figures of one review at its largest player count, the count its results open on. */
 export type ReviewFigures = {

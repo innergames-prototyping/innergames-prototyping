@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import type { ResultCardContent } from './headlineCards';
+import type { ResultCardContent } from '../../run/headlineCards';
 
 /** One result card: a label, a big value and a line under it. A null value shows as a dash. */
 export function ResultCard({ label, value, sub }: ResultCardContent) {

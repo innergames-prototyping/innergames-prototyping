@@ -1,8 +1,8 @@
 import type { RunEvent, RunStatus } from '../../api/types';
 import { Card } from '../../components/Card';
-import { formatCost } from '../../format/format';
+import { formatCost, minutesBetween } from '../../format/format';
 import { ProgressBar } from './ProgressBar';
-import { continuedAt, minutesBetween, readingCost } from './runWords';
+import { continuedAt, readingCost } from '../../run/runFacts';
 
 type AnalysisStatusProps = { run: RunStatus; events: RunEvent[]; now: number };
 

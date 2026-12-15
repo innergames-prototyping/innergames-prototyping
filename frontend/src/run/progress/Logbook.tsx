@@ -3,13 +3,13 @@ import type { Loaded } from '../../api/useLoad';
 import { describeError } from '../../api/errorWords';
 import { ErrorState } from '../../components/ErrorState';
 import { LoadingState } from '../../components/LoadingState';
-import { runSteps } from '../../run/runSteps';
+import { runSteps } from '../runSteps';
 import { AnalysisChapter } from './AnalysisChapter';
 import { analysisParts } from './analysisLog';
 import { CheckedChapter } from './CheckedChapter';
 import { ReadingSummary } from './ReadingSummary';
 import { RoundChapters } from './RoundChapters';
-import { continuedAt } from './runWords';
+import { continuedAt } from '../runFacts';
 
 export type LogbookProps = {
   /** The run as it is, or as it was at a moment of the replay. */

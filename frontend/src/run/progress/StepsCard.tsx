@@ -1,7 +1,7 @@
 import type { RunEvent, RunStatus } from '../../api/types';
 import { Card } from '../../components/Card';
 import { Steps } from '../../components/Steps';
-import { runSteps } from '../../run/runSteps';
+import { runSteps } from '../runSteps';
 
 type StepsCardProps = { run: RunStatus; events: RunEvent[] };
 

@@ -2,7 +2,7 @@ import type { ActivityFeed, Round } from '../../api/types';
 import { Card } from '../../components/Card';
 import { Chip } from '../../components/Chip';
 import { formatCost, formatTime } from '../../format/format';
-import { currentRound, roundHeading } from './logbook';
+import { currentRound, roundHeading } from '../../run/progress/logbook';
 import { ProgressBar } from './ProgressBar';
 
 /** Where the reading is: its round, the time left, and what it has done so far. */

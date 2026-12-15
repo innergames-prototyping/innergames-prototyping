@@ -76,3 +76,9 @@ export function formatDate(at: string): string {
 export function formatDateTime(at: string): string {
   return `${formatDate(at)}, ${formatTime(at)}`;
 }
+
+/** Whole minutes from `from` to `to`, at least 1 once a run has begun. */
+export function minutesBetween(from: string, to: string | number): number {
+  const end = typeof to === 'number' ? to : Date.parse(to);
+  return Math.max(1, Math.round((end - Date.parse(from)) / 60_000));
+}

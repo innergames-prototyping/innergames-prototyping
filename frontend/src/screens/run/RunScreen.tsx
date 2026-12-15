@@ -5,13 +5,13 @@ import { useLoad } from '../../api/useLoad';
 import { PageHeader } from '../../components/PageHeader';
 import { useRunContext } from '../../run/RunContext';
 import { EndingBox } from './EndingBox';
-import { RunProgress } from './RunProgress';
-import { runSubtitle } from './runWords';
+import { RunProgress } from '../../run/progress/RunProgress';
+import { runSubtitle } from './runSubtitle';
 import { AnalysisStatus } from './AnalysisStatus';
 import { DoneCard } from './DoneCard';
 import { ReadingStatus } from './ReadingStatus';
 import { YourTurn } from './YourTurn';
-import { StopRunButton } from './StopRunButton';
+import { StopRunButton } from '../../components/StopRunButton';
 
 const loadActivity = (runId: string, signal: AbortSignal) => getActivity(runId, undefined, signal);
 

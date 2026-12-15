@@ -4,7 +4,7 @@ import { paths, type CheckpointAView } from '../../app/paths';
 import { CaveatBox } from '../../components/CaveatBox';
 import { Tabs } from '../../components/Tabs';
 import { useRunContext } from '../../run/RunContext';
-import { StopRunButton } from '../run/StopRunButton';
+import { StopRunButton } from '../../components/StopRunButton';
 import { ChangesCard } from './ChangesCard';
 import { describeChanges } from './corrections';
 import { LookFirstCard } from './LookFirstCard';

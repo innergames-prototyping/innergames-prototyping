@@ -2,8 +2,8 @@
  * What the three result cards show, from `headline.json`. The cards are placeholders that will be
  * revisited with the simulation's output, so the whole mapping stays in this one file.
  */
-import type { Headline, Playtime } from '../../api/types';
-import { formatCount, formatMinutes, formatPercent } from '../../format/format';
+import type { Headline, Playtime } from '../api/types';
+import { formatCount, formatMinutes, formatPercent } from '../format/format';
 
 /** One card. A `value` of null is unknown: the card shows a dash, never 0. */
 export type ResultCardContent = { label: string; value: string | null; sub: string };

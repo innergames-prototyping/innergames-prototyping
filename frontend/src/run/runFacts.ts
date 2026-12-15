@@ -1,5 +1,5 @@
 /** What the screens read from a run's status. */
-import type { RunStatus } from '../api/types';
+import type { Checkpoint, RunEvent, RunStatus } from '../api/types';
 
 /** The two files of a reading. With both, the game can be simulated again without reading it. */
 const READING = ['results/rules.md', 'results/components.json'];
@@ -32,4 +32,43 @@ function sharedStart(names: string[]): string {
   const different = first.findIndex((word, i) => others.some((other) => other[i] !== word));
   const shared = different === -1 ? first : first.slice(0, different);
   return shared.join('').replace(/[\s_-]+$/, '');
+}
+
+/** The sum of the costs that are known, or null when none is. */
+export function sumKnown(...costs: (number | null | undefined)[]): number | null {
+  const known = costs.filter((cost): cost is number => typeof cost === 'number');
+  return known.length === 0 ? null : known.reduce((sum, cost) => sum + cost, 0);
+}
+
+/** What the reading cost: the readers and the AI that led them. */
+export function readingCost(run: RunStatus): number | null {
+  return sumKnown(run.reads_cost_usd, run.agent_cost_usd);
+}
+
+/** What the whole run cost so far. The analysis cost is 0 until its session ends. */
+export function runCost(run: RunStatus): number | null {
+  return sumKnown(run.reads_cost_usd, run.agent_cost_usd, run.analysis_cost_usd || null);
+}
+
+/** When the run last reached `checkpoint`. */
+export function reachedAt(events: RunEvent[], checkpoint: Checkpoint): string | undefined {
+  return events.findLast(
+    (event) => event.kind === 'checkpoint_reached' && event.checkpoint === checkpoint,
+  )?.at;
+}
+
+/** When the person continued the run at `checkpoint`. */
+export function continuedAt(events: RunEvent[], checkpoint: Checkpoint): string | undefined {
+  return events.findLast(
+    (event) => event.kind === 'checkpoint_continued' && event.checkpoint === checkpoint,
+  )?.at;
+}
+
+/**
+ * When the run stopped. A run that stopped by a restart has no end event and no end time: its
+ * last event is the last that is known.
+ */
+export function stoppedAt(run: RunStatus, events: RunEvent[]): string | undefined {
+  if (run.state === 'interrupted') return events.at(-1)?.at ?? run.finished ?? undefined;
+  return run.finished ?? events.at(-1)?.at;
 }

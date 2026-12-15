@@ -2,7 +2,7 @@
 import { describeEnding } from '../../api/errorWords';
 import type { RunState, RunStatus } from '../../api/types';
 import { formatCost } from '../../format/format';
-import { runCost } from '../run/runWords';
+import { runCost } from '../../run/runFacts';
 
 type ChipVariant = 'plain' | 'strong' | 'current' | 'yellow';
 

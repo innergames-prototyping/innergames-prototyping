@@ -3,7 +3,7 @@ import { paths } from '../../app/paths';
 import { ButtonLink } from '../../components/ButtonLink';
 import { Card } from '../../components/Card';
 import { formatCost, formatDuration } from '../../format/format';
-import { runCost } from './runWords';
+import { runCost } from '../../run/runFacts';
 
 /** The run is done: its review, and its replay. */
 export function DoneCard({ run }: { run: RunStatus }) {

@@ -1,8 +1,8 @@
 import type { RunEvent, RunStatus } from '../../api/types';
 import { paths } from '../../app/paths';
 import { ButtonLink } from '../../components/ButtonLink';
-import { formatCost, formatTime } from '../../format/format';
-import { minutesBetween, reachedAt, runCost } from './runWords';
+import { formatCost, formatTime, minutesBetween } from '../../format/format';
+import { reachedAt, runCost } from '../../run/runFacts';
 
 /** The run waits at a checkpoint: the way to it. */
 export function YourTurn({ run, events }: { run: RunStatus; events: RunEvent[] }) {
