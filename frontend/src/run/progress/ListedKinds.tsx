@@ -1,13 +1,12 @@
-import { getComponents } from '../../api/runs';
+import { getComponents, RUN_FILES } from '../../api/runs';
 import type { ActivityFeed, ComponentsFile } from '../../api/types';
 import { useLoad } from '../../api/useLoad';
 import { formatCount } from '../../format/format';
 
-const COMPONENT_LIST = 'results/components.json';
-
 /** The reading delivered a component list, but cut no piece out of the files: a rulebook only. */
 export const hasOnlyTheList = (activity: ActivityFeed) =>
-  activity.kinds.length === 0 && activity.results.some((file) => file.path === COMPONENT_LIST);
+  activity.kinds.length === 0 &&
+  activity.results.some((file) => file.path === RUN_FILES.components);
 
 type ListedKindsProps = { runId: string; withWords: boolean };
 

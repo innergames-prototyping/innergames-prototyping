@@ -2,14 +2,18 @@
 import { getJson, request } from './request';
 import type { Checkpoint, CheckpointBSteering, ComponentsFile, RunStatus } from './types';
 
-/** The text files of a run that screens read with `getFileText`. */
+/** The files of a run that screens read, most of them with `getFileText`. */
 export const RUN_FILES = {
   rules: 'results/rules.md',
   rulesDossier: 'analysis/out/D01_rules_dossier.md',
   limitations: 'analysis/out/D09_limitations.md',
   designerQuestions: 'analysis/out/D10_designer_questions.md',
   dataNeeded: 'analysis/out/D11_data_needed.md',
+  components: 'results/components.json',
 } as const;
+
+/** A file of `RUN_FILES`. */
+export type RunFile = (typeof RUN_FILES)[keyof typeof RUN_FILES];
 
 export const listRuns = (signal?: AbortSignal) => getJson('/api/v1/runs', {}, signal);
 

@@ -2,17 +2,13 @@
  * The titles of the games, from the component file of each game's newest run that has one: the
  * title the run screens show. A game whose title does not load keeps the name of its files.
  */
-import { getComponents } from '../../api/runs';
 import { useLoad } from '../../api/useLoad';
+import { hasGameTitle, loadGameTitle } from '../../run/gameTitle';
 import type { Game } from './games';
-
-const COMPONENTS = 'results/components.json';
 
 /** The games with their titles where these loaded. */
 export function useGameTitles(games: Game[]): Game[] {
-  const titleRuns = games.map(
-    (game) => game.runs.find((run) => run.results.includes(COMPONENTS))?.id,
-  );
+  const titleRuns = games.map((game) => game.runs.find(hasGameTitle)?.id);
   const ids = titleRuns.filter((id) => id !== undefined);
   const titles = useLoad(loadTitles, ids.length === 0 ? null : ids.join(','));
   if (titles.status !== 'ready') return games;
@@ -31,7 +27,7 @@ async function loadTitles(runIds: string, signal: AbortSignal): Promise<Map<stri
 
 async function titleOf(runId: string, signal: AbortSignal): Promise<string | undefined> {
   try {
-    return (await getComponents(runId, signal)).components.game.title;
+    return await loadGameTitle(runId, signal);
   } catch (error) {
     if (signal.aborted) throw error;
     // The game keeps the name of its files, as the run screens do without a title.

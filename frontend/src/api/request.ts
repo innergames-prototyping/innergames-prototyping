@@ -15,6 +15,11 @@ export class ApiError extends Error {
   }
 }
 
+/** A 404: this run, or this backend, does not have the part. The part is not available. */
+export function isNotFound(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
+}
+
 type JsonAnswer<Operation> = Operation extends {
   responses: { 200: { content: { 'application/json': infer Body } } };
 }

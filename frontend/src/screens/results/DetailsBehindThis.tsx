@@ -1,13 +1,7 @@
 import { useState } from 'react';
-import { getFileText, RUN_FILES } from '../../api/runs';
+import { RUN_FILES } from '../../api/runs';
 import type { ResultsProps } from './resultsProps';
 import { RunMarkdownFile } from './RunMarkdownFile';
-
-const loadLimitations = (runId: string, signal: AbortSignal) =>
-  getFileText(runId, RUN_FILES.limitations, signal);
-
-const loadDataNeeded = (runId: string, signal: AbortSignal) =>
-  getFileText(runId, RUN_FILES.dataNeeded, signal);
 
 /**
  * "Details behind this" in the side column: the limitations (D09) and the data that would make
@@ -26,11 +20,11 @@ export function DetailsBehindThis({ run }: ResultsProps) {
       <p className="muted mt-2">Limitations and the data that would make this sharper.</p>
       {isOpen && (
         <>
-          <RunMarkdownFile title="Limitations" runId={run.id} load={loadLimitations} />
+          <RunMarkdownFile title="Limitations" runId={run.id} path={RUN_FILES.limitations} />
           <RunMarkdownFile
             title="Data that would make this sharper"
             runId={run.id}
-            load={loadDataNeeded}
+            path={RUN_FILES.dataNeeded}
           />
         </>
       )}

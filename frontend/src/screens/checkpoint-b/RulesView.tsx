@@ -5,10 +5,8 @@ import { LoadingState } from '../../components/LoadingState';
 import { Markdown } from '../../components/Markdown';
 import { describeLoadError } from './loadWords';
 
+/** From `useRunMarkdown`: without its first heading, which names the file (D01). */
 type RulesViewProps = { dossier: Loaded<string> & { reload: () => void } };
-
-/** The first heading names the file (D01), which the card title already says. */
-const FILE_TITLE = /^\s*#\s[^\n]*\n/;
 
 /** The rules dossier (D01): how the analysis read the rules before it simulates. */
 export function RulesView({ dossier }: RulesViewProps) {
@@ -27,7 +25,7 @@ export function RulesView({ dossier }: RulesViewProps) {
         title="How the rules were read"
         aside={<span className="small muted">written by the analysis from your rules text</span>}
       >
-        <Markdown text={dossier.data.replace(FILE_TITLE, '')} />
+        <Markdown text={dossier.data} />
       </Card>
       <p className="small muted">
         [C] read in the rules · [L] the analysis's reading · [G] a guess

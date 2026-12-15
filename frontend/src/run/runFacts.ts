@@ -1,8 +1,9 @@
 /** What the screens read from a run's status. */
+import { RUN_FILES } from '../api/runs';
 import type { Checkpoint, RunEvent, RunStatus } from '../api/types';
 
 /** The two files of a reading. With both, the game can be simulated again without reading it. */
-const READING = ['results/rules.md', 'results/components.json'];
+const READING = [RUN_FILES.rules, RUN_FILES.components];
 
 /** The run does nothing any more: it is done, failed, cancelled or interrupted. */
 export function isEnded(run: RunStatus): boolean {

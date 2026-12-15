@@ -1,20 +1,15 @@
 import { Outlet, useParams } from 'react-router';
 import { describeError } from '../api/errorWords';
-import { getComponents } from '../api/runs';
 import { useLoad } from '../api/useLoad';
 import { useCurrentNav } from '../app/currentNav';
 import { ButtonLink } from '../components/ButtonLink';
 import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { PageHeader } from '../components/PageHeader';
+import { hasGameTitle, loadGameTitle } from './gameTitle';
 import { gameName, isEnded } from './runFacts';
 import { RunContext } from './RunContext';
 import { useRun, type RunData } from './useRun';
-
-async function loadTitle(runId: string, signal: AbortSignal): Promise<string> {
-  const file = await getComponents(runId, signal);
-  return file.components.game.title;
-}
 
 /** Loads the run of the address and gives it to the run screens below it. */
 export function RunLayout() {
@@ -41,8 +36,7 @@ type LoadedRunProps = { data: RunData; refreshError?: unknown; reload: () => voi
 
 function LoadedRun({ data, refreshError, reload }: LoadedRunProps) {
   const { run, events } = data;
-  const hasComponents = run.results.includes('results/components.json');
-  const title = useLoad(loadTitle, hasComponents ? run.id : null);
+  const title = useLoad(loadGameTitle, hasGameTitle(run) ? run.id : null);
   useCurrentNav(isEnded(run) ? 'games' : 'import');
 
   const name = gameName(run, title.status === 'ready' ? title.data : undefined);

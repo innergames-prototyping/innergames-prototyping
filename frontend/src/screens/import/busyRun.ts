@@ -1,7 +1,8 @@
 /** The run that keeps a new one from starting: the backend works on one game at a time. */
 import { useEffect, useRef } from 'react';
-import { getComponents, getRun, listRuns } from '../../api/runs';
+import { getRun, listRuns } from '../../api/runs';
 import type { RunStatus } from '../../api/types';
+import { hasGameTitle, loadGameTitle } from '../../run/gameTitle';
 import { gameName } from '../../run/runFacts';
 
 export type BusyRun = { id: string; name: string; started: string };
@@ -47,9 +48,9 @@ export function useWhenBusyRunEnds(busy: BusyRun | undefined, onEnded: () => voi
  * name of its files, as the run screens do when the title does not load.
  */
 async function titleOf(run: RunStatus): Promise<string | undefined> {
-  if (!run.results.includes('results/components.json')) return undefined;
+  if (!hasGameTitle(run)) return undefined;
   try {
-    return (await getComponents(run.id)).components.game.title;
+    return await loadGameTitle(run.id);
   } catch {
     return undefined;
   }
