@@ -1,0 +1,22 @@
+/* Saved games: the game name chooses the game, so it is a button that looks like the name. */
+.game-select {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.game-select:hover {
+  text-decoration: underline;
+}
+
+/* Before the first run, the zone of the design leads to Import a game. */
+.saved-games-start {
+  color: inherit;
+  text-decoration: none;
+}
+.saved-games-start:hover {
+  border-color: var(--color-text);
+}
