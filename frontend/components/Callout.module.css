@@ -1,0 +1,65 @@
+.callout {
+  display: flex;
+  flex-direction: column;
+  border: var(--border-hairline) solid;
+  border-radius: var(--radius-card);
+  line-height: var(--leading);
+}
+
+.accent {
+  gap: var(--space-2);
+  padding: var(--pad-callout);
+  border-color: var(--color-border-strong);
+  background: var(--color-secondary-tint);
+  font-size: var(--text-sm);
+}
+
+.plain {
+  gap: var(--space-1);
+  padding: var(--pad-note);
+  border-color: var(--color-border);
+  background: var(--color-surface);
+  font-size: var(--text-nav);
+}
+
+/*
+  The yellow warning on the assumptions view, node 455:346. It has the plain
+  tone's measurements and the accent tone's colours, which is why it is a
+  third tone rather than a flag on one of the other two.
+
+  Figma writes this fill as the secondary yellow at 16% alpha and the outcome
+  view's yellow box as the opaque secondary tint. Blended onto white those
+  are the same colour to within two values per channel, so both use the token
+  and the design keeps one yellow instead of two.
+*/
+.warning {
+  gap: var(--space-1);
+  padding: var(--pad-note);
+  border-color: var(--color-border-strong);
+  background: var(--color-secondary-tint);
+  font-size: var(--text-detail);
+}
+
+.warning .body {
+  color: var(--color-text);
+}
+
+.title {
+  font-size: inherit;
+  font-weight: var(--weight-bold);
+  color: var(--color-text);
+}
+
+.accent .body {
+  color: var(--color-text);
+}
+
+.plain .body {
+  color: var(--color-text-secondary);
+  /* Figma holds this text to a fixed measure so it wraps to two lines. */
+  max-width: var(--measure-note);
+}
+
+.body {
+  font-weight: var(--weight-regular);
+}

@@ -1,0 +1,29 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  background: var(--color-surface);
+  border: var(--border-hairline) solid var(--color-border);
+}
+
+.padSm {
+  padding: var(--space-5);
+  gap: var(--space-3);
+}
+
+.padMd {
+  padding: var(--space-6);
+  gap: var(--space-4);
+}
+
+.padLg {
+  padding: var(--space-10);
+  gap: var(--space-4);
+}
+
+.radiusCard {
+  border-radius: var(--radius-card);
+}
+
+.radiusSurface {
+  border-radius: var(--radius-surface);
+}

@@ -1,0 +1,109 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--pad-button);
+  border: var(--border-hairline) solid;
+  border-radius: var(--radius-control);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading);
+  white-space: nowrap;
+}
+
+/*
+  Two ways of being unavailable, one look.
+
+  :disabled is the HTML attribute. [aria-disabled="true"] is the version this
+  app prefers, because it keeps the control in the tab order so a keyboard
+  user can still find it and hear that it cannot be used. Both get the same
+  grey treatment, and both stop the hover and pressed styles below from
+  firing, so a dead button never lights up under the pointer.
+*/
+.button:disabled,
+.button[aria-disabled="true"] {
+  cursor: default;
+}
+
+/* Primary */
+
+.primary {
+  background: var(--color-primary);
+  border-color: var(--color-primary-strong);
+  color: var(--color-text);
+}
+
+.primary:hover:not(:disabled):not([aria-disabled="true"]),
+.primary:active:not(:disabled):not([aria-disabled="true"]),
+.primary[data-demo-state="hover"],
+.primary[data-demo-state="pressed"] {
+  background: var(--color-primary-strong);
+  border-color: var(--color-primary-strong);
+  color: var(--color-text-on-dark);
+}
+
+.primary:disabled,
+.primary[aria-disabled="true"] {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  color: var(--color-text-secondary);
+}
+
+/* Secondary */
+
+.secondary {
+  background: var(--color-surface);
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+
+.secondary:hover:not(:disabled):not([aria-disabled="true"]),
+.secondary[data-demo-state="hover"] {
+  background: var(--color-secondary);
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+
+.secondary:active:not(:disabled):not([aria-disabled="true"]),
+.secondary[data-demo-state="pressed"] {
+  background: var(--color-secondary);
+  border-color: var(--color-text);
+  color: var(--color-text);
+}
+
+.secondary:disabled,
+.secondary[aria-disabled="true"] {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  color: var(--color-text-secondary);
+}
+
+/* Ghost */
+
+.ghost {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  color: var(--color-text-secondary);
+}
+
+.ghost:hover:not(:disabled):not([aria-disabled="true"]),
+.ghost[data-demo-state="hover"] {
+  background: var(--color-surface);
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+
+.ghost:active:not(:disabled):not([aria-disabled="true"]),
+.ghost[data-demo-state="pressed"] {
+  background: var(--color-surface);
+  border-color: var(--color-text);
+  color: var(--color-text);
+}
+
+.ghost:disabled,
+.ghost[aria-disabled="true"] {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  color: var(--color-text-secondary);
+}

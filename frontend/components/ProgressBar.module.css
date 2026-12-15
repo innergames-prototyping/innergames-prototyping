@@ -1,0 +1,30 @@
+.track {
+  width: 100%;
+  height: var(--size-progress-height);
+  border-radius: var(--radius-card);
+  background: var(--color-border);
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  border-radius: var(--radius-card);
+  background: var(--color-primary);
+  /*
+    The position moves in jumps rather than smoothly, because that is all the
+    backend reports. Easing the jump stops the bar from snapping across the
+    card, which reads as a glitch rather than as progress.
+  */
+  transition: width 300ms ease-out;
+}
+
+/*
+  Somebody who has asked their system for less movement gets none. A bar that
+  slides is a small thing, but the setting exists and honouring it costs
+  three lines.
+*/
+@media (prefers-reduced-motion: reduce) {
+  .fill {
+    transition: none;
+  }
+}

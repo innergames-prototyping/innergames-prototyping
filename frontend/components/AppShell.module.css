@@ -1,0 +1,55 @@
+.shell {
+  display: flex;
+  min-height: 100vh;
+  background: var(--color-background);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: var(--space-7) var(--space-8);
+}
+
+.main:focus {
+  /* The skip link moves focus here. The page already shows where you landed,
+     so it does not need a ring of its own. */
+  outline: none;
+}
+
+.content {
+  /*
+    Stops growing at the frame content width and stays left, as the frames
+    do. It is a flex column that fills the height, so a screen that centres
+    itself, such as the welcome card, has a full height box to centre in.
+  */
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: var(--layout-content-width);
+}
+
+/*
+  Off screen until it has focus, then it drops into the top left corner.
+  Hidden with a position, not with display:none, because display:none takes
+  it out of the tab order and then nobody can reach it.
+*/
+.skipLink {
+  position: absolute;
+  top: var(--space-2);
+  left: calc(var(--space-2) * -100);
+  z-index: 10;
+  padding: var(--pad-button);
+  border: var(--border-hairline) solid var(--color-primary-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-primary);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.skipLink:focus {
+  left: var(--space-2);
+}

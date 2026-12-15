@@ -1,0 +1,74 @@
+.panel {
+  /* Figma uses 18px top and bottom here against the card's 20px.
+     Two pixels, inside the drift we allow, so the card's padding stands. */
+  gap: var(--space-3);
+}
+
+.title {
+  font-size: var(--text-step-title);
+  font-weight: var(--weight-bold);
+  color: var(--color-text);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-row);
+  font-size: var(--text-nav);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading);
+  color: var(--color-text-secondary);
+}
+
+.number {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-step-number);
+  height: var(--size-step-number);
+  border: var(--border-hairline) solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-nav);
+  font-weight: var(--weight-bold);
+}
+
+.label {
+  flex: 1 0 0;
+  min-width: 0;
+}
+
+.current {
+  color: var(--color-text);
+  font-weight: var(--weight-bold);
+}
+
+.current .number {
+  background: var(--color-primary);
+  border-color: var(--color-primary-strong);
+}
+
+/*
+  Preview tone: nothing has started, so every row reads the same and every
+  number is yellow behind dark text, with a grey border rather than a yellow
+  line.
+*/
+.preview .step {
+  color: var(--color-text);
+}
+
+.preview .number {
+  background: var(--color-secondary);
+  border-color: var(--color-border-strong);
+}

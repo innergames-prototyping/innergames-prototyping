@@ -1,0 +1,29 @@
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.titles {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--text-page-title);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.subtitle {
+  font-size: var(--text-page-subtitle);
+  color: var(--color-text-secondary);
+}
+
+.action {
+  flex-shrink: 0;
+}

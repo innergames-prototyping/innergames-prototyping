@@ -1,0 +1,223 @@
+/*
+  The plot's own measurements, from Figma node 455:263.
+
+  These are not design tokens and they are deliberately not in tokens.css. A
+  token is a value shared across the app, like a colour or a type size. These
+  three are the geometry of one drawing: how tall its drawable area is, how
+  far in the tick labels start, how wide a bar gets. They belong to this
+  component the way a map's scale belongs to that map.
+
+  The drawable area is 169px tall, which is Figma's y=31 to y=200. Everything
+  inside it is positioned as a percentage of that height, so one number per
+  gridline and one per bar drives the whole chart. The width is left to
+  stretch, so the chart fills whatever the card gives it rather than
+  overflowing on a narrower screen.
+*/
+.plot {
+  --plot-area: 169px;
+  --plot-gutter: 46px;
+  --bar-width: 78px;
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.wrap {
+  width: 100%;
+}
+
+.axisTitle {
+  font-size: var(--text-chip);
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+}
+
+/*
+  The drawable area. Its own left and bottom edges are the two axes, which
+  saves positioning them separately and means they can never drift apart
+  from the thing they are supposed to bound.
+*/
+.area {
+  position: relative;
+  height: var(--plot-area);
+  margin-left: var(--plot-gutter);
+  border-left: var(--border-hairline) solid var(--color-border-strong);
+  border-bottom: var(--border-hairline) solid var(--color-border-strong);
+}
+
+.gridline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--border-hairline);
+  background: var(--color-border);
+}
+
+/*
+  Positioned against the plot area, not against the line, since step 11 made
+  it a sibling. bottom is set per tick in the component; the half height shift
+  centres it on its line.
+*/
+.tickLabel {
+  position: absolute;
+  right: calc(100% + var(--space-2));
+  transform: translateY(50%);
+  font-size: var(--text-chip);
+  font-weight: var(--weight-regular);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+/*
+  The target is the one line on this chart you are meant to read a value
+  against, so it is the only dark one and the only one two pixels thick.
+
+  It is also drawn on top of the bars. Figma lists it before them, which
+  would put a bar over it, and that is fine in a drawing where no bar
+  happens to reach it. With real numbers a game that runs long would hide
+  the line and its label behind its own bar, which is exactly the case the
+  line exists for. A threshold line belongs over the data it judges.
+*/
+.targetLine {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  height: var(--border-divider);
+  background: var(--color-text);
+}
+
+.targetLabel {
+  position: absolute;
+  right: 0;
+  bottom: var(--space-1);
+  font-size: var(--text-note);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+/* One equal band per game, each holding one bar standing on the baseline. */
+.bands {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+
+.band {
+  position: relative;
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+/* The whole band is the control, so a short bar is as easy to hit as a tall one. */
+.hit {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/*
+  Square where it meets the baseline and rounded at the top, because the
+  bottom is a real zero and the top is the value.
+*/
+.bar {
+  display: block;
+  width: min(var(--bar-width), 60%);
+  border: var(--border-hairline) solid;
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+}
+
+.current {
+  background: var(--color-primary);
+  border-color: var(--color-primary-strong);
+}
+
+.other {
+  background: var(--color-secondary);
+  border-color: var(--color-border-strong);
+}
+
+/*
+  The tooltip sits at the top of the plot rather than just above its own bar.
+  That is what Figma draws, and it means a tall bar can never push it off the
+  top of the card, which is the one place it could not be read.
+*/
+.tooltip {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-tight);
+  padding: var(--pad-tooltip);
+  border: var(--border-hairline) solid var(--color-text);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+  white-space: nowrap;
+  /* It is a label for the bar, so it must never swallow the bar's own hover. */
+  pointer-events: none;
+}
+
+.tooltipName {
+  font-size: var(--text-detail);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.tooltipLine {
+  font-size: var(--text-chip);
+  font-weight: var(--weight-regular);
+  color: var(--color-text-secondary);
+}
+
+.bandLabels {
+  display: flex;
+  margin-left: var(--plot-gutter);
+}
+
+.bandLabel {
+  flex: 1 0 0;
+  min-width: 0;
+  text-align: center;
+  font-size: var(--text-chip);
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.axisX {
+  margin-left: var(--plot-gutter);
+  text-align: center;
+  font-size: var(--text-chip);
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+}
+
+/* Sits in the middle of the empty area, where the bars would have been. */
+.empty {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0 var(--space-6);
+  text-align: center;
+  font-size: var(--text-detail);
+  color: var(--color-text-secondary);
+}

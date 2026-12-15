@@ -1,0 +1,60 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  /* Figma gives this card the same 14 by 16 inset as the callout box. */
+  padding: var(--pad-callout);
+  border: var(--border-hairline) solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.title {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  color: var(--color-text);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-row);
+  padding-block: var(--pad-row-band);
+}
+
+.tile {
+  flex-shrink: 0;
+  width: var(--size-icon-tile-medium);
+  height: var(--size-icon-tile-medium);
+  border: var(--border-hairline) solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+}
+
+.name {
+  flex: 1 0 0;
+  min-width: 0;
+  font-size: var(--text-detail);
+  font-weight: var(--weight-bold);
+  color: var(--color-text);
+  /* A long file name shortens rather than pushing the Remove button away. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.size {
+  flex-shrink: 0;
+  font-size: var(--text-chip);
+  font-weight: var(--weight-regular);
+  color: var(--color-text-secondary);
+}

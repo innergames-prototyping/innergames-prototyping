@@ -1,0 +1,49 @@
+/*
+  The welcome card's own layout, node 452:195, reused for every missing
+  state. The card is narrower than the welcome one, because a sentence or
+  two does not need a 760px measure to read well.
+*/
+
+.centre {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+}
+
+.card {
+  width: var(--measure-note);
+  max-width: 100%;
+}
+
+/*
+  Written in normal case and uppercased by CSS. Typing it in capitals would
+  make some screen readers read it out letter by letter.
+*/
+.eyebrow {
+  font-size: var(--text-eyebrow);
+  font-weight: var(--weight-bold);
+  color: var(--color-text-secondary);
+  text-transform: uppercase;
+}
+
+.title {
+  font-size: var(--text-card-title);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  font-size: var(--text-base);
+  color: var(--color-text);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}

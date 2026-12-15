@@ -1,0 +1,19 @@
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--column-right);
+  gap: var(--column-gap);
+  align-items: start;
+}
+
+.left {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.right {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}

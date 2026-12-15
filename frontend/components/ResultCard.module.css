@@ -1,0 +1,42 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--gap-panel);
+  padding: var(--pad-panel);
+  border: var(--border-hairline) solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+/*
+  The yellow version, used by the outcome view's note about the physical
+  pieces, node 482:371. Yellow is the fill behind dark text and the border
+  goes to the stronger grey, never a yellow line.
+*/
+.accent {
+  border-color: var(--color-border-strong);
+  background: var(--color-secondary-tint);
+}
+
+.head {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  width: 100%;
+}
+
+.title {
+  flex: 1 0 0;
+  min-width: 0;
+  font-size: var(--text-step-title);
+  font-weight: var(--weight-bold);
+  color: var(--color-text);
+}
+
+.note {
+  flex-shrink: 0;
+  font-size: var(--text-chip);
+  font-weight: var(--weight-bold);
+  color: var(--color-text-secondary);
+}

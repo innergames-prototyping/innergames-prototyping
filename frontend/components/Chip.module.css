@@ -1,0 +1,81 @@
+.chip {
+  display: inline-flex;
+  align-items: center;
+  border: var(--border-hairline) solid;
+  font-family: var(--font-sans);
+  font-size: var(--text-chip);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading);
+  white-space: nowrap;
+}
+
+/* Filter chip */
+
+.filter {
+  padding: var(--pad-chip);
+  /*
+    Six, not twelve. Every filter chip placed on the results frame, both the
+    player counts and the variant toggle, is drawn at the control radius.
+  */
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  color: var(--color-text-secondary);
+}
+
+.filter:hover:not(:disabled):not([aria-disabled="true"]),
+.filter[data-demo-state="hover"] {
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+
+.filter.selected,
+.filter.selected:hover {
+  background: var(--color-primary);
+  border-color: var(--color-primary-strong);
+  color: var(--color-text);
+}
+
+/*
+  Unavailable, two ways, one look. See the note in Button.module.css: this
+  app prefers aria-disabled, which keeps the control reachable by keyboard
+  so somebody can find out it exists and why it cannot be used.
+*/
+.filter:disabled,
+.filter[aria-disabled="true"] {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  color: var(--color-text-secondary);
+  cursor: default;
+}
+
+/*
+  A selected chip that cannot be changed still has to read as selected, so
+  it keeps the orange fill and only loses the pointer.
+*/
+.filter.selected[aria-disabled="true"] {
+  background: var(--color-primary);
+  border-color: var(--color-primary-strong);
+  color: var(--color-text);
+}
+
+/* Status tag */
+
+.status {
+  padding: var(--pad-tag);
+  /*
+    Six, not four. Same correction as the filter chip above: the tags that
+    are really placed on a Version 5 screen, nodes 452:289 and 452:298, are
+    drawn at the control radius.
+  */
+  border-radius: var(--radius-control);
+  background: var(--color-secondary-tint);
+  border-color: var(--color-border);
+  color: var(--color-text);
+}
+
+.muted {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  color: var(--color-text-secondary);
+}

@@ -1,0 +1,94 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/*
+  Hidden from view but still focusable, so the keyboard can reach the file
+  picker. display:none would take it out of the tab order and then nobody
+  using a keyboard could open it at all.
+*/
+.input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  height: var(--size-dropzone-height);
+  padding: var(--space-6);
+  border: var(--border-hairline) dashed var(--color-border);
+  border-radius: var(--radius-surface);
+  background: var(--color-surface);
+  cursor: pointer;
+  text-align: center;
+}
+
+/* The focus ring belongs on the box you can see, not the input you cannot. */
+.input:focus-visible + .zone {
+  outline: 2px solid var(--color-primary-strong);
+  outline-offset: 2px;
+}
+
+.tile {
+  width: var(--size-icon-tile-large);
+  height: var(--size-icon-tile-large);
+  border: var(--border-hairline) solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+}
+
+.title {
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.hint {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.actions label {
+  cursor: pointer;
+}
+
+.dragHint {
+  font-size: var(--text-nav);
+  color: var(--color-text-secondary);
+}
+
+/*
+  Drag over, from the Figma variant on node 451:190. The dashed grey line
+  becomes a solid darker orange one, the box fills with the yellow wash, and
+  the icon tile picks up the same orange. Yellow is the fill behind dark
+  text here, never the line itself, which is the palette rule.
+*/
+.dragOver {
+  border-style: solid;
+  border-color: var(--color-primary-strong);
+  background: var(--color-secondary-wash);
+}
+
+.dragOver .tile {
+  border-color: var(--color-primary-strong);
+}

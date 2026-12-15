@@ -1,0 +1,58 @@
+/* Figma node 452:284. Padding 12 all round, gap 16, the card radius. */
+.row {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  width: 100%;
+  padding: var(--space-3);
+  border: var(--border-hairline) solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+/*
+  The placeholder square. It takes the stronger border, which is the one
+  difference between this tile and the small one in a nav row: at 56px a
+  hairline in the lighter grey reads as a smudge rather than a box.
+*/
+.tile {
+  flex-shrink: 0;
+  width: var(--size-icon-tile-large);
+  height: var(--size-icon-tile-large);
+  border: var(--border-hairline) solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+}
+
+/*
+  min-width: 0 is what lets a long game name shorten instead of pushing the
+  tag and the button off the end of the row. A flex item will not go below
+  the width of its own content without it.
+*/
+.labels {
+  display: flex;
+  flex: 1 0 0;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--gap-tight);
+}
+
+.name {
+  overflow: hidden;
+  font-size: var(--text-game-title);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading);
+  color: var(--color-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.summary {
+  overflow: hidden;
+  font-size: var(--text-detail);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading);
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

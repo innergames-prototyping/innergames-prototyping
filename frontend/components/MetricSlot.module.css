@@ -1,0 +1,65 @@
+.slot {
+  position: relative;
+  display: flex;
+  flex: 1 0 0;
+  /*
+    Side by side on the results screen, the three slots share the row
+    equally, which is what flex-basis 0 does. Stacked in the saved games
+    panel they have to fill the card's width instead, and that card holds
+    its children to their own width, so the slot asks to be stretched.
+  */
+  align-self: stretch;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--pad-panel);
+  border: var(--border-hairline) solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+/*
+  Inside a panel that already has a border, node 452:306. The box goes and
+  the accent moves flush to the left edge, because there is no longer a
+  hairline for it to sit on top of.
+*/
+.bare {
+  border-color: transparent;
+}
+
+.bare .accent {
+  left: 0;
+}
+
+/*
+  Figma puts this at left -1px so it sits on top of the hairline border
+  rather than inside it, which is why it looks like a notch cut into the
+  edge instead of a line floating near it.
+*/
+.accent {
+  position: absolute;
+  left: calc(var(--border-hairline) * -1);
+  top: var(--space-4);
+  width: var(--size-marker-width);
+  height: var(--size-marker-accent);
+  border-radius: var(--radius-marker);
+  background: var(--color-primary-strong);
+}
+
+.label {
+  font-size: var(--text-detail);
+  font-weight: var(--weight-bold);
+  color: var(--color-text-secondary);
+}
+
+.value {
+  font-size: var(--text-metric);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text);
+}
+
+.source {
+  font-size: var(--text-chip);
+  font-weight: var(--weight-regular);
+  color: var(--color-text-secondary);
+}
