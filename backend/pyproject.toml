@@ -40,7 +40,7 @@ select = ["E", "F", "I", "B", "UP"]
 python_version = "3.13"
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["app"]
+files = ["app", "../scripts/check_commits.py"]
 exclude = ["^app/extraction/components_file\\.py$"]
 
 [[tool.mypy.overrides]]

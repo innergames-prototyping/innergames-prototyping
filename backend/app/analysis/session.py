@@ -5,6 +5,7 @@
 <folder>/out/           what the session writes
 <folder>/events.jsonl   one line per tool call or text block
 <folder>/check.json     the result of the kit's validator
+<folder>/check.log      the validator's stderr
 """
 
 import asyncio
@@ -236,9 +237,16 @@ def _merged_timings(path: Path, timings: JsonObject) -> JsonObject:
     return merged
 
 
+def check_steering(folder: Path, steering: Steering) -> None:
+    """Raises `AnalysisError` when `apply_steering` would refuse `steering` in `folder`."""
+    check_designer_numbers(steering.timings, steering.focus)
+    if steering.timings is not None:
+        _merged_timings(folder / "01_timings.json", steering.timings)
+
+
 def apply_steering(folder: Path, steering: Steering) -> str:
     """Writes the extra designer numbers and returns the message that continues the session."""
-    check_designer_numbers(steering.timings, steering.focus)
+    check_steering(folder, steering)
     parts = ["Checkpoint B is passed. Continue the brief from D4 to the end, with the RUNLOG line."]
     if steering.timings is not None:
         path = folder / "01_timings.json"
@@ -280,7 +288,8 @@ def find_runlog(reply: str) -> str | None:
 async def validate(folder: Path, runlog: str | None) -> int:
     """Exit code of the kit's validator: 0 passed, 1 failed, 2 could not finish.
 
-    A cancelled run kills the validator, so it cannot write `check.json` after the run ended.
+    Its stderr goes to `check.log`. A cancelled run kills the validator, so it cannot write
+    `check.json` after the run ended.
     """
     command = [
         str(KIT / "tools" / "check_outputs.py"),
@@ -291,16 +300,28 @@ async def validate(folder: Path, runlog: str | None) -> int:
     if runlog:
         command += ["--runlog", runlog]
     env = os.environ | {"PYTHONDONTWRITEBYTECODE": "1"}
-    process = await asyncio.create_subprocess_exec(
-        sys.executable,
-        *command,
-        env=env,
-        stdout=asyncio.subprocess.DEVNULL,
-        stderr=asyncio.subprocess.DEVNULL,
-    )
+    with (folder / "check.log").open("w") as log:
+        process = await asyncio.create_subprocess_exec(
+            sys.executable,
+            *command,
+            env=env,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=log,
+        )
     try:
         return await process.wait()
     except asyncio.CancelledError:
         process.kill()
         await process.wait()
         raise
+
+
+def validator_error(folder: Path, exit_code: int | None) -> str:
+    """The run error for a validator that gave neither 0 nor 1, with the last line of
+    `check.log`. Exit None means the validator did not run, so its `check.log` is not used."""
+    error = f"the kit's validator gave exit {exit_code}"
+    log = folder / "check.log"
+    if exit_code is None or not log.is_file():
+        return error
+    lines = [line.strip() for line in log.read_text().splitlines() if line.strip()]
+    return f"{error}: {lines[-1]}" if lines else error

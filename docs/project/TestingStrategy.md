@@ -12,7 +12,7 @@ The rules for writing a test are in the [Code Guidelines](CodeGuidelines.md#test
 
 Proposed. The team has not agreed to it yet.
 
-The tests run on your own machine. CI does not run them yet (#112), and the tools that enforce the rules are not chosen yet (#111).
+`./scripts/check.sh` runs the tests on your own machine, and CI runs the same script on every pull request. Ruff and mypy check the Python code. The TypeScript tools are not chosen yet (#111).
 
 ## Kinds of test
 
