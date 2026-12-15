@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 
 from ..replay import ENDED
 from ..run_models import RunEvent, RunStatus
+from ..run_store import now
 from .models import Moment
 
 
@@ -46,15 +47,13 @@ class Clock:
         )
 
 
-def read_clock(
-    status: RunStatus, events: list[RunEvent], elapsed_s: float | None, now: datetime
-) -> Clock:
+def read_clock(status: RunStatus, events: list[RunEvent], elapsed_s: float | None) -> Clock:
     """The run now, or with `elapsed_s` the ended run that many seconds after its start, on the
     same clock as `replay.py`. Raises `ValueError` for `elapsed_s` on a run that has not ended."""
     ended = status.finished if status.state in ENDED else None
     if elapsed_s is not None and ended is None:
         raise ValueError(f"run {status.id} is {status.state}")
-    shown, is_complete = ended or now, True
+    shown, is_complete = ended or now(), True
     if elapsed_s is not None and ended is not None:
         # Compared in seconds: a replay of "everything" can ask for more than a timedelta holds.
         is_complete = elapsed_s >= (ended - status.started).total_seconds()

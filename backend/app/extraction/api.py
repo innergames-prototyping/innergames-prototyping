@@ -43,7 +43,6 @@ from .run_results import (
     headline,
     missing_numbers,
 )
-from .run_store import now
 from .runs import RunManager
 from .workspace import ExtractionError, refused_files
 
@@ -246,7 +245,7 @@ async def get_activity(
     except RunNotFoundError as error:
         raise _not_found(run_id) from error
     try:
-        clock = read_clock(status, events, elapsed_s, now())
+        clock = read_clock(status, events, elapsed_s)
     except ValueError as error:
         raise HTTPException(409, str(error)) from error
     # The files are read in a thread: a large run folder must not hold up the other calls.
