@@ -214,7 +214,7 @@ Every event has `index`, `at`, `kind` and `text`. `kind` is one of the kinds bel
 | `checkpoint_reached` | The run waits at a checkpoint | The checkpoint | `checkpoint`: `A` or `B` |
 | `checkpoint_continued` | A person approved or steered the run | The checkpoint | `checkpoint`: `A` or `B` |
 | `extraction_reused` | The run uses the extraction of a source run instead of its own | The id of the source run | |
-| `tool_call` | A session calls a tool | The tool and its input | |
+| `tool_call` | A session calls a tool | The tool and what it does, see below | |
 | `text` | A session writes a text block | The text | |
 | `repair_started` | A repair round starts after a failed output check | `repair <n>/2: <failed ids>`, e.g. `repair 1/2: M7, H7` | |
 | `run_finished` | The run is done | `done` | |
@@ -222,6 +222,15 @@ Every event has `index`, `at`, `kind` and `text`. `kind` is one of the kinds bel
 | `run_cancelled` | The run was cancelled | `cancelled` | |
 
 A run that the backend stopped by a restart has no end event; its status is `interrupted`.
+
+The `text` of a `tool_call` is the same in both phases. `describe_tool_call` in `backend/app/claude.py` writes it:
+
+- A call with a file: `<Tool> <file name>`, without the folder, e.g. `Write notes.md`.
+- A `Bash` call with a description: `Bash <description>`. Without one: `Bash $ <first line of the command>`, cut at 120 characters, so a reader can tell the shell text from the words. `Bash` alone when the command is empty.
+- Another call with a description: `<Tool> <description>`.
+- Any other call: the tool name only.
+
+The input itself is not in the event. In an analysis recorded before this format, the text is the tool and the first 300 characters of its input as JSON.
 
 Runs recorded before the kinds were fixed have free-string kinds. The backend reads them as the kinds above: `tool` as `tool_call`, `step` as `step_started`, `phase` as `phase_started`, `phase` with `analysis continues` as `checkpoint_continued` B, `checkpoint` as `checkpoint_reached`, `error` as `run_failed`, `end` as `run_cancelled`, and `warning` as `text`.
 
