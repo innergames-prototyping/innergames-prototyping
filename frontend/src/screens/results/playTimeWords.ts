@@ -7,6 +7,11 @@ export function formatMinuteRange(low: number | null, high: number | null): stri
   return `${String(Math.round(low))}–${formatMinutes(high)}`;
 }
 
+/** `4 players`, `1 player` */
+export function formatPlayers(playerCount: number): string {
+  return `${String(playerCount)} ${playerCount === 1 ? 'player' : 'players'}`;
+}
+
 /** `±20%` */
 export function formatTolerance(tolerancePct: number): string {
   return `±${String(tolerancePct)}%`;
@@ -19,7 +24,7 @@ export function describePlayTime(row: PlayTimeRow, tolerancePct: number | null):
       ? 'the range is unknown'
       : `8 in 10 games take ${formatMinuteRange(row.shortEnd, row.longEnd)}`;
   const middle = `the middle game ${row.middle === null ? 'unknown' : formatMinutes(row.middle)}`;
-  return `${String(row.playerCount)} players: ${range}, ${middle}. ${describeTarget(row, tolerancePct)}`;
+  return `${formatPlayers(row.playerCount)}: ${range}, ${middle}. ${describeTarget(row, tolerancePct)}`;
 }
 
 function describeTarget(row: PlayTimeRow, tolerancePct: number | null): string {

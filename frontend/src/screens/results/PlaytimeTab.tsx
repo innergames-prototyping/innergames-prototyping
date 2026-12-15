@@ -1,6 +1,7 @@
 import { Table, type Column } from '../../components/Table';
 import { formatMinutes, formatPercent } from '../../format/format';
 import { playTimeFigures } from './playTimeRows';
+import { formatPlayers } from './playTimeWords';
 import type { ResultsProps } from './resultsProps';
 
 const COLUMNS: Column[] = [
@@ -22,7 +23,7 @@ export function PlaytimeTab({ headline, playerCount }: ResultsProps) {
         <Table columns={COLUMNS} caption="Play time per player count">
           {rows.map((row) => (
             <tr key={row.playerCount}>
-              <td className="strong">{row.playerCount} players</td>
+              <td className="strong">{formatPlayers(row.playerCount)}</td>
               <td className="num">{formatMinutes(row.shortEnd)}</td>
               <td className="num">{formatMinutes(row.middle)}</td>
               <td className="num">{formatMinutes(row.longEnd)}</td>

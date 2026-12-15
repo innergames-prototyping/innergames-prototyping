@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { formatMinutes } from '../../format/format';
 import type { PlayTimeAxis } from './playTimeAxis';
 import type { PlayTimeRow } from './playTimeRows';
-import { describePlayTime, formatMinuteRange, playTimeTip } from './playTimeWords';
+import { describePlayTime, formatMinuteRange, formatPlayers, playTimeTip } from './playTimeWords';
 
 type PlayTimeRangeProps = {
   row: PlayTimeRow;
@@ -19,7 +19,7 @@ type PlayTimeRangeProps = {
 export function PlayTimeRange({ row, axis, tolerancePct, isCurrent }: PlayTimeRangeProps) {
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
-  const label = `${String(row.playerCount)} players`;
+  const label = formatPlayers(row.playerCount);
   return (
     <div
       className={isCurrent ? 'range-row is-current' : 'range-row'}

@@ -17,7 +17,7 @@ export type PlayTimeRow = {
   band: { low: number; high: number } | null;
   /** The share of games that end within the target. */
   endsInTime: number | null;
-  /** How much longer a session is than the play: setting up and packing away. */
+  /** The minutes that setting up adds to the play time: `session_min` minus `play_min`. */
   setupMinutes: number | null;
 };
 

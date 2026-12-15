@@ -50,10 +50,10 @@
   stroke-width: var(--border-width);
 }
 
-/* The values of a row on hover and on focus, above the middle game. */
+/* The values of a row on hover and on focus, under the middle game, clear of the card title. */
 .range-tip {
   position: absolute;
-  bottom: calc(100% + var(--space-1));
+  top: calc(100% + var(--space-1));
   left: 50%;
   z-index: 1;
   display: grid;
