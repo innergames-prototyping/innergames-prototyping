@@ -49,7 +49,7 @@ Tests replace the SDK at the module's own seam with a recorded or hand-built mes
 
 ## Consequences
 
-- The code does not follow this decision yet. `skill.py`, `reader.py` and `analysis/session.py` build their own options and import `query` until #176 is built.
+- The real recorded stream per kind is not there yet. Until then the tests use hand-built streams.
 - The shared modules now also hold `reader.py` (`Reader`, `ClaudeReader`, `RecordedReader`), next to `guard.py` (PR #157). `extraction/` keeps the skill session's prompt and folder setup, and the game model proposal.
 - `ReaderError` goes; `run/` catches `SessionError`, also for a reader answer of the wrong type.
 - `analysis_cost_usd` in `run.json` can be `null`: when the latest round (repair round, resume) reports no cost.

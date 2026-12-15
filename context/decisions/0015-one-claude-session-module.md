@@ -25,7 +25,7 @@ Status: accepted (2026-12-07)
 
 ## Consequences
 
-- The code does not follow these rules yet. `skill.py`, `reader.py` and `analysis/session.py` build their own options and import `query` until #176 is built.
+- The real recorded stream per kind is not there yet; until then the tests use hand-built streams.
 - The shared modules of ADR 0011 now also hold `reader.py` (`Reader`, `ClaudeReader`, `RecordedReader`). `guard.py` is there already (PR #157). `extraction/` keeps the skill session's prompt and folder setup, and the game model proposal.
 - `ReaderError` goes; `run/` catches `SessionError`, also for a reader answer of the wrong type.
 - `analysis_cost_usd` in `run.json` can be `null`: when the latest round (repair round, resume) reports no cost.

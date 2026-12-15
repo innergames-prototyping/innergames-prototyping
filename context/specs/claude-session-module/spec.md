@@ -61,23 +61,23 @@ Choices for this story (1, 2 and 4 change ADR 0015, which this branch updates):
 
 ## Tasks
 
-1. [ ] Task: move `reader.py` to the shared modules, with no change in behaviour.
+1. [x] Task: move `reader.py` to the shared modules, with no change in behaviour.
    Check: `uv run pytest` passes; `grep -rn "extraction.reader\|from .reader" backend/app backend/tests` finds only the new place.
-2. [ ] Task: add the stream adapter and the reader-call kind to `claude.py`; `ClaudeReader` uses it; `SessionError` replaces `ReaderError`.
+2. [x] Task: add the stream adapter and the reader-call kind to `claude.py`; `ClaudeReader` uses it; `SessionError` replaces `ReaderError`.
    Check: new tests for 3 tries, the 600 s limit and the 429 waits, with a hand-built stream and without real waiting; a reader that raises `SessionError` gives a failed run whose `error` is the message, without a `SessionError:` prefix.
 3. [ ] Task (later PR, not in #176): make an unknown reader cost `None` in `Answer`, `RecordedReader`, the sum over tries, the sum in `proposal.py` and `CostRecord`.
    Check: an answer without a cost ends the run `done` with `reads_cost_usd: null`, and a second run starts; a call with one timed-out try has an unknown cost.
-4. [ ] Task: move the analysis session (new, resumed, repair round) to the module.
+4. [x] Task: move the analysis session (new, resumed, repair round) to the module.
    Check: `uv run pytest tests/test_analysis_session.py tests/test_repair_rounds.py tests/test_checkpoints.py` without a `query` monkeypatch; the option tests still assert the same fields; a new test for an error result that keeps its reason and cost.
-5. [ ] Task: move the extraction session to the module.
+5. [x] Task: move the extraction session to the module.
    Check: `uv run pytest tests/test_skill.py tests/test_claude.py` without a `query` monkeypatch; the option tests still assert the same fields.
-6. [ ] Task: make an unknown analysis cost `None` in `AnalysisResult`, `RunStatus.analysis_cost_usd`, `_record_session` and the print in `analysis/__main__.py`. `_record_session` stores the latest reported total and keeps the larger one when a round reports less, as #208 does with `max()`. #208 is merged: keep its tests and add the `None` rule.
+6. [x] Task: make an unknown analysis cost `None` in `AnalysisResult`, `RunStatus.analysis_cost_usd`, `_record_session` and the print in `analysis/__main__.py`. `_record_session` stores the latest reported total and keeps the larger one when a round reports less, as #208 does with `max()`. #208 is merged: keep its tests and add the `None` rule.
    Check: a last round without a cost, or one that raises `SessionError`, gives `analysis_cost_usd: null` in `run.json`.
-7. [ ] Task: add the recording setting, off by default.
+7. [x] Task: add the recording setting, off by default.
    Check: a replay test per kind reads a hand-built file in the recorded format in `backend/tests/streams/`; a test shows that a recording keeps only what the module reads and cuts tool inputs at 500 characters.
 8. [ ] Task (youridegraef): record the streams of choice 8.
    Check: the replay tests pass on `backend/tests/recorded/sessions/`.
-9. [ ] Task: update `docs/architecture/c4.md`, `docs/backend/pipeline-flow.md` and the sentence about `main.py` in ADR 0011 and its twin.
+9. [x] Task: update `docs/architecture/c4.md`, `docs/backend/pipeline-flow.md` and the sentence about `main.py` in ADR 0011 and its twin.
    Check: `grep -rn "extraction[/.]reader\|ReaderError" docs context/decisions backend` finds only history.
 
 ## Done
