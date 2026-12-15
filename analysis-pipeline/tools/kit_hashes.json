@@ -2,12 +2,12 @@
   "kit": "v5.3-draft",
   "system": {
     "00a_START_HERE.md": {
-      "bytes": 9834,
-      "sha256": "b50a5735e6484b40c207e2e5934942c6c81f3ce6b0b57555b87d155221cd0346"
+      "bytes": 9901,
+      "sha256": "64e1597ffdc1b1a434e5bc4958aa2cf10e3f4fe7ff0813b3eb7a62a69f10d9a1"
     },
     "00b_output_contract.md": {
-      "bytes": 20768,
-      "sha256": "52790b348cab411abd2e631de66ed23b4469bd9ab877225150ac4797d07035bc"
+      "bytes": 21298,
+      "sha256": "b8320ff38b6e0fb7f5bfdec35e2d712ef42947eb73e8105ad9e2504c5a07f943"
     },
     "00c_reporting_standard.md": {
       "bytes": 4338,
@@ -34,8 +34,8 @@
       "sha256": "bab86335bc4ced9a90082e96dff43ad11e5ac12b01630db508714234ea43e423"
     },
     "00i_check_outputs.py": {
-      "bytes": 78006,
-      "sha256": "2e3cfe982c79ab359dab61096edc827ea3187a1a6a377536b7157e5338065e8b"
+      "bytes": 82817,
+      "sha256": "06f82186b9bd1a41d9c9db8304f80143ac98116d7de23f55fe8ac4ef5ea08b6b"
     }
   },
   "note": "DRAFT, not frozen. Brief v5.3, contract v2.4, output check 1.5 (00i_check_outputs.py, the one source of the validator). Player counts and targets come from the rules; no names or examples from a specific game; the run runs the output check itself before it finishes."

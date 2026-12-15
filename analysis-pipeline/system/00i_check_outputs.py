@@ -1010,6 +1010,82 @@ def recompute_d5(games, pc, target, tol_pct):
     return out
 
 
+# ---------------------------------------------------------------- headline shape (contract 6)
+TEMPLATE_HEADLINE = "00e_template_headline.json"
+# objects that may also be null as a whole (the backend reads them as optional): a reading arm's
+# win_diff_pp, which contract v2.3 described as "null" (Run18 wrote it that way)
+NULLABLE_OBJECTS = {"headline.d8_arms[].win_diff_pp"}
+
+
+def headline_shape(value, tmpl, path="headline", out=None):
+    """Where headline.json departs from the shape of the 00e template, as (path, expected) pairs.
+    The template's shape is what the backend loads: an object stays an object and a list a list,
+    also when a figure inside could not be measured (it is null there). Text fields are text; a
+    text field may be null only where the template says "null". Template keys are required."""
+    out = [] if out is None else out
+    if isinstance(tmpl, dict):
+        if value is None and re.sub(r"\[\d+\]", "[]", path) in NULLABLE_OBJECTS:
+            pass
+        elif not isinstance(value, dict):
+            out.append((path, "an object" + (" (empty is fine)" if not tmpl else "")))
+        elif tmpl:
+            for k, t in tmpl.items():
+                if k not in value:
+                    out.append((f"{path}.{k}", "present"))
+                else:
+                    headline_shape(value[k], t, f"{path}.{k}", out)
+        else:
+            for k, v in value.items():                      # a map such as min_by_player_count
+                if not (v is None or (isinstance(v, (int, float)) and not isinstance(v, bool))):
+                    out.append((f"{path}.{k}", "a number or null"))
+    elif isinstance(tmpl, list) and tmpl and all(x is None for x in tmpl):
+        # an interval such as ci95: [low, high], or null when there is none
+        if value is not None and not (isinstance(value, list) and len(value) == len(tmpl) and all(
+                x is None or (isinstance(x, (int, float)) and not isinstance(x, bool)) for x in value)):
+            out.append((path, f"a list of {len(tmpl)} numbers (null where unknown), or null"))
+    elif isinstance(tmpl, list):
+        if not isinstance(value, list):
+            out.append((path, "a list ([] when empty)"))
+        elif tmpl:
+            for i, v in enumerate(value):
+                headline_shape(v, tmpl[0], f"{path}[{i}]", out)
+    elif isinstance(tmpl, str):
+        nullable = "null" in tmpl
+        if not (isinstance(value, str) or (nullable and value is None)):
+            out.append((path, "text" + (" or null" if nullable else "")))
+    elif isinstance(tmpl, bool) or tmpl is None:
+        if isinstance(value, (dict, list)):
+            out.append((path, "a single value or null, not an object or a list"))
+    elif isinstance(tmpl, (int, float)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            out.append((path, "a number"))
+    return out
+
+
+def check_headline_shape(H, R):
+    """H0: headline.json has the template's shape. Returns True when it has."""
+    S = "8 headline.json"
+    if not isinstance(H, dict):
+        return False
+    here = os.path.dirname(os.path.abspath(__file__))
+    tp = os.path.join(here, TEMPLATE_HEADLINE)
+    if not os.path.isfile(tp):
+        R.skip(S, "H0", f"{TEMPLATE_HEADLINE} not found next to the check, so the headline's shape is not checked")
+        return True
+    with open(tp, encoding="utf-8") as fh:
+        tmpl = json.load(fh)
+    bad = headline_shape(H, tmpl)
+    if bad:
+        R.fail(S, "H0", f"{len(bad)} field(s) not in the template's shape: "
+               + "; ".join(f"{p} should be {want}" for p, want in bad[:8]) + (" …" if len(bad) > 8 else ""),
+               "Write every field in the shape of 00e_template_headline.json. A figure that could not be "
+               "measured is null inside its object, e.g. \"score_diff\": {\"mean\": null, \"ci95\": [null, null]}; "
+               "an empty list is []. Rebuild headline.json from the files; no simulation needs to run again.")
+        return False
+    R.ok(S, "H0", "every field has the template's shape")
+    return True
+
+
 def check_headline(H, man, summ, games, arms, R):
     S = "8 headline.json"
     if not isinstance(H, dict):
@@ -1469,8 +1545,19 @@ def main(argv=None):
     ev_counts = check_events(folder, all_games, R, a.skip_events)
     if man is not None:
         check_manifest_files(folder, man, R, files, engines, {**pg_counts, **{k: v for k, v in ev_counts.items() if v is not None}})
-    check_headline(H, man, summ, games, arms, R)
-    check_durations(folder, man, H, table, all_games, R, a.skip_events)
+    if check_headline_shape(H, R):
+        check_headline(H, man, summ, games, arms, R)
+        check_durations(folder, man, H, table, all_games, R, a.skip_events)
+    else:
+        # a headline in the wrong shape can make the later checks trip over it: report what they
+        # can, and never let it end the whole check without a result
+        for name, call in (("headline", lambda: check_headline(H, man, summ, games, arms, R)),
+                           ("durations", lambda: check_durations(folder, man, H, table, all_games, R, a.skip_events))):
+            try:
+                call()
+            except Exception as e:  # noqa: BLE001
+                R.fail("8 headline.json", "H0", f"the {name} checks stopped on the headline's shape ({type(e).__name__}: {e})",
+                       "Fix the H0 fields above first.")
     check_runlog(a.runlog, man, engines, R)
 
     # print

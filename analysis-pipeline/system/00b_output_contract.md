@@ -159,6 +159,11 @@ Use `null` where a key doesn't apply. `note` is one sentence or `null`.
 This is the file the results screen reads first. Fill every key in `00e_template_headline.json`,
 keep the key names and order, and add no keys. Game-specific names (roles, event types) appear
 only as values and follow §4.2.
+- **Keep the template's shape.** An object stays an object and a list stays a list, also when
+  there is nothing to put in it. A figure that could not be measured is `null` inside its object:
+  `"score_diff": {"mean": null, "ci95": [null, null]}`, `"p_play_exceeds_target": {"typical": null,
+  "sampled": null}`. An empty list is `[]`. A `ci95` may be `null` as a whole. The output check
+  fails any other field that is not in the template's shape (H0).
 - `rulebook_file`: the rulebook's file name; on the extraction path, `01_rules.txt`.
 - `playtime` and `outcome`: one entry per player count, computed from the D5 games.
 - Percentiles use linear interpolation between order statistics (numpy's default). Shares are
@@ -177,10 +182,10 @@ only as values and follow §4.2.
   - `score_diff` for a `reading` arm: the mean score per player minus the baseline's, same seeds
     and engine version.
   - `win_diff_pp`: the same for win share (team success for cooperative games), in percentage
-    points; `null` for `reading` arms.
+    points; for `reading` arms its `mean` and `ci95` are `null` (or `win_diff_pp` is `null`).
   - `significant` is `true` when the `score_diff` ci95 excludes 0.
-  - **A game without scores** (every player's `score` is `null`): `score_diff` is `null` (mean and
-    ci95). For a `strategy` arm, `significant` is `true` when the `win_diff_pp` ci95 excludes 0; for
+  - **A game without scores** (every player's `score` is `null`): `score_diff` keeps its object
+    with `mean` and `ci95` `null`. For a `strategy` arm, `significant` is `true` when the `win_diff_pp` ci95 excludes 0; for
     a `reading` arm it is `null`.
 - `designer_questions`: at most five, in rank order.
 - The same numbers in `summary.json` must agree with `headline.json`.

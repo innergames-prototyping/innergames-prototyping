@@ -72,7 +72,7 @@ the target playtime:
   `run_manifest.json → config` (`target_min`, `target_basis`, and `tolerance_pct` only if the
   rules give one), and quote in D5 where the rules state it. If the rules state no playing time,
   there is no target: `target_min` stays empty (`{}`), and every share and verdict that compares
-  with a target is `null`.
+  with a target is `null` (a share inside its object, as `00b_output_contract.md` §5 shows).
 
 ## TASK
 Produce a quantitative analysis of this game by building and running a simulation of it.
