@@ -5,7 +5,7 @@ import type { ReplayFrame } from '../../api/types';
 import { apiError, mockApi, type Answer } from '../../test/mockApi';
 import { renderRoute } from '../../test/renderRoute';
 import { RUN_ID, sampleComponents, sampleEvent, sampleRun } from '../../test/samples';
-import { sampleActivity, sampleRounds } from '../run/sampleActivity';
+import { sampleActivity, sampleRounds } from '../../test/sampleActivity';
 
 const RUN = `/api/v1/runs/${RUN_ID}`;
 const END_S = 72 * 60;

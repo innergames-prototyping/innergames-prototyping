@@ -1,6 +1,6 @@
 /** A made-up activity of a run, for the tests of the Logbook and the replay. */
-import type { ActivityFeed, Design, Kind, LogEntry, Region, Round } from '../../api/types';
-import { RUN_ID } from '../../test/samples';
+import type { ActivityFeed, Design, Kind, LogEntry, Region, Round } from '../api/types';
+import { RUN_ID } from './samples';
 
 const STARTED = Date.UTC(2026, 11, 11, 13, 1);
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { groupDurations, readClock } from './durations';
-import { durationRow } from './sampleCheckpointB';
+import { durationRow } from '../../test/sampleCheckpointB';
 
 describe('groupDurations', () => {
   it('gives one group per category, in the order of the table', () => {

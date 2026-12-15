@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { roundChapters, roundHeading, shownLine } from './logbook';
-import {
-  atMinute,
-  sampleActivity,
-  sampleEntry,
-  sampleRounds,
-} from '../../screens/run/sampleActivity';
+import { atMinute, sampleActivity, sampleEntry, sampleRounds } from '../../test/sampleActivity';
 
 describe('the chapters of the Logbook', () => {
   it('have the rounds that began, newest first', () => {

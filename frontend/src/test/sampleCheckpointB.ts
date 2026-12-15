@@ -1,7 +1,7 @@
 /** Sample answers for the checkpoint B tests. The texts are made up. */
-import type { MissingNumbersResult } from '../../api/types';
-import type { DurationRow } from './durations';
-import { RUN_ID } from '../../test/samples';
+import type { MissingNumbersResult } from '../api/types';
+import type { DurationRow } from '../screens/checkpoint-b/durations';
+import { RUN_ID } from './samples';
 
 /** A duration row of `missing-numbers`. Give what differs. */
 export function durationRow(changes: Partial<DurationRow> = {}): DurationRow {

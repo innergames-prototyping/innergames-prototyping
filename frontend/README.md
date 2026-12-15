@@ -97,6 +97,7 @@ Tests sit next to the file they test: `Thing.test.tsx`. They run in Vitest with 
 - `renderRoute('/runs/<id>/results')` (`src/test/renderRoute.tsx`): renders the app at an address, with the real routes and shell.
 - `mockApi({ '/api/v1/runs/<id>': run, 'POST /api/v1/runs': apiError(409, 'busy') })` (`src/test/mockApi.ts`): a fake `fetch`. A call without an answer gets 404. It returns the calls made. `mockUnreachableApi()` fails every call as a stopped backend does.
 - `src/test/samples.ts`: `RUN_ID`, `sampleRun(changes)`, `sampleEvent(index, kind, changes)`, `sampleHeadline`, `sampleComponents`.
+- `src/test/sampleActivity.ts`: `sampleActivity(changes)` and its parts, for the Logbook. `src/test/sampleCheckpointB.ts`: the missing numbers and the rules dossier of checkpoint B.
 
 ## Checks
 
