@@ -287,9 +287,9 @@ The cancel dialog says what is kept in the same terms. A run that reuses a readi
 
 | Screen | Needs | Now |
 |---|---|---|
-| Run progress | `GET /api/v1/runs/{id}/activity`. | Not in the API. The scaffold's `activity.py` on `scaffold/progress-pages` already has: session messages and tool calls in plain words, rendered pages and survey sheets, cut-out pieces, designs and their copies, kinds with `copies` and `in_rules`, each read with its result and image, a count of flags per type, the time left as a range and the files. Still to build: the readers' votes per read, each flag with how it was resolved, the text of each rules region next to its image, and the cost per step. |
+| Run progress | `GET /api/v1/runs/{id}/activity`. | In the API (`docs/backend/pipeline-flow.md`, Activity), with the readers' votes per read, each flag with how it was resolved, the text of each rules region next to its image, and the cost per step. |
 | Run progress, reading | The cost of the AI session while it runs. | Only `reads_cost_usd` moves; `agent_cost_usd` is set when the session ends and stays empty when the run is stopped. The screens call the running figure the readers' cost. |
-| Run progress, replay | The activity as it was at `elapsed_s`. | `replay` serves status and events only. |
+| Run progress, replay | The activity as it was at `elapsed_s`. | `activity?elapsed_s=n`. Files the session writes again (the kinds, the merged rules text, the pictures) show their last version. |
 | Run progress, analysis | A time estimate, and the cost while the session runs. | Neither: the screen says so. `analysis_cost_usd` is set when the session ends. |
 | Checkpoint A | A link from each entry of `components.json` to its cut-out images, and the flags per entry for "Look at these first". | `components.json` has no sources; the paper trail in `work/skill/work/` has them. |
 | Checkpoint B | The interpretations I1..In as data, before B. | Only in the Markdown of `D01_rules_dossier.md`; `headline.interpretations` comes after B. The answers go back as strings in `answers`, so the client writes the id in front. |
