@@ -1,0 +1,35 @@
+import type { ReactNode } from 'react';
+import { Logbook, type LogbookProps } from './Logbook';
+import { PictureRun } from './pictureRun';
+import { FoundSoFar, HowSure, StepsCard, WhoDoesWhat } from './SideCards';
+import './run.css';
+
+type RunProgressProps = LogbookProps & {
+  /** The run whose folder has the pictures of the reading. */
+  pictureRun: string;
+  /** The card above the Logbook: where the run is, or the replay controls. */
+  top: ReactNode;
+};
+
+/** The progress of a run, live or replayed: a card on top, the Logbook, and the side cards. */
+export function RunProgress({ run, events, activity, pictureRun, top }: RunProgressProps) {
+  const feed = activity.status === 'ready' ? activity.data : undefined;
+  const isReading = run.phase === 'extraction' && !run.source_run;
+  const isReadingLive = isReading && run.state === 'running';
+  return (
+    <PictureRun value={pictureRun}>
+      <div className="cols">
+        <div className="stack">
+          {top}
+          <Logbook run={run} events={events} activity={activity} />
+        </div>
+        <div className="stack">
+          <StepsCard run={run} events={events} />
+          {isReading && feed && feed.kinds.length > 0 && <FoundSoFar kinds={feed.kinds} />}
+          <WhoDoesWhat isReading={isReading} />
+          {isReadingLive && feed?.time_left && <HowSure basis={feed.time_left.basis} />}
+        </div>
+      </div>
+    </PictureRun>
+  );
+}

@@ -50,6 +50,22 @@ export function roundChapters(activity: ActivityFeed, stoppedAt?: string): Round
     .reverse();
 }
 
+/**
+ * The line a folded chapter shows: the newest that shows the game (pictures, designs, result
+ * files), else the newest. `lines` are newest first.
+ */
+export function shownLine(lines: LogLine[]): number {
+  const index = lines.findIndex(showsTheGame);
+  return index === -1 ? 0 : index;
+}
+
+function showsTheGame(line: LogLine): boolean {
+  if (line.type === 'stopped') return false;
+  if (line.type !== 'entry') return true;
+  const { images, commands } = line.entry;
+  return images.length > 0 || commands.includes('group') || commands.includes('assemble');
+}
+
 /** The round that was on at `at`: the last one that had begun. */
 export function roundAt(rounds: Round[], at: string): number {
   const time = Date.parse(at);
