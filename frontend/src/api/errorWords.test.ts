@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { formatTime } from '../format/format';
 import { sampleRun } from '../test/samples';
 import { describeEnding, describeError } from './errorWords';
 import { ApiError } from './request';
@@ -21,6 +22,19 @@ describe('describeError', () => {
 
     expect(words.title).toBe('Another game is being read');
     expect(words.text).toContain('Harbour Run is still running.');
+  });
+
+  it('says when the busy game started, when it is known', () => {
+    const started = '2026-12-15T13:52:00Z';
+    const words = describeError(new ApiError(409, 'run x is still running'), {
+      call: 'startRun',
+      busyGame: 'Harbour Run',
+      busyStarted: started,
+    });
+
+    expect(words.text).toContain(
+      `Harbour Run started at ${formatTime(started)} and is still running.`,
+    );
   });
 
   it.each([

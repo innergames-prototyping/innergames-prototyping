@@ -2,6 +2,7 @@
  * Turns an error of the API into words for the designer, after the table "Words for API errors"
  * in `docs/design/README.md`. `ErrorState` shows them.
  */
+import { formatTime } from '../format/format';
 import { hasReading } from '../run/runFacts';
 import { ApiError } from './request';
 import type { RunStatus } from './types';
@@ -22,6 +23,8 @@ export type ErrorContext = {
   run?: RunStatus;
   /** The name of the game that is running, for a 409 on a start. */
   busyGame?: string;
+  /** When that game started, as the API writes a time. */
+  busyStarted?: string;
 };
 
 const UNREACHABLE: ErrorWords = {
@@ -80,7 +83,7 @@ export function describeError(error: unknown, context: ErrorContext = { call: 'r
   }
   const detail = `${String(error.status)} ${error.detail}`;
   if (error.status === 409 && (call === 'startRun' || call === 'startAnalysis')) {
-    return { ...describeBusy(context.busyGame), detail };
+    return { ...describeBusy(context.busyGame, context.busyStarted), detail };
   }
   const words = WORDS[`${call} ${error.status}`];
   return words ? { ...words, detail } : unknownError(detail);
@@ -139,10 +142,11 @@ function describeMissingResult(run: RunStatus): ErrorWords {
   return { title, text: `This run is ${step}. The review appears here when it is done.` };
 }
 
-function describeBusy(busyGame = 'Another game'): ErrorWords {
+function describeBusy(busyGame = 'Another game', busyStarted?: string): ErrorWords {
+  const started = busyStarted === undefined ? '' : ` started at ${formatTime(busyStarted)} and`;
   return {
     title: 'Another game is being read',
-    text: `InnerGames works on one game at a time. ${busyGame} is still running. Start this one when it is done.`,
+    text: `InnerGames works on one game at a time. ${busyGame}${started} is still running. Start this one when it is done.`,
   };
 }
 
