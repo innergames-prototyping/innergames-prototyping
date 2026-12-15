@@ -28,7 +28,7 @@ from claude_agent_sdk import (
     query,
 )
 
-from ..claude import SessionExtras, isolated_options
+from ..claude import SessionExtras, describe_tool_call, isolated_options
 from ..guard import guard
 from ..settings import Settings
 from .run_models import EventKind
@@ -149,17 +149,6 @@ def skill_changes(workdir: Path) -> list[str]:
     return sorted(walk(filecmp.dircmp(SKILL, workdir / SKILL_LINK, ignore=["__pycache__"])))
 
 
-def describe(block: ToolUseBlock) -> str:
-    args = block.input
-    if block.name == "Bash":
-        return f"Bash {args.get('description') or args.get('command', '')}".strip()
-    if "file_path" in args:
-        return f"{block.name} {Path(args['file_path']).name}"
-    if "description" in args:
-        return f"{block.name} {args['description']}"
-    return block.name
-
-
 async def run_skill(workspace: Workspace, settings: Settings, on_event: EventSink) -> SkillResult:
     """Runs the skill session until its final reply and copies its results to the run's
     `results/`. Raises `ExtractionError` when the run folder already has a session."""
@@ -207,7 +196,7 @@ def _show(message: AssistantMessage, on_event: EventSink) -> str:
     is_subagent = message.parent_tool_use_id is not None
     for block in message.content:
         if isinstance(block, ToolUseBlock):
-            on_event("tool_call", describe(block))
+            on_event("tool_call", describe_tool_call(block))
         elif isinstance(block, TextBlock) and block.text.strip() and not is_subagent:
             text = block.text.strip()
             on_event("text", text)

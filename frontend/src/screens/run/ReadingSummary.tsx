@@ -1,8 +1,9 @@
 import type { ActivityFeed, Kind, RunStatus } from '../../api/types';
 import { paths } from '../../app/paths';
 import { ButtonLink } from '../../components/ButtonLink';
-import { formatCost, formatCount, formatDate, formatTime } from '../../format/format';
+import { formatCost, formatDate, formatTime } from '../../format/format';
 import { Chapter } from './Chapter';
+import { hasOnlyTheList, ListedKinds, piecesWords } from './ListedKinds';
 import { Piece } from './Pieces';
 import { RoundChapters } from './RoundChapters';
 import { minutesBetween, sumKnown } from './runWords';
@@ -20,6 +21,7 @@ export function ReadingSummary({ run, activity }: ReadingSummaryProps) {
           read then.
         </p>
         {kinds.length > 0 && <KindGrid kinds={kinds} />}
+        {hasOnlyTheList(activity) && <ListedKinds runId={run.source_run} withWords={false} />}
         <div className="row mt-3">
           <ButtonLink to={paths.run(run.source_run)} isSmall>
             Open that run
@@ -30,7 +32,11 @@ export function ReadingSummary({ run, activity }: ReadingSummaryProps) {
   }
   return (
     <Chapter badge="✓" isDone title="Read the files" time={readingTime(activity)}>
-      <p className="mt-3">{deliveredWords(kinds)}</p>
+      {hasOnlyTheList(activity) ? (
+        <ListedKinds runId={run.id} withWords />
+      ) : (
+        <p className="mt-3">{deliveredWords(kinds)}</p>
+      )}
       {kinds.length > 0 && <KindGrid kinds={kinds} />}
       {activity.rounds.some((round) => round.started !== null) && (
         <details className="log-more">
@@ -62,9 +68,7 @@ function KindGrid({ kinds }: { kinds: Kind[] }) {
 /** `218 pieces in 8 kinds, and the rules text`. A kind no file prints counts as the rules say. */
 function deliveredWords(kinds: Kind[]): string {
   const pieces = kinds.reduce((sum, kind) => sum + (kind.copies || kind.in_rules || 0), 0);
-  if (kinds.length === 0) return 'The list of pieces and the rules text';
-  const kindWords = kinds.length === 1 ? '1 kind' : `${String(kinds.length)} kinds`;
-  return `${formatCount(pieces)} pieces in ${kindWords}, and the rules text`;
+  return piecesWords(pieces, kinds.length);
 }
 
 /** `14:01 – 14:19 · 18 min · $2.31` */
