@@ -22,3 +22,15 @@
 .scrubber {
   cursor: pointer;
 }
+/* Logbook text from a session can be long and have no spaces: it wraps, and never widens the page. */
+.log-line > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.log-line .chip {
+  max-width: 100%;
+}
+.chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
