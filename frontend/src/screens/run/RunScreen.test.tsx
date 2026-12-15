@@ -115,11 +115,12 @@ describe('a run that reads its files', () => {
 describe('stopping a run', () => {
   it('asks first, and says the reading is not kept', async () => {
     const { requests } = openRun({
-      run: { ...READING, reads_cost_usd: 0.94 },
+      run: { ...READING, reads_cost_usd: 0.31 },
       more: { [`POST ${RUN}/cancel`]: sampleRun({ state: 'cancelled' }) },
     });
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Stop the run' }));
+    expect(await screen.findByText(/\$0\.94 for the readers so far/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Stop the run' }));
     const dialog = screen.getByRole('dialog', { name: 'Stop this run?' });
     expect(dialog).toHaveTextContent('What has been read so far is not kept.');
     expect(dialog).toHaveTextContent('The readers have cost $0.94 so far.');

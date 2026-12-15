@@ -30,7 +30,15 @@ export function RunScreen() {
       <PageHeader
         title={title}
         subtitle={runSubtitle(run, events)}
-        actions={isActive ? <StopRunButton run={run} onStopped={reload} /> : undefined}
+        actions={
+          isActive ? (
+            <StopRunButton
+              run={run}
+              readersCost={feed?.cost.readers_usd ?? run.reads_cost_usd}
+              onStopped={reload}
+            />
+          ) : undefined
+        }
       />
       <RunProgress
         run={run}
