@@ -4,8 +4,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { RunEvent, RunStatus } from '../../api/types';
 import { apiError, mockApi, type Answer } from '../../test/mockApi';
 import { renderRoute } from '../../test/renderRoute';
-import { RUN_ID, sampleComponents, sampleEvent, sampleRun } from '../../test/samples';
 import { sampleActivity, sampleRounds } from '../../test/sampleActivity';
+import { RUN_ID, sampleComponents, sampleEvent, sampleRun } from '../../test/samples';
 
 const RUN = `/api/v1/runs/${RUN_ID}`;
 const MOMENT_AT = '2026-12-11T13:20:00Z';

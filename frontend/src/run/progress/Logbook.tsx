@@ -1,15 +1,15 @@
+import { describeError } from '../../api/errorWords';
 import type { ActivityFeed, RunEvent, RunStatus } from '../../api/types';
 import type { Loaded } from '../../api/useLoad';
-import { describeError } from '../../api/errorWords';
 import { ErrorState } from '../../components/ErrorState';
 import { LoadingState } from '../../components/LoadingState';
+import { continuedAt, isReadingFiles } from '../runFacts';
 import { runSteps } from '../runSteps';
 import { AnalysisChapter } from './AnalysisChapter';
 import { analysisParts } from './analysisLog';
 import { CheckedChapter } from './CheckedChapter';
 import { ReadingSummary } from './ReadingSummary';
 import { RoundChapters } from './RoundChapters';
-import { continuedAt } from '../runFacts';
 
 export type LogbookProps = {
   /** The run as it is, or as it was at a moment of the replay. */
@@ -65,7 +65,7 @@ function Reading({ run, activity }: Pick<LogbookProps, 'run' | 'activity'>) {
   if (activity.status === 'failed') {
     return <ActivityError error={activity.error} onRetry={activity.reload} />;
   }
-  const isReading = run.phase === 'extraction' && !run.source_run;
+  const isReading = isReadingFiles(run);
   if (!isReading) return <ReadingSummary run={run} activity={activity.data} />;
   return (
     <RoundChapters

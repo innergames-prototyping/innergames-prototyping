@@ -2,11 +2,11 @@ import type { ActivityFeed, Kind, RunStatus } from '../../api/types';
 import { paths } from '../../app/paths';
 import { ButtonLink } from '../../components/ButtonLink';
 import { formatCost, formatDate, formatTime, minutesBetween } from '../../format/format';
+import { sumKnown } from '../runFacts';
 import { Chapter } from './Chapter';
 import { hasOnlyTheList, ListedKinds, piecesWords } from './ListedKinds';
 import { Piece } from './Piece';
 import { RoundChapters } from './RoundChapters';
-import { sumKnown } from '../runFacts';
 
 type ReadingSummaryProps = { run: RunStatus; activity: ActivityFeed };
 

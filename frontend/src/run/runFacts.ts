@@ -10,6 +10,14 @@ export function isEnded(run: RunStatus): boolean {
   return run.state !== 'running' && run.state !== 'waiting';
 }
 
+/**
+ * The run reads its own files. A run that reuses a reading, or only simulates again, has a
+ * `source_run` and never reads.
+ */
+export function isReadingFiles(run: RunStatus): boolean {
+  return run.phase === 'extraction' && !run.source_run;
+}
+
 /** The reading of the files is kept, so `startAnalysis` can use this run. */
 export function hasReading(run: RunStatus): boolean {
   return READING.every((file) => run.results.includes(file));

@@ -1,9 +1,9 @@
 import { describeError, type ErrorWords } from '../../api/errorWords';
 import { ApiError, isNotFound } from '../../api/request';
 import type { Loaded } from '../../api/useLoad';
+import { classNames } from '../../components/classNames';
 import { ErrorState } from '../../components/ErrorState';
 import { Markdown } from '../../components/Markdown';
-import { classNames } from '../../components/classNames';
 
 type MarkdownFileStateProps = {
   /** From `useRunMarkdown`. */

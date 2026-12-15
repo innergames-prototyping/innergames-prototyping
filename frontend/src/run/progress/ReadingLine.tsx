@@ -1,9 +1,9 @@
 import type { ActivityFeed, Flag, LogEntry, Region } from '../../api/types';
 import { Chip } from '../../components/Chip';
 import { TechnicalDetail } from '../../components/TechnicalDetail';
-import { LogItem } from './LogItem';
-import type { LogLine } from './logbook';
 import { DesignGrid } from './DesignGrid';
+import type { LogLine } from './logbook';
+import { LogItem } from './LogItem';
 import { OutcomeKey } from './OutcomeKey';
 import { Piece } from './Piece';
 import { pictureCaption, resultChip, shownValue } from './readingWords';

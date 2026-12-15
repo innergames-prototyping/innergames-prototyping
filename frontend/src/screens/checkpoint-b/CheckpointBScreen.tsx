@@ -11,8 +11,8 @@ import { groupDurations } from './durations';
 import { DurationsView } from './DurationsView';
 import { readInterpretations } from './interpretations';
 import { RulesView } from './RulesView';
-import { summarize } from './steering';
 import { SideColumn } from './SideColumn';
+import { summarize } from './steering';
 import { useSteering } from './useSteering';
 
 /** Checkpoint B: the durations and the rules dossier before the simulation. Issue #11. */

@@ -7,8 +7,8 @@ import { ErrorState } from '../components/ErrorState';
 import { LoadingState } from '../components/LoadingState';
 import { PageHeader } from '../components/PageHeader';
 import { hasGameTitle, loadGameTitle } from './gameTitle';
-import { gameName, isEnded } from './runFacts';
 import { RunContext } from './RunContext';
+import { gameName, isEnded } from './runFacts';
 import { useRun, type RunData } from './useRun';
 
 /** Loads the run of the address and gives it to the run screens below it. */

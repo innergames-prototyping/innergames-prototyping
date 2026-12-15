@@ -3,15 +3,16 @@ import { getActivity } from '../../api/runs';
 import type { ActivityFeed, RunEvent, RunStatus } from '../../api/types';
 import { useLoad } from '../../api/useLoad';
 import { PageHeader } from '../../components/PageHeader';
-import { useRunContext } from '../../run/RunContext';
-import { EndingBox } from './EndingBox';
+import { StopRunButton } from '../../components/StopRunButton';
 import { RunProgress } from '../../run/progress/RunProgress';
-import { runSubtitle } from './runSubtitle';
+import { useRunContext } from '../../run/RunContext';
+import { isReadingFiles } from '../../run/runFacts';
 import { AnalysisStatus } from './AnalysisStatus';
 import { DoneCard } from './DoneCard';
+import { EndingBox } from './EndingBox';
 import { ReadingStatus } from './ReadingStatus';
+import { runSubtitle } from './runSubtitle';
 import { YourTurn } from './YourTurn';
-import { StopRunButton } from '../../components/StopRunButton';
 
 const loadActivity = (runId: string, signal: AbortSignal) => getActivity(runId, undefined, signal);
 
@@ -71,7 +72,7 @@ type TopCardProps = { run: RunStatus; events: RunEvent[]; feed?: ActivityFeed };
 function TopCard({ run, events, feed }: TopCardProps) {
   switch (run.state) {
     case 'running':
-      return run.phase === 'extraction' && !run.source_run ? (
+      return isReadingFiles(run) ? (
         <ReadingStatus activity={feed} />
       ) : (
         <AnalysisStatus run={run} events={events} now={Date.now()} />

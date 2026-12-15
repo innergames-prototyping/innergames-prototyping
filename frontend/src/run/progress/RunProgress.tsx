@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
-import { Logbook, type LogbookProps } from './Logbook';
-import { PictureRun } from './pictureRun';
+import { isReadingFiles } from '../runFacts';
 import { FoundSoFar } from './FoundSoFar';
 import { HowSure } from './HowSure';
+import { Logbook, type LogbookProps } from './Logbook';
+import { PictureRun } from './pictureRun';
+import './run.css';
 import { StepsCard } from './StepsCard';
 import { WhoDoesWhat } from './WhoDoesWhat';
-import './run.css';
 
 type RunProgressProps = LogbookProps & {
   /** The run whose folder has the pictures of the reading. */
@@ -20,7 +21,7 @@ type RunProgressProps = LogbookProps & {
 export function RunProgress(props: RunProgressProps) {
   const { run, events, activity, pictureRun, top, isReplay } = props;
   const feed = activity.status === 'ready' ? activity.data : undefined;
-  const isReading = run.phase === 'extraction' && !run.source_run;
+  const isReading = isReadingFiles(run);
   const isReadingLive = isReading && run.state === 'running' && !isReplay;
   return (
     <PictureRun value={pictureRun}>

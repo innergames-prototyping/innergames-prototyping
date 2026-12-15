@@ -1,8 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { sampleActivity, sampleEntry } from '../../test/sampleActivity';
 import { AnalysisChapter } from './AnalysisChapter';
 import { ReadingLine } from './ReadingLine';
-import { sampleActivity, sampleEntry } from '../../test/sampleActivity';
 
 const SAID = 'Checks ` result() ` against `game_model.json`, then runs it.';
 const AT = '2026-12-11T13:20:00Z';
