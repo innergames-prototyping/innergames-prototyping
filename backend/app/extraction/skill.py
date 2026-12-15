@@ -32,6 +32,7 @@ from ..claude import SessionExtras, isolated_options
 from ..guard import guard
 from ..settings import Settings
 from .run_models import EventKind
+from .session_log import SessionLog
 from .workspace import ExtractionError, Workspace
 
 SKILL = Path(__file__).resolve().parents[3] / ".claude" / "skills" / "extract-game-components"
@@ -98,6 +99,8 @@ def session_options(workdir: Path, model: str) -> ClaudeAgentOptions:
         # tasks are disabled.
         env={**options.env, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"},
         extra_args={"safe-mode": None, "no-chrome": None},
+        # Only for the recording: without it the subagent's tool calls come, but not its texts.
+        forward_subagent_text=True,
     )
 
 
@@ -161,7 +164,7 @@ async def run_skill(workspace: Workspace, settings: Settings, on_event: EventSin
     """Runs the skill session until its final reply and copies its results to the run's
     `results/`. Raises `ExtractionError` when the run folder already has a session."""
     workdir = prepare(workspace)
-    reply, result = await _session(workdir, settings.agent_model, on_event)
+    reply, result = await _session(workspace, settings.agent_model, on_event)
     if result is None:
         return SkillResult(reply or "the session ended without a result", None, is_error=True)
     reply = result.result or reply
@@ -175,12 +178,16 @@ async def run_skill(workspace: Workspace, settings: Settings, on_event: EventSin
 
 
 async def _session(
-    workdir: Path, model: str, on_event: EventSink
+    workspace: Workspace, model: str, on_event: EventSink
 ) -> tuple[str, ResultMessage | None]:
-    """The session's last text block and its result, which is None when it ended without one."""
+    """The session's last text block and its result, which is None when it ended without one.
+    Records the session in `work/session.jsonl`."""
     reply, result = "", None
+    log = SessionLog(workspace.session_log)
+    options = session_options(workspace.skill, model)
     try:
-        async for message in query(prompt=PROMPT, options=session_options(workdir, model)):
+        async for message in query(prompt=PROMPT, options=options):
+            log.add(message)
             if isinstance(message, AssistantMessage):
                 reply = _show(message, on_event) or reply
             elif isinstance(message, ResultMessage):
@@ -194,12 +201,14 @@ async def _session(
 
 
 def _show(message: AssistantMessage, on_event: EventSink) -> str:
-    """Sends the message's tool calls and text blocks as events; returns its last text."""
+    """Sends the message's tool calls and text blocks as events; returns its last text. What the
+    subagent says is not an event: it is only in the recording."""
     text = ""
+    is_subagent = message.parent_tool_use_id is not None
     for block in message.content:
         if isinstance(block, ToolUseBlock):
             on_event("tool_call", describe(block))
-        elif isinstance(block, TextBlock) and block.text.strip():
+        elif isinstance(block, TextBlock) and block.text.strip() and not is_subagent:
             text = block.text.strip()
             on_event("text", text)
     return text
