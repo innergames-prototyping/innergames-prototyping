@@ -189,6 +189,7 @@ describe('continuing', () => {
     expect(
       screen.getByText(/A piece you are editing has a wrong value\. Correct it/),
     ).toBeVisible();
+    expect(screen.getAllByText(/A piece you are editing has a wrong value/)).toHaveLength(1);
     expect(continueCalls(requests)).toEqual([]);
   });
 

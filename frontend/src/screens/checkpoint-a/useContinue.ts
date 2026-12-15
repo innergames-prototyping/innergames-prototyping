@@ -15,7 +15,9 @@ export type Sending = {
   error: unknown;
 };
 
-const STILL_EDITING = 'A piece you are editing has a wrong value. Correct it, then press Done.';
+/** Why "Continue" sent nothing while a piece is being edited with a wrong value. */
+export const STILL_EDITING =
+  'A piece you are editing has a wrong value. Correct it, then press Done.';
 
 /**
  * Continues the run: without changes it approves the reading, else it sends the changed files.

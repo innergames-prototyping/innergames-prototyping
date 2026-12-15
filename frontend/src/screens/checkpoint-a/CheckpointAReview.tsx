@@ -13,7 +13,7 @@ import { doubtsOf, rulebookPages } from './readingLinks';
 import { RulebookCard } from './RulebookCard';
 import { RulesView } from './RulesView';
 import { useCheckpointDraft, type CheckpointDraft } from './useCheckpointDraft';
-import { useContinue } from './useContinue';
+import { STILL_EDITING, useContinue } from './useContinue';
 
 type CheckpointAReviewProps = {
   view: CheckpointAView;
@@ -64,7 +64,10 @@ function SideColumn(props: CheckpointAReviewProps & { draft: CheckpointDraft }) 
     originalRules,
     rules: draft.rules,
   });
-  if (preview.hasWrongInput) changes.push('A piece you are editing has a wrong value');
+  // After a blocked "Continue" the problems say it already, with what to do.
+  if (preview.hasWrongInput && !sending.problems.includes(STILL_EDITING)) {
+    changes.push('A piece you are editing has a wrong value');
+  }
   const doubts = feed ? doubtsOf(feed) : [];
   const pages = feed ? rulebookPages(feed) : [];
   const onStopped = () => {
