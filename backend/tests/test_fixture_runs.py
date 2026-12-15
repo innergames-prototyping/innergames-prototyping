@@ -128,3 +128,38 @@ def test_the_fixtures_are_made_again_in_their_own_folder(tmp_path):
     make.make(tmp_path)
     (tmp_path / "runs" / "20260101-120000-abcd").mkdir()
     assert len(make.make(tmp_path)) == len(STATES) + 1
+
+
+CANCELLED = "20261212-120500-ca2c"
+
+
+@pytest.mark.parametrize("run_id", [DONE, WAITING_A, CANCELLED])
+def test_the_runs_with_a_made_up_extraction_have_every_part_of_the_activity(client, run_id):
+    activity = client.get(f"{API}/{run_id}/activity").json()
+
+    expected_missing = {"settled", "results"} if run_id == CANCELLED else set()
+    missing = {part["name"] for part in activity["parts"] if part["state"] != "ok"}
+    assert missing == expected_missing
+    assert activity["title"] == "Lethal Dungeon"
+    assert activity["counts"]["designs"] == 12
+    assert {entry["actor"] for entry in activity["log"]} == {"ai", "tool", "readers"}
+    picture = activity["designs"][0]["image"]
+    assert client.get(f"{API}/{run_id}/files/{picture}").status_code == 200
+
+
+def test_the_replay_of_the_done_run_shows_the_reading_halfway(client):
+    activity = client.get(f"{API}/{DONE}/activity", params={"elapsed_s": 900}).json()
+
+    assert [round["state"] for round in activity["rounds"]][2] == "active"
+    assert activity["time_left"] is not None
+    states = {design["state"] for design in activity["designs"]}
+    assert states == {"agree", "again", "unread"}
+
+
+def test_the_done_run_settled_its_flags(client):
+    flags = client.get(f"{API}/{DONE}/activity").json()["flags"]
+
+    assert {(flag["state"], flag["resolved_by"]) for flag in flags} == {
+        ("resolved", "second_model"),
+        ("resolved", "word_image"),
+    }
