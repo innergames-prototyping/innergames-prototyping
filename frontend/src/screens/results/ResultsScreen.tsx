@@ -32,6 +32,8 @@ const TABS: Record<ResultsTab, { label: string; Tab: ComponentType<ResultsProps>
   outcome: { label: 'Outcome', Tab: OutcomeTab },
 };
 
+const TAB_ORDER: ResultsTab[] = ['overview', 'playtime', 'assumptions', 'details', 'outcome'];
+
 const isResultsTab = (tab: string): tab is ResultsTab => Object.hasOwn(TABS, tab);
 
 async function loadHeadline(runId: string, signal: AbortSignal): Promise<Headline> {
@@ -108,9 +110,9 @@ function Results({ title, subtitle, tab, headline }: ResultsViewProps) {
 
 /** The tabs keep the chosen player count. */
 function resultsTabs(runId: string, current: ResultsTab, playerCount: number) {
-  return Object.entries(TABS).map(([name, { label }]) => ({
-    label,
-    to: paths.results(runId, name as ResultsTab, playerCount),
+  return TAB_ORDER.map((name) => ({
+    label: TABS[name].label,
+    to: paths.results(runId, name, playerCount),
     isCurrent: name === current,
   }));
 }
