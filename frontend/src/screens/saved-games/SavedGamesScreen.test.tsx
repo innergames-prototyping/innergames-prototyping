@@ -37,6 +37,7 @@ function runsAt(runs: RunStatus[], answers: Record<string, Answer> = {}) {
   renderRoute('/games');
 }
 
+const headlineOf = (runId: string) => `/api/v1/runs/${runId}/headline`;
 const gameHeading = (name: string) => screen.findByRole('button', { name });
 
 /** The row of the `index`th run of `game`, the newest first. */
@@ -153,6 +154,30 @@ describe('saved games', () => {
     expect(screen.getByText('Last review 11 Dec · 2 runs')).toBeInTheDocument();
     expect(screen.queryByText(/0 min/)).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('asks for the review of the newest done run per game, and all of the chosen game', async () => {
+    const olderDone = sampleRun({ id: '20261210-090000-dddd', started: '2026-12-10T09:00:00Z' });
+    const harbourDone = sampleRun({ ...waitingRun, state: 'done', checkpoint: null });
+    const harbourOlder = sampleRun({ ...harbourDone, id: '20261208-090000-ffff' });
+    const runs = [doneRun, olderDone, harbourDone, harbourOlder];
+    const requests = mockApi({
+      '/api/v1/runs': runs,
+      ...Object.fromEntries(runs.map((run) => [headlineOf(run.id), sampleHeadline])),
+    });
+    const headlines = () =>
+      requests.filter((call) => call.path.endsWith('/headline')).map((call) => call.path);
+    renderRoute('/games');
+
+    await gameHeading('Harbour Run');
+    await within(runRow('Harbour Run', 1)).findByText('28 min at 4 players, short');
+    expect(headlines().toSorted()).toEqual(
+      [harbourDone.id, harbourOlder.id, doneRun.id].map(headlineOf).toSorted(),
+    );
+
+    await userEvent.click(await gameHeading('Lethal Dungeon'));
+    await within(runRow('Lethal Dungeon', 1)).findByText('28 min at 4 players, short');
+    expect(headlines().toSorted()).toEqual(runs.map((run) => headlineOf(run.id)).toSorted());
   });
 
   it('shows the last review of the chosen game at the right', async () => {

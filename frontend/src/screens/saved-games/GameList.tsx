@@ -12,8 +12,8 @@ import { loadReviews, type Review } from './reviews';
 export function GameList({ runsPerGame }: { runsPerGame: Game[] }) {
   const games = useGameTitles(runsPerGame);
   const [chosenKey, setChosenKey] = useState<string>();
-  const reviewOf = useReviews(games);
   const chosen = games.find((game) => game.key === chosenKey) ?? games[0];
+  const reviewOf = useReviews(games, chosen);
   const chosenDone = chosen?.runs.find((run) => run.state === 'done');
 
   return (
@@ -61,15 +61,25 @@ function GameEntry({ game, isSelected, onSelect, reviewOf }: GameEntryProps) {
   );
 }
 
-/** The reviews of every done run, loaded together, each on its own. */
-function useReviews(games: Game[]): (runId: string) => Review {
-  const doneIds = games.flatMap((game) =>
-    game.runs.filter((run) => run.state === 'done').map((run) => run.id),
-  );
-  const reviews = useLoad(loadReviews, doneIds.length === 0 ? null : doneIds.join(','));
+/**
+ * The reviews the screen shows: of the newest done run of each game, for its row, and of the
+ * other done runs of the chosen game, for its run table. Each set loads together, each run on its
+ * own, so choosing another game does not load the newest ones again.
+ */
+function useReviews(games: Game[], chosen: Game | undefined): (runId: string) => Review {
+  const newestIds = games.flatMap((game) => doneRunIds(game).slice(0, 1));
+  const chosenIds = chosen ? doneRunIds(chosen).slice(1) : [];
+  const newest = useLoad(loadReviews, newestIds.length === 0 ? null : newestIds.join(','));
+  const others = useLoad(loadReviews, chosenIds.length === 0 ? null : chosenIds.join(','));
   return (runId) => {
+    const reviews = newestIds.includes(runId) ? newest : others;
     if (reviews.status === 'loading') return 'loading';
     if (reviews.status === 'failed') return null;
     return reviews.data.get(runId) ?? null;
   };
+}
+
+/** The ids of the done runs of a game, newest first. */
+function doneRunIds(game: Game): string[] {
+  return game.runs.filter((run) => run.state === 'done').map((run) => run.id);
 }
