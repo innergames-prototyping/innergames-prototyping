@@ -18,3 +18,9 @@ it('tells why, keeps the detail closed and can try again', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
   expect(onRetry).toHaveBeenCalledOnce();
 });
+
+it('lists the lines of the words, such as a reason per file', () => {
+  render(<ErrorState words={{ title: 'Refused', text: 'Why:', items: ['a.bin: not a PDF'] }} />);
+
+  expect(screen.getByRole('listitem')).toHaveTextContent('a.bin: not a PDF');
+});

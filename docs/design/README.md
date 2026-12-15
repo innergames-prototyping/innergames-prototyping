@@ -274,7 +274,7 @@ The cancel dialog says what is kept in the same terms. A run that reuses a readi
 | Answer | Screen | Words |
 |---|---|---|
 | No answer | any | InnerGames is not running. Start it again, then try again. |
-| 400 on `POST /runs` | Import | Per file: a photo or Word file is not a PDF; a file named .pdf that is not a PDF inside. The client checks the name and the `%PDF-` start itself, so it can name the reason per file. |
+| 400 on `POST /runs` | Import | Per file: a photo or Word file is not a PDF; a file named .pdf that is not a PDF inside. The client checks the name and the `%PDF-` start itself, so it can name the reason per file. When the answer names each file with its reason (`Refused: a.bin: not a PDF; b.pdf: …`), the screen lists those lines; otherwise one sentence. |
 | 409 on `POST /runs` or `POST /runs/analysis` | Import, Run | Another game is being read; name it and link to it. |
 | 404 on `POST /runs/analysis` | Run | That run is gone; import the files again. |
 | 422 on `POST /runs/analysis` | Run | The reading of that run can't be used, with the line from the answer under "Technical detail". |
@@ -282,6 +282,7 @@ The cancel dialog says what is kept in the same terms. A run that reuses a readi
 | 422 on `continue` | Checkpoints | The changes could not be used, with the line from the answer under "Technical detail". |
 | 409 on `replay` | Run | A replay can start when the run has finished. |
 | 404 on a result | Results | Check the run's `state` first. Running or waiting: the review is not ready yet. Failed, cancelled or interrupted: show the run's ending instead. |
+| 404 on a result of a done run | Results | The review file is missing: the run finished, but its result file is not in the run folder. |
 | 500 on a result | Results | This review could not be opened; try again in a minute. |
 | Any other error on `activity` | Run | The Logbook of the reading could not be loaded; this does not change the run. Try again. |
 | `failed` | Run | The run stopped, in words for the step that failed, with `error` under "Technical detail". |
