@@ -85,3 +85,15 @@ def test_text_that_is_not_valid_unicode_does_not_stop_the_session(tmp_path):
     log.add(said(TextBlock(text="a \ud800 b")))
 
     assert len(lines(log.path)) == 1
+
+
+def test_a_message_it_cannot_record_does_not_stop_the_session(tmp_path, caplog):
+    log = SessionLog(tmp_path / "session.jsonl")
+
+    log.add(said(ToolUseBlock(id="t1", name="Odd", input={"value": object()})))
+    log.add(UserMessage(content=[ToolResultBlock(tool_use_id="t1", content=[42, {"text": "ok"}])]))
+    SessionLog(tmp_path / "gone" / "session.jsonl").add(said(TextBlock(text="Hello.")))
+
+    [line] = lines(log.path)
+    assert line["text"] == "ok"
+    assert "Could not record the session" in caplog.text

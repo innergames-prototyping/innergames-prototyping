@@ -1,5 +1,7 @@
 """`GET /api/v1/runs/{id}/activity` on invented run folders in the skill's layout."""
 
+from pathlib import Path
+
 import pytest
 from activity_run import RUN_ID, WORK, at, finished_run
 from fake_results import PROPOSAL
@@ -223,6 +225,22 @@ def test_a_half_written_read_leaves_out_that_read_and_says_so(client, run):
     assert "reads/d002/03.json" in parts_of(body)["reads"]["reason"]
     assert len(by_id(body["designs"])["d002"]["reads"]) == 3
     assert path.name in [file["path"].rpartition("/")[2] for file in body["files"]]
+
+
+def test_a_file_that_goes_away_while_it_is_read_costs_only_its_part(client, run, monkeypatch):
+    read_bytes = Path.read_bytes
+
+    def gone(path: Path) -> bytes:
+        if path.name == "groups.json":
+            raise FileNotFoundError(path)
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", gone)
+    body = activity(client)
+
+    assert parts_of(body)["groups"]["state"] == "unreadable"
+    assert parts_of(body)["reads"]["state"] == "ok"
+    assert set(by_id(body["designs"])) == {"d001", "d002"}
 
 
 def test_a_config_in_a_new_shape_costs_only_the_parts_it_fills(client, run):

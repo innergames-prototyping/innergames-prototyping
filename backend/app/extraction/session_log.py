@@ -5,6 +5,7 @@ the command, its output and whose call it was, the session's or its subagent's. 
 `work/skill/`, so the session cannot change it.
 """
 
+import logging
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
@@ -15,6 +16,12 @@ from pydantic import BaseModel
 
 from ..json_types import JsonObject
 from .run_store import now
+
+logger = logging.getLogger(__name__)
+
+RECORD_ERRORS = (OSError, ValueError, TypeError, AttributeError)
+"""What a full disk or a block shape this version does not know raises: it costs the recording,
+never the run."""
 
 MAX_TEXT = 20_000
 """Characters kept of one text: a command that prints a whole file would otherwise fill the log."""
@@ -39,16 +46,22 @@ class SessionLog:
 
     def __init__(self, path: Path) -> None:
         self.path = path
+        self.failed = False
 
     def add(self, message: object) -> None:
-        """Records the text, tool calls and tool results of an SDK message; ignores the rest."""
+        """Records the text, tool calls and tool results of an SDK message; ignores the rest.
+        A message it cannot record is left out with a warning, once per session."""
         if not isinstance(message, AssistantMessage | UserMessage):
             return
-        lines = "".join(line.model_dump_json() + "\n" for line in _lines(message))
-        if not lines:
-            return
-        with self.path.open("a", encoding="utf-8") as file:
-            file.write(lines)
+        try:
+            lines = "".join(line.model_dump_json() + "\n" for line in _lines(message))
+            if lines:
+                with self.path.open("a", encoding="utf-8") as file:
+                    file.write(lines)
+        except RECORD_ERRORS as error:
+            if not self.failed:
+                logger.warning("Could not record the session in %s: %s", self.path, error)
+            self.failed = True
 
 
 def _lines(message: AssistantMessage | UserMessage) -> Iterator[SessionLine]:
@@ -75,7 +88,7 @@ def _lines(message: AssistantMessage | UserMessage) -> Iterator[SessionLine]:
 def _output(block: ToolResultBlock) -> str:
     if isinstance(block.content, str):
         return block.content
-    texts = [part.get("text") for part in block.content or []]
+    texts = [part.get("text") for part in block.content or [] if isinstance(part, dict)]
     return "\n".join(text for text in texts if isinstance(text, str))
 
 

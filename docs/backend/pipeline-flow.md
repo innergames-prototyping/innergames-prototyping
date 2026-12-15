@@ -124,7 +124,7 @@ The last call is not `extract.py`'s: `propose_model` is one reader call through 
 
 The run fails when the session changed its copy of the skill. Cancelling a run stops `extract.py` and its calls too.
 
-The backend records the session in `work/session.jsonl`, outside `work/skill/`, so the session cannot change it (`backend/app/extraction/session_log.py`): one line per text block, tool call and tool result, with its time, the tool's input and its output. Texts longer than 20,000 characters are cut, pictures and thinking are left out. Lines of the handover subagent carry the id of the `Agent` call that started it (`parent`); the session gets `forward_subagent_text` so that the subagent's texts come too. They are only in the recording: not in `events.jsonl`, and never the session's reply.
+The backend records the session in `work/session.jsonl`, outside `work/skill/`, so the session cannot change it (`backend/app/extraction/session_log.py`): one line per text block, tool call and tool result, with its time, the tool's input and its output. Texts longer than 20,000 characters are cut, pictures and thinking are left out. Lines of the handover subagent carry the id of the `Agent` call that started it (`parent`); the session gets `forward_subagent_text` so that the subagent's texts come too. They are only in the recording: not in `events.jsonl`, and never the session's reply. A message the backend cannot record, for example on a full disk, is left out with a warning; the run goes on.
 
 ## Analysis
 
@@ -239,11 +239,11 @@ The response (`ActivityFeed` in `/openapi.json`) has a `schema_version` (now 1),
 
 | Field | What it holds |
 | --- | --- |
-| `moment` | The moment shown: `started`, `shown`, `elapsed_s`, `duration_s` (None while the run has not ended), `ended` |
+| `moment` | The moment shown: `started`, `shown`, `elapsed_s`, `duration_s` (`null` while the run has not ended), `ended` |
 | `parts` | Per part whether it could be read: `ok`, `partial`, `missing` or `unreadable`, with the reason |
 | `rounds` | The five rounds of SKILL.md with their state, start and end |
-| `time_left` | A range in minutes, the times it will be ready, and where the range comes from; None when the extraction has ended |
-| `counts` | Pages, pieces, designs, designs read, rules regions, regions read, open flags; None when their part could not be read |
+| `time_left` | A range in minutes, the times it will be ready, and where the range comes from; `null` when the extraction has ended |
+| `counts` | Pages, pieces, designs, designs read, rules regions, regions read, open flags; `null` when their part could not be read |
 | `log` | The Logbook, oldest first: the session's texts and tool calls with command, output and their result in plain words, one line per design and rules region the readers read, and pictures |
 | `documents` | Per uploaded PDF its pages (page, preview, outlines of the pieces and of the rules regions) and survey sheets |
 | `items` | Every cut-out piece with its document, page, row, column, pictures and design |
@@ -284,7 +284,7 @@ The skill and `extract.py` change, and while a run works a file can be half-writ
 - A source that is not there: its part is `missing` and empty. The other parts still come.
 - A file that is half-written, not UTF-8 JSON, or in a shape this version does not know: its part is `unreadable` and empty, or, when only some entries or files are wrong, `partial` without them. The reason names the first three. The response is never a 500 because of a file of the run.
 - A list in `check.json` this version does not know still gives flags, with the list's name as their type. A folder in `calls/` it does not know is a cost step of its own. Files no reader knows are in `files`.
-- When `groups.json` is missing, the reads still name the designs (`copies` is None), and the folders in `items/` still give the pieces.
+- When `groups.json` is missing, the reads still name the designs (`copies` is `null`), and the folders in `items/` still give the pieces.
 
 The response lists only plain files in `work/` and `results/`: no symlinks, no folders whose name starts with a dot (the copy of the skill), no copies of the uploaded PDFs. A path that the session wrote (such as the pictures in `check.json`) is only given when it is such a file. The files endpoint is unchanged.
 
@@ -312,7 +312,7 @@ From how long the rounds took in 31 earlier runs of the skill: the median and sp
 
 ### Speed
 
-Each call lists the folder once. A file that is parsed is kept, by its time and size, for the next call; so are the hashes of the piece pictures. On copies of finished runs of the skill, a call takes about 100 to 120 ms the first time and 50 ms after that, for 450 to 600 KiB of JSON. The files are read in a thread, so other calls go on meanwhile.
+Each call lists the folder once. A file that is parsed is kept, by its time and size, for the next call; so are the hashes of the piece pictures. On copies of finished runs of the skill, a call takes about 100 to 120 ms the first time and 50 ms after that, for 450 to 600 KiB of JSON. The recording changes at every poll, so it is read again each time: with a recording of 1 MiB that grows between calls, a call takes about 90 ms. The files are read in a thread, so other calls go on meanwhile.
 
 ## Run folder
 
