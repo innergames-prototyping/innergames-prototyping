@@ -27,7 +27,7 @@ The note in the base names its sources: Carbon, adapted; one 8 px radius; 40 px 
 | `--color-border-strong` | `#6B6F76` | outline buttons, inputs, thumbnails, caveat boxes |
 | `--color-border` | `#8A8F98` | cards, dividers, chips, switches, progress track |
 
-The type is Manrope, read from the shapes of the letters in the image. How the frontend loads it, a self-hosted file or a package, is still to decide. The base has no red or green: errors use a cream box with the dark orange accent bar, as its caveats and result cards do.
+The type is Manrope, read from the shapes of the letters in the image. The frontend loads it from a file in the repository (`frontend/src/assets/fonts/manrope/`, [ADR 0016](../decisions/0016-frontend-tools.md)). The base has no red or green: errors use a cream box with the dark orange accent bar, as its caveats and result cards do.
 
 ## Screens
 

@@ -24,4 +24,8 @@ if ! (cd "$ROOT/backend" && uv run --frozen ruff --version) >/dev/null 2>&1; the
 	echo "pre-commit: skipped scripts/check.sh, because uv or Ruff cannot run here." >&2
 	exit 0
 fi
+if ! command -v npm >/dev/null 2>&1 || [ ! -d "$ROOT/frontend/node_modules" ]; then
+	echo "pre-commit: runs only the backend checks, because npm or frontend/node_modules is missing (run npm ci in frontend/)." >&2
+	exec "$ROOT/scripts/check.sh" backend
+fi
 exec "$ROOT/scripts/check.sh"

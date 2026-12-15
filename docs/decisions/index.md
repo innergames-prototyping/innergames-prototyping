@@ -19,6 +19,7 @@ This folder explains each architecture decision for people: the context, the opt
 | [0013](0013-claude-agent-sdk.md) | Claude calls go through the Claude Agent SDK | accepted |
 | [0014](0014-reuse-one-extraction-across-runs.md) | Reuse one extraction across runs | accepted |
 | [0015](0015-one-claude-session-module.md) | One module starts every Claude session | accepted |
+| [0016](0016-frontend-tools.md) | Frontend tools: Vite, React Router and API types from OpenAPI | accepted |
 
 ## Template
 

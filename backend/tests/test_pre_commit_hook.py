@@ -80,3 +80,35 @@ def test_the_hook_blocks_when_the_checks_run_and_fail(tmp_path, without_uv):
     assert result.returncode == 3
     assert "check failed" in result.stderr
     assert "skipped" not in result.stderr
+
+
+def fake_check_script(repo, without_uv):
+    """`uv` that starts, and a check script that prints its arguments."""
+    (without_uv / "uv").write_text("#!/bin/sh\nexit 0\n")
+    (without_uv / "uv").chmod(0o755)
+    check_script = repo / "scripts" / "check.sh"
+    check_script.parent.mkdir()
+    check_script.write_text('#!/bin/sh\necho "checks: $*" >&2\n')
+    check_script.chmod(0o755)
+
+
+def test_the_hook_runs_the_backend_checks_without_the_frontend_tools(tmp_path, without_uv):
+    fake_check_script(tmp_path, without_uv)
+
+    result = run_hook(tmp_path, "backend/notes.md", without_uv)
+
+    assert result.returncode == 0
+    assert "checks: backend" in result.stderr
+    assert "npm ci" in result.stderr
+
+
+def test_the_hook_runs_every_check_with_the_frontend_tools(tmp_path, without_uv):
+    fake_check_script(tmp_path, without_uv)
+    (without_uv / "npm").write_text("#!/bin/sh\nexit 0\n")
+    (without_uv / "npm").chmod(0o755)
+    (tmp_path / "frontend" / "node_modules").mkdir(parents=True)
+
+    result = run_hook(tmp_path, "backend/notes.md", without_uv)
+
+    assert result.returncode == 0
+    assert "checks: \n" in result.stderr
