@@ -28,13 +28,11 @@ export function YourInputCard({ lines, form }: YourInputCardProps) {
           <Button variant="primary" disabled={sending.status === 'sending'} onClick={start}>
             Start the simulation
           </Button>
-          <div aria-live="polite">
-            {hasErrors && (
-              <p className="small alert-text">
-                Some numbers can't be used: see the note under each. Nothing was sent.
-              </p>
-            )}
-          </div>
+          {hasErrors && (
+            <p className="small alert-text" role="alert">
+              Some numbers can't be used: see the note under each. Nothing was sent.
+            </p>
+          )}
           <p className="small muted">
             With nothing filled in, the simulation starts with the assumed durations.
           </p>
