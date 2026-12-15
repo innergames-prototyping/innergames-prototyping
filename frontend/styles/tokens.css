@@ -1,0 +1,210 @@
+/*
+  Design tokens for the InnerGames dashboard.
+  Every colour, radius, border width, type size and spacing step lives here.
+  Components must never hard-code these values.
+
+  Source: the Figma "GP palette" variables in the Version 5 section of
+  file DvDt3nT6sayJ6hk3dMlhw7, read through the Figma MCP server.
+*/
+
+:root {
+  /* Colour. Read from the Figma variables, exact. */
+  --color-primary: #ff653f;
+  --color-primary-strong: #c94218;
+  --color-primary-tint: #ffece8;
+  --color-secondary: #ffc85c;
+  --color-surface: #ffffff;
+  --color-background: #ffffff;
+  --color-text: #1e1e1e;
+  --color-text-secondary: #595959;
+  --color-border: #8a8f98;
+  --color-border-strong: #6b6f76;
+
+  /*
+    Yellow is a fill only, never text and never a thin line.
+    This tint is the yellow callout background. Read from the Figma
+    variable secondary-tint, not mixed by hand.
+  */
+  --color-secondary-tint: #fff7e8;
+
+  /*
+    The dropzone fill while files are dragged over it. Read from the Figma
+    drag over variant, node 451:190, which is the secondary yellow at 14%
+    alpha. Still a fill behind dark text, never a line on its own.
+  */
+  --color-secondary-wash: #ffc85c24;
+
+  /*
+    The one raised surface in the whole design: the chart tooltip, node
+    515:343. Read from Figma, exact.
+  */
+  --shadow-raised: 0 2px 6px #00000014;
+
+  /*
+    White text. Read from the Figma variable text-on-dark.
+    Used only on the darker orange. Never on --color-primary and never on
+    --color-secondary, because white on those fails the contrast rule.
+  */
+  --color-text-on-dark: #ffffff;
+
+  /* Radius. Read from the Figma variables, exact. */
+  --radius-tag: 4px;
+  --radius-control: 6px;
+  --radius-card: 8px;
+  --radius-surface: 12px;
+
+  /* Border width. Read from the Figma variable stroke/hairline. */
+  --border-hairline: 1px;
+  /* The sidebar divider is the one 2px line in the design. */
+  --border-divider: 2px;
+
+  /* Type family. Read from Figma Dev Mode on the welcome card. */
+  --font-sans: var(--font-manrope), system-ui, sans-serif;
+
+  /* Type sizes. All verified in Figma Dev Mode on the node that uses them. */
+  --text-note: 11px;
+  --text-eyebrow: 12px;
+  --text-chip: 12px;
+  --text-nav: 13px;
+  /*
+    The same 13px step as a nav row, named apart because it is a different
+    job: a file name in the files added card, and the note under the progress
+    bar. Verified on nodes 453:224 and 453:288.
+  */
+  --text-detail: 13px;
+  --text-sm: 14px;
+  --text-step-title: 15px;
+  --text-page-subtitle: 15px;
+  --text-base: 16px;
+  /*
+    The game name on a saved games row. Verified on node 452:287, which is
+    the one place in Version 5 that uses this step.
+  */
+  --text-game-title: 17px;
+  /* The heading inside the processing card. Verified on node 453:284. */
+  --text-panel-title: 18px;
+  --text-card-title: 24px;
+  /* Page title verified on node 452:227. */
+  --text-page-title: 22px;
+  --text-section: 16px;
+  /*
+    The big number on a result slot. Step 2 estimated 30 from a rendered
+    frame. The Figma component itself, node 451:223, says 28, so 28 it is.
+  */
+  --text-metric: 28px;
+  /* The smaller number on an outcome slot. Verified on node 482:354. */
+  --text-metric-small: 22px;
+
+  /* Type weights, as used in Figma. */
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* Line height. Verified as 1.4 throughout the welcome card. */
+  --leading: 1.4;
+
+  /*
+    Spacing. A 4px scale.
+    The wireframe itself is not on a strict scale (it mixes 6, 10, 13, 18, 25).
+    We normalise layout spacing to this scale and accept one to three pixels
+    of drift from Figma.
+  */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  /*
+    Control padding and fixed element sizes, read from the Figma components,
+    exact. These are deliberately not snapped to the 4px scale: they decide how
+    a control looks at every place it is used, so a two pixel change would be
+    visible on every screen.
+  */
+  --pad-button: 9px 14px;
+  --pad-tab: 8px 12px;
+  --pad-chip: 4px 10px;
+  --pad-tag: 4px 8px;
+  --pad-callout: 14px 16px;
+  --pad-note: 12px 16px;
+  --pad-steps: 18px 20px;
+  /*
+    The gap between a small square and the label beside it. Used by the step
+    rows and by the file rows, which Figma draws with the same rhythm.
+  */
+  --gap-row: 10px;
+  /*
+    The processing card sets its own vertical rhythm at 14px. Snapping it to
+    12 or 16 would move the progress bar six or eight pixels against the
+    frame, so this one stays exact. Node 453:283.
+  */
+  --gap-card: 14px;
+  /* The vertical rhythm inside a results panel card, node 455:326. */
+  --gap-panel: 10px;
+  /*
+    The band a list row sits in. The files added rows use it to keep the
+    Remove buttons clear of each other, node 453:222, and the run detail rows
+    use the same six pixels, node 455:362.
+  */
+  --pad-row-band: 6px;
+  /* The result slots and the panel cards on the results screen, node 455:212. */
+  --pad-panel: 16px 20px;
+  /* The three small outcome slots, node 482:352. */
+  --pad-slot-small: 10px 14px;
+  /* The playtime range table, node 455:289, and the band each row sits in. */
+  --pad-table: 12px 16px;
+  --pad-table-row: 10px;
+  /* The chart tooltip, node 515:343. */
+  --pad-tooltip: 10px 12px;
+  /* Two pixels. The tooltip lines and the outcome slots, nodes 515:343 and 482:352. */
+  --gap-tight: 2px;
+  --size-logo-width: 150px;
+  --size-logo-height: 75px;
+  --size-icon-tile: 24px;
+  /* The file type tile on the files added card, node 453:223. */
+  --size-icon-tile-medium: 32px;
+  /* The big placeholder tile on the dropzone and the game rows. */
+  --size-icon-tile-large: 56px;
+  --size-dropzone-height: 260px;
+  --size-step-number: 26px;
+  /* The progress bar track on the processing screen, node 453:286. */
+  --size-progress-height: 10px;
+  /*
+    The little upright bar. Three things use it at three heights: the active
+    nav row (22, node 450:241), the accent on a result slot (28, node
+    476:310) and the fair share rows on the outcome view (16, node 482:365).
+    One width and one radius, named for the shape rather than for the first
+    screen that happened to use it.
+  */
+  --size-marker-width: 3px;
+  --radius-marker: 2px;
+  --size-marker-nav: 22px;
+  --size-marker-accent: 28px;
+  --size-marker-row: 16px;
+  /* The bullet on the assumptions list, node 455:329. */
+  --size-bullet: 8px;
+
+  /* Layout. Measured from the Version 5 frames, which are 1366 by 768. */
+  --layout-width: 1366px;
+  --layout-height: 768px;
+  --sidebar-width: 256px;
+  --main-padding: 32px;
+  --column-gap: 20px;
+  /*
+    The right panel. Home Empty and Home With Game both use 330. The
+    processing frame uses 320, which is the odd one out and is 10px off
+    here. Revisit at step 7 if it reads wrong on that screen.
+  */
+  --column-right: 330px;
+  /* Content width inside Main on the 1366 frames: 1110 less 32 each side. */
+  --layout-content-width: 1046px;
+  /* The welcome card, node 452:195. */
+  --width-welcome-card: 760px;
+  /* Figma sets the body of the plain note to this measure, node 452:241. */
+  --measure-note: 560px;
+}

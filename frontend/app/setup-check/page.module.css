@@ -1,0 +1,112 @@
+.page {
+  max-width: var(--layout-width);
+  padding: var(--space-10);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.eyebrow {
+  font-size: var(--text-eyebrow);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.title {
+  font-size: var(--text-card-title);
+  font-weight: var(--weight-semibold);
+}
+
+.lead {
+  font-size: var(--text-base);
+  max-width: 680px;
+}
+
+.card {
+  background: var(--color-surface);
+  border: var(--border-hairline) solid var(--color-border);
+  border-radius: var(--radius-surface);
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 760px;
+}
+
+.cardTitle {
+  font-size: var(--text-section);
+  font-weight: var(--weight-bold);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.swatch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-eyebrow);
+  color: var(--color-text-secondary);
+}
+
+.chip {
+  width: 104px;
+  height: 40px;
+  border-radius: var(--radius-control);
+  border: var(--border-hairline) solid var(--color-border-strong);
+}
+
+.metrics {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.metric {
+  flex: 1;
+  border: var(--border-hairline) solid var(--color-border);
+  border-left: 3px solid var(--color-primary);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.metricLabel {
+  font-size: var(--text-sm);
+}
+
+.metricValue {
+  font-size: var(--text-metric);
+  font-weight: var(--weight-semibold);
+}
+
+.metricNote {
+  font-size: var(--text-eyebrow);
+  color: var(--color-text-secondary);
+}
+
+.callout {
+  background: var(--color-secondary-tint);
+  border: var(--border-hairline) solid var(--color-border-strong);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+  font-size: var(--text-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.list {
+  margin: 0;
+  padding-left: var(--space-5);
+  font-size: var(--text-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}

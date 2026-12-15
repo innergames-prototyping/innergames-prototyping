@@ -1,0 +1,71 @@
+@import "../styles/tokens.css";
+
+/* A small reset. Only what this app needs. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+
+/* The keyboard focus ring. One rule, so every control gets a visible focus. */
+:focus-visible {
+  outline: 2px solid var(--color-primary-strong);
+  outline-offset: 2px;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/*
+  The one global utility class in the app.
+
+  Text that only a screen reader should get. It is used where the screen
+  already makes something obvious by position but a screen reader would hear
+  the same word three times, for example three buttons that all read
+  "Remove". The hidden part says which file each one removes.
+
+  clip-path rather than display:none, because display:none is not read out
+  at all, which would defeat the point.
+*/
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}

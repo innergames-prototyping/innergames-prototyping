@@ -1,0 +1,35 @@
+{
+  "name": "frontend",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "check:api": "node scripts/check-api.mjs",
+    "check:import": "node scripts/check-import.mjs",
+    "check:results": "node scripts/check-results.mjs",
+    "check:saved-games": "node scripts/check-saved-games.mjs",
+    "check:paths": "node scripts/check-paths.mjs",
+    "check:a11y": "node scripts/check-a11y.mjs",
+    "check:contrast": "node scripts/check-contrast.mjs",
+    "stub-backend": "node scripts/stub-backend.mjs",
+    "check:live": "node scripts/check-live.mjs"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.1",
+    "playwright": "^1.65.2",
+    "typescript": "^5"
+  }
+}
