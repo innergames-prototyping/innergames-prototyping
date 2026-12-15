@@ -3,6 +3,7 @@
  * Calls in a row become one line: the files it wrote, or the commands it ran.
  */
 import type { RunEvent, RunStatus } from '../../api/types';
+import { readToolCall } from './toolCall';
 
 export type Actor = 'ai' | 'readers' | 'tool' | 'you';
 
@@ -27,7 +28,8 @@ export type AnalysisParts = {
 };
 
 type Group = 'files' | 'commands';
-type Draft = AnalysisLine & { group?: Group; items?: string[] };
+type Command = { words?: string; raw?: string };
+type Draft = AnalysisLine & { group?: Group; items?: string[]; commands?: Command[] };
 
 const SHORT_TEXT = 160;
 
@@ -71,6 +73,7 @@ export function analysisLines(events: RunEvent[]): AnalysisLine[] {
     if (draft === null) continue;
     if (draft.group !== undefined && last?.group === draft.group) {
       last.items = [...(last.items ?? []), ...(draft.items ?? [])];
+      last.commands = [...(last.commands ?? []), ...(draft.commands ?? [])];
     } else {
       drafts.push(draft);
     }
@@ -106,19 +109,19 @@ function said(at: string, text: string): Draft {
   return { at, actor: 'ai', text: shown, detail: { label: 'Show all', text } };
 }
 
-/** An event of a tool call reads `<tool> <what it does>`. */
-function toolCall(at: string, text: string): Draft {
-  const [tool = '', ...rest] = text.split(' ');
-  const what = rest.join(' ');
-  if (tool === 'Write' || tool === 'Edit') {
-    const name = what.split('/').at(-1) ?? what;
-    return { at, actor: 'tool', text: '', group: 'files', items: [name] };
+/** A tool call in words. A call that says nothing, such as a handback, has no line. */
+function toolCall(at: string, text: string): Draft | null {
+  const call = readToolCall(text);
+  if (call.tool === 'Write' || call.tool === 'Edit') {
+    return { at, actor: 'tool', text: '', group: 'files', items: [call.file ?? 'a file'] };
   }
-  return { at, actor: 'tool', text: '', group: 'commands', items: [what || text] };
+  const words = call.words ?? (call.file === undefined ? undefined : `${call.tool} ${call.file}`);
+  if (words === undefined && call.raw === undefined) return null;
+  return { at, actor: 'tool', text: '', group: 'commands', commands: [{ words, raw: call.raw }] };
 }
 
 function finish(draft: Draft): AnalysisLine {
-  const { group, items = [], ...line } = draft;
+  const { group, items = [], commands = [], ...line } = draft;
   if (group === 'files') {
     const count = items.length;
     return {
@@ -127,13 +130,22 @@ function finish(draft: Draft): AnalysisLine {
       files: items,
     };
   }
-  if (group === 'commands' && items.length === 1) return { ...line, text: capital(items[0] ?? '') };
-  if (group === 'commands') {
-    const text = `Ran ${String(items.length)} commands`;
-    return { ...line, text, detail: { label: 'Technical detail', text: items.join('\n') } };
-  }
+  if (group === 'commands') return { ...line, ...commandWords(commands) };
   return line;
 }
+
+/** One command says what it does; raw shell text only ever goes under "Technical detail". */
+function commandWords(commands: Command[]): Pick<AnalysisLine, 'text' | 'detail'> {
+  const [only] = commands;
+  if (commands.length === 1 && only !== undefined) {
+    const detail = only.raw === undefined ? undefined : technical(only.raw);
+    return { text: only.words === undefined ? 'Ran a command' : capital(only.words), detail };
+  }
+  const listed = commands.map((command) => command.words ?? command.raw ?? '').join('\n');
+  return { text: `Ran ${String(commands.length)} commands`, detail: technical(listed) };
+}
+
+const technical = (text: string) => ({ label: 'Technical detail', text });
 
 /** `repair 1/2: M7, H7` as `Repair 1 of 2: fixing the failed checks M7, H7`. */
 function repairWords(text: string): string {
