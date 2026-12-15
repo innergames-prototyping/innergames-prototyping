@@ -8,6 +8,7 @@ import { RUN_ID, sampleComponents, sampleEvent, sampleRun } from '../../test/sam
 import { sampleActivity, sampleRounds } from './sampleActivity';
 
 const RUN = `/api/v1/runs/${RUN_ID}`;
+const MOMENT_AT = '2026-12-11T13:20:00Z';
 const READING: Partial<RunStatus> = {
   state: 'running',
   phase: 'extraction',
@@ -181,6 +182,32 @@ describe('a run that waits or ended', () => {
     expect(screen.getByText('The engine plays a full game.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '✓You checked the pieces' })).toBeInTheDocument();
     expect(await screen.findByText(/pieces in 2 kinds, and the rules text/)).toBeInTheDocument();
+  });
+
+  it('lists the kinds of the component list when no piece was cut out of the files', async () => {
+    const components = {
+      ...sampleComponents,
+      components: {
+        game: { title: 'Test Game' },
+        component_kinds: [
+          { id: 'die', name: 'Die' },
+          { id: 'card', name: 'Event Card' },
+        ],
+        components: [
+          { kind: 'card', count: 12 },
+          { kind: 'card', count: 3 },
+          { kind: 'die', count: 2 },
+        ],
+      },
+    };
+    const results = [{ path: 'results/components.json', at: MOMENT_AT, size: 1, entries: 3 }];
+    openRun({
+      activity: sampleActivity({ state: 'done', rounds: sampleRounds(6), kinds: [], results }),
+      more: { [`${RUN}/components`]: components },
+    });
+
+    expect(await screen.findByText('17 pieces in 2 kinds, and the rules text')).toBeInTheDocument();
+    expect(screen.getByText('Die 2 · Event Card 15')).toBeInTheDocument();
   });
 
   it('simulates a failed run again on its reading', async () => {
