@@ -1,0 +1,66 @@
+/*
+ * The play-time chart draws the shapes of the .range-* classes of components.css in SVG. The data
+ * gives the x and the width of each shape; the rest comes from the tokens here.
+ */
+
+.range-row[tabindex] {
+  border-radius: var(--radius-small);
+}
+.range-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.range-svg-band {
+  y: 0;
+  height: 100%;
+  fill: var(--color-cream);
+}
+.range-svg-edge {
+  stroke: var(--color-orange-dark);
+  stroke-width: var(--border-width);
+  stroke-dasharray: var(--space-1);
+}
+.range-svg-target {
+  y: calc(-1 * var(--space-1));
+  width: var(--border-width-strong);
+  height: calc(100% + 2 * var(--space-1));
+  fill: var(--color-text);
+}
+.range-svg-bar {
+  y: calc((var(--range-height) - var(--space-4)) / 2);
+  height: var(--space-4);
+  rx: var(--radius-small);
+  fill: var(--color-yellow);
+  stroke: var(--color-border-strong);
+  stroke-width: var(--border-width);
+}
+.range-row.is-current .range-svg-bar {
+  stroke: var(--color-text);
+}
+.range-svg-median {
+  y: var(--space-1);
+  width: var(--space-2);
+  height: calc(100% - 2 * var(--space-1));
+  rx: var(--radius-small);
+  transform: translateX(calc(var(--space-2) / -2));
+  fill: var(--color-orange);
+  stroke: var(--color-orange-dark);
+  stroke-width: var(--border-width);
+}
+
+/* The values of a row on hover and on focus, above the middle game. */
+.range-tip {
+  position: absolute;
+  bottom: calc(100% + var(--space-1));
+  left: 50%;
+  z-index: 1;
+  display: grid;
+  transform: translateX(-50%);
+  padding: var(--space-1) var(--space-2);
+  background: var(--color-white);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-small);
+  white-space: nowrap;
+}
