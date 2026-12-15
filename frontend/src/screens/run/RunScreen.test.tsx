@@ -89,6 +89,18 @@ describe('a run that reads its files', () => {
     expect(screen.getByRole('button', { name: 'Stop the run' })).toBeInTheDocument();
   });
 
+  it('keeps asking for the activity while the reading has no rounds yet', async () => {
+    let calls = 0;
+    const activity = () => {
+      calls += 1;
+      return calls === 1 ? sampleActivity({ rounds: [], log: [] }) : sampleActivity();
+    };
+    openRun({ run: READING, activity });
+
+    expect(await screen.findByText('Round 3 of 5', {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(calls).toBeGreaterThan(1);
+  });
+
   it('keeps its state and buttons when the activity cannot be loaded', async () => {
     openRun({ run: READING, activity: apiError(500, 'session.jsonl is broken') });
 

@@ -56,7 +56,7 @@ export function DesignGrid({ designs, withOutcome, withCount, limit }: DesignGri
           <Piece
             key={design.id}
             image={design.image}
-            caption={design.title ?? 'Not read yet'}
+            caption={design.title ?? (withOutcome ? 'Not read yet' : undefined)}
             count={withCount ? design.copies : undefined}
             className={withOutcome ? STATE_CLASS[design.state] : undefined}
           />
