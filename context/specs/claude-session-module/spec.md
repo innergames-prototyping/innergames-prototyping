@@ -44,7 +44,7 @@ Constraints:
 - #176 does not wait for #182. `run/` does not exist yet, so `extraction/run_phases.py` catches `SessionError`.
 - `CostRecord.cost_usd` is a `float`. A `null` in `work/proposal.json` makes the run's save fail, and after that no new run starts. The type changes together with the cost, in a later PR (choice 3).
 - Nothing outside `backend/` reads `analysis_cost_usd`; its change to `float | None` is decided in ADR 0015.
-- Overlapping open PRs: #204 (`skill.py`, `run_phases.py`, `guard.py`, `analysis/__main__.py`), #201 (`skill.py`, `__main__.py`, `runs.py`), #208 (`run_phases.py`), #199 and #161 (tests). Build after they are merged, or rebase on each.
+- Overlapping open PRs: #201 (`skill.py`, `__main__.py`, `runs.py`), #199 and #161 (tests). Build after they are merged, or rebase on each.
 
 Decisions: [0015](../../decisions/0015-one-claude-session-module.md), [0011](../../decisions/0011-module-boundaries.md), [0012](../../decisions/0012-tests-use-recorded-llm-responses.md) (0015 replaces its `query` seam).
 
@@ -71,7 +71,7 @@ Choices for this story (1, 2 and 4 change ADR 0015, which this branch updates):
    Check: `uv run pytest tests/test_analysis_session.py tests/test_repair_rounds.py tests/test_checkpoints.py` without a `query` monkeypatch; the option tests still assert the same fields; a new test for an error result that keeps its reason and cost.
 5. [ ] Task: move the extraction session to the module.
    Check: `uv run pytest tests/test_skill.py tests/test_claude.py` without a `query` monkeypatch; the option tests still assert the same fields.
-6. [ ] Task: make an unknown analysis cost `None` in `AnalysisResult`, `RunStatus.analysis_cost_usd`, `_record_session` and the print in `analysis/__main__.py`. `_record_session` stores the latest reported total and keeps the larger one when a round reports less, as #208 does with `max()`. If #208 is merged first, keep its tests and add the `None` rule.
+6. [ ] Task: make an unknown analysis cost `None` in `AnalysisResult`, `RunStatus.analysis_cost_usd`, `_record_session` and the print in `analysis/__main__.py`. `_record_session` stores the latest reported total and keeps the larger one when a round reports less, as #208 does with `max()`. #208 is merged: keep its tests and add the `None` rule.
    Check: a last round without a cost, or one that raises `SessionError`, gives `analysis_cost_usd: null` in `run.json`.
 7. [ ] Task: add the recording setting, off by default.
    Check: a replay test per kind reads a hand-built file in the recorded format in `backend/tests/streams/`; a test shows that a recording keeps only what the module reads and cuts tool inputs at 500 characters.
