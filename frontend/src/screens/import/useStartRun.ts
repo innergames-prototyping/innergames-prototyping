@@ -5,7 +5,7 @@ import { ApiError } from '../../api/request';
 import { startRun } from '../../api/runs';
 import type { Checkpoint } from '../../api/types';
 import { paths } from '../../app/paths';
-import { findBusyRun, useIsStillRunning, type BusyRun } from './busyRun';
+import { findBusyRun, useWhenBusyRunEnds, type BusyRun } from './busyRun';
 
 /** Why a start failed. `busy` is the run that keeps it from starting, after a 409. */
 export type StartFailure = { error: unknown; busy?: BusyRun };
@@ -17,7 +17,7 @@ export type StartRun = {
   failure?: StartFailure;
   /** The busy run still runs: a start would get a 409 again. */
   isBlocked: boolean;
-  /** Forgets the failure, when the files change. */
+  /** Forgets the failure, when the files change. A busy run still blocks the start. */
   clear: () => void;
 };
 
@@ -25,7 +25,9 @@ export function useStartRun(): StartRun {
   const navigate = useNavigate();
   const [isStarting, setIsStarting] = useState(false);
   const [failure, setFailure] = useState<StartFailure>();
-  const isBlocked = useIsStillRunning(failure?.busy);
+  useWhenBusyRunEnds(failure?.busy, () => {
+    setFailure(undefined);
+  });
 
   async function start(files: File[], verify: Checkpoint[]) {
     setIsStarting(true);
@@ -45,9 +47,9 @@ export function useStartRun(): StartRun {
     start,
     isStarting,
     failure,
-    isBlocked,
+    isBlocked: failure?.busy !== undefined,
     clear: () => {
-      setFailure(undefined);
+      setFailure((current) => (current?.busy === undefined ? undefined : current));
     },
   };
 }

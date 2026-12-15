@@ -1,5 +1,5 @@
 /** The run that keeps a new one from starting: the backend works on one game at a time. */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { getComponents, getRun, listRuns } from '../../api/runs';
 import type { RunStatus } from '../../api/types';
 import { gameName } from '../../run/runFacts';
@@ -20,9 +20,10 @@ export async function findBusyRun(): Promise<BusyRun | undefined> {
   }
 }
 
-/** Whether `busy` still runs. It turns false once the run waits or ended. */
-export function useIsStillRunning(busy: BusyRun | undefined): boolean {
-  const [endedId, setEndedId] = useState<string>();
+/** Calls `onEnded` once `busy` no longer runs: it waits or ended, so a run can start. */
+export function useWhenBusyRunEnds(busy: BusyRun | undefined, onEnded: () => void): void {
+  const ended = useRef(onEnded);
+  ended.current = onEnded;
 
   useEffect(() => {
     if (busy === undefined) return;
@@ -30,7 +31,7 @@ export function useIsStillRunning(busy: BusyRun | undefined): boolean {
     const timer = setInterval(() => {
       getRun(busy.id, controller.signal)
         .then((run) => {
-          if (run.state !== 'running') setEndedId(busy.id);
+          if (run.state !== 'running') ended.current();
         })
         // A failed check stays busy: the next one asks again.
         .catch(() => undefined);
@@ -40,8 +41,6 @@ export function useIsStillRunning(busy: BusyRun | undefined): boolean {
       controller.abort();
     };
   }, [busy]);
-
-  return busy !== undefined && endedId !== busy.id;
 }
 
 /** The title in the run's component file, when its files are read. */

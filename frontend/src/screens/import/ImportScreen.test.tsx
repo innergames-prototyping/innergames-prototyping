@@ -80,6 +80,27 @@ describe('Import a game', () => {
     expect(within(filesAdded()).getByText('Dropped.pdf')).toBeInTheDocument();
   });
 
+  it('takes a dropped item without an entry as a file', async () => {
+    mockApi({});
+    renderRoute('/import');
+    const item = { kind: 'file', getAsFile: () => pdf('Made by a page.pdf') };
+
+    fireEvent.drop(screen.getByText('Drag game files here'), {
+      dataTransfer: { files: [], items: [item] },
+    });
+
+    expect(await screen.findByText('Made by a page.pdf')).toBeInTheDocument();
+  });
+
+  it('keeps a drop next to the drop zone from opening the file in the tab', () => {
+    mockApi({});
+    renderRoute('/import');
+
+    const isKept = !fireEvent.drop(screen.getByRole('heading', { name: 'Import a game' }));
+
+    expect(isKept).toBe(true);
+  });
+
   it('says per file why it is refused, and starts when they are removed', async () => {
     mockApi({});
     renderRoute('/import');
@@ -206,9 +227,14 @@ describe('Import a game', () => {
     );
     expect(startButton()).toBeDisabled();
 
+    await addFiles(pdf('Cards.pdf'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Another game is being read');
+    expect(startButton()).toBeDisabled();
+
     busyState = 'done';
     await act(() => vi.advanceTimersByTimeAsync(5_000));
 
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(startButton()).toBeEnabled();
   });
 
