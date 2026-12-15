@@ -1,10 +1,12 @@
 import { LoadingState } from '../../components/LoadingState';
+import { ResultCardsLoading } from './ResultCardsLoading';
 
 /** The results while the headline loads, as on "Results, loading". */
 export function ResultsLoading() {
   return (
     <div className="cols">
       <div className="stack">
+        <ResultCardsLoading />
         <LoadingState label="Loading the review" />
       </div>
       <div className="stack">
