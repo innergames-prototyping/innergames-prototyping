@@ -68,7 +68,6 @@ async function sentFiles(request: ApiRequest | undefined): Promise<Record<string
 
 async function openFireExit(user: ReturnType<typeof userEvent.setup>) {
   const roomCards = await screen.findByRole('region', { name: 'Room Card' });
-  await user.click(screen.getByRole('button', { name: 'and 6 more room cards' }));
   await user.click(within(roomCards).getByRole('button', { name: 'Edit Fire Exit Card' }));
   return roomCards;
 }
@@ -108,7 +107,8 @@ describe('checkpoint A, the pieces', () => {
     expect(lookFirst.parentElement).toHaveTextContent(
       'Fire Exit CardReaders disagreed on the name',
     );
-    await userEvent.click(screen.getByRole('button', { name: 'and 6 more room cards' }));
+    // The disputed piece is the 11th room card, but it stays in view.
+    expect(screen.getByRole('button', { name: 'and 5 more room cards' })).toBeVisible();
     const fireExit = screen.getByRole('button', { name: 'Edit Fire Exit Card' }).closest('tr');
     expect(fireExit).toHaveTextContent('Fire Exit CardReaders disagreed');
   });

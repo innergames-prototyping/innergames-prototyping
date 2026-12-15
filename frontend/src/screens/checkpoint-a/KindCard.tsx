@@ -4,17 +4,19 @@ import { Button } from '../../components/Button';
 import { Table, type Column } from '../../components/Table';
 import { countWords, fieldLabel, type Component, type ComponentKind } from './fieldWords';
 import { PieceEditor } from './PieceEditor';
-import type { PieceDraft } from './piecesDraft';
+import { isChanged, type PieceDraft } from './piecesDraft';
 import { PieceRow } from './PieceRow';
-import { designOf } from './readingLinks';
+import { designOf, isDisputed } from './readingLinks';
 import type { CheckpointDraft } from './useCheckpointDraft';
+
+type ShownPiece = PieceDraft & { current: Component };
 
 /** Rows shown before "and N more". */
 const ROWS_SHOWN = 5;
 
 type KindCardProps = {
   kind: ComponentKind;
-  pieces: (PieceDraft & { current: Component })[];
+  pieces: ShownPiece[];
   feed: ActivityFeed | null;
   draft: CheckpointDraft;
 };
@@ -25,7 +27,7 @@ export function KindCard({ kind, pieces, feed, draft }: KindCardProps) {
   const editingKey = draft.editing?.key;
   const shown = pieces.filter(
     (piece, index) =>
-      isAllShown || index < ROWS_SHOWN || piece.original === null || piece.key === editingKey,
+      isAllShown || index < ROWS_SHOWN || piece.key === editingKey || needsLook(piece, feed),
   );
   const hidden = pieces.length - shown.length;
   return (
@@ -54,6 +56,11 @@ export function KindCard({ kind, pieces, feed, draft }: KindCardProps) {
       )}
     </>
   );
+}
+
+/** An added, changed or disputed piece stays in view, wherever it is in the file. */
+function needsLook(piece: ShownPiece, feed: ActivityFeed | null): boolean {
+  return isChanged(piece) || isDisputed(feed, designOf(feed, piece.original ?? piece.current));
 }
 
 function columnsOf(kind: ComponentKind): Column[] {
