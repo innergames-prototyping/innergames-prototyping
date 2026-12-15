@@ -2,6 +2,7 @@ import { Chip } from '../../components/Chip';
 import type { AnalysisLine, AnalysisPart } from './analysisLog';
 import { Chapter, chapterTime } from './Chapter';
 import { LogItem, LogList } from './LogItem';
+import { SaidText } from './SaidText';
 
 type AnalysisChapterProps = {
   title: string;
@@ -35,7 +36,7 @@ export function AnalysisChapter({ title, number, part, isCurrent }: AnalysisChap
 function AnalysisLineItem({ line }: { line: AnalysisLine }) {
   return (
     <LogItem at={line.at} actor={line.actor}>
-      <p className={line.actor === 'ai' ? 'say' : undefined}>{line.text}</p>
+      {line.actor === 'ai' ? <SaidText text={line.text} /> : <p>{line.text}</p>}
       {line.files && (
         <div className="row gap-2">
           {line.files.map((file, index) => (

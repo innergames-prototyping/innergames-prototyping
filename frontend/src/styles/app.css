@@ -63,7 +63,8 @@ dialog.dialog::backdrop {
   list-style: decimal;
   padding-left: var(--space-5);
 }
-.markdown code {
+.markdown code,
+.say code {
   font-family: var(--font-mono);
   font-size: var(--font-size-sm);
 }

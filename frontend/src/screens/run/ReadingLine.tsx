@@ -5,6 +5,7 @@ import { LogItem } from './LogItem';
 import type { LogLine } from './logbook';
 import { DesignGrid, OutcomeKey, Piece } from './Pieces';
 import { pictureCaption, resultChip, shownValue } from './readingWords';
+import { SaidText } from './SaidText';
 
 /** The designs a line of grouping shows; the rest is a count. */
 const GROUP_LIMIT = 10;
@@ -43,7 +44,11 @@ function EntryLine({ entry, activity }: { entry: LogEntry; activity: ActivityFee
     .join('\n');
   return (
     <LogItem at={entry.at} actor={entry.actor}>
-      <p className={entry.kind === 'message' ? 'say' : undefined}>{entry.result || entry.text}</p>
+      {entry.kind === 'message' ? (
+        <SaidText text={entry.result || entry.text} />
+      ) : (
+        <p>{entry.result || entry.text}</p>
+      )}
       <EntryPictures entry={entry} activity={activity} />
       {detail !== '' && <TechnicalDetail detail={detail} />}
     </LogItem>
