@@ -70,12 +70,13 @@ function TimeLeft({ activity }: { activity: ActivityFeed }) {
 
 /** `15 min so far · $0.94 for the readers so far · 14 of 40 designs and 9 of 23 rules blocks read` */
 function soFarWords({ moment, cost, counts }: ActivityFeed): string {
+  // A count that could not be read is left out: unknown is not 0.
   const read = [
-    counts.designs
-      ? `${String(counts.designs_read ?? 0)} of ${String(counts.designs)} designs`
+    counts.designs && counts.designs_read !== null
+      ? `${String(counts.designs_read)} of ${String(counts.designs)} designs`
       : '',
-    counts.regions
-      ? `${String(counts.regions_read ?? 0)} of ${String(counts.regions)} rules blocks`
+    counts.regions && counts.regions_read !== null
+      ? `${String(counts.regions_read)} of ${String(counts.regions)} rules blocks`
       : '',
   ].filter(Boolean);
   return [

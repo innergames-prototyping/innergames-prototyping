@@ -1,9 +1,8 @@
 import type { ActivityFeed, RunEvent, RunStatus } from '../../api/types';
 import type { Loaded } from '../../api/useLoad';
-import { Button } from '../../components/Button';
-import { CaveatBox } from '../../components/CaveatBox';
+import { describeError } from '../../api/errorWords';
+import { ErrorState } from '../../components/ErrorState';
 import { LoadingState } from '../../components/LoadingState';
-import { TechnicalDetail } from '../../components/TechnicalDetail';
 import { runSteps } from '../../run/runSteps';
 import { AnalysisChapter } from './AnalysisChapter';
 import { analysisParts } from './analysisLog';
@@ -81,20 +80,5 @@ type ActivityErrorProps = { error: unknown; onRetry?: () => void };
 
 /** The run is shown without the reading when its activity cannot be loaded. */
 function ActivityError({ error, onRetry }: ActivityErrorProps) {
-  const detail = error instanceof Error ? error.message : String(error);
-  return (
-    <CaveatBox
-      title="The Logbook of the reading could not be loaded"
-      isAlert
-      actions={onRetry && <Button onClick={onRetry}>Try again</Button>}
-    >
-      <p>
-        This does not change the run. Try again; if it stays like this, send the technical detail to
-        the team.
-      </p>
-      <div className="mt-2">
-        <TechnicalDetail detail={detail} />
-      </div>
-    </CaveatBox>
-  );
+  return <ErrorState words={describeError(error, { call: 'activity' })} onRetry={onRetry} />;
 }

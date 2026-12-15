@@ -15,7 +15,8 @@ export type ErrorWords = {
 };
 
 /** What the screen asked the API for. */
-export type ApiCall = 'run' | 'startRun' | 'startAnalysis' | 'continue' | 'replay' | 'result';
+export type ApiCall =
+  'run' | 'activity' | 'startRun' | 'startAnalysis' | 'continue' | 'replay' | 'result';
 
 export type ErrorContext = {
   call: ApiCall;
@@ -35,6 +36,14 @@ const UNREACHABLE: ErrorWords = {
 const BAD_RESULT: ErrorWords = {
   title: 'This review could not be opened',
   text: 'The run finished, but its result file is not in the shape InnerGames expects. Try again in a minute; if it stays like this, send the technical detail to the team.',
+};
+
+/** The words for a status the table does not name, when the call has its own. */
+const OTHER_STATUS: Partial<Record<ApiCall, ErrorWords>> = {
+  activity: {
+    title: 'The Logbook of the reading could not be loaded',
+    text: 'This does not change the run. Try again; if it stays like this, send the technical detail to the team.',
+  },
 };
 
 const WORDS: Partial<Record<`${ApiCall} ${number}`, ErrorWords>> = {
@@ -85,7 +94,7 @@ export function describeError(error: unknown, context: ErrorContext = { call: 'r
   if (error.status === 409 && (call === 'startRun' || call === 'startAnalysis')) {
     return { ...describeBusy(context.busyGame, context.busyStarted), detail };
   }
-  const words = WORDS[`${call} ${error.status}`];
+  const words = WORDS[`${call} ${error.status}`] ?? OTHER_STATUS[call];
   return words ? { ...words, detail } : unknownError(detail);
 }
 

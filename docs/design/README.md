@@ -283,6 +283,7 @@ The cancel dialog says what is kept in the same terms. A run that reuses a readi
 | 409 on `replay` | Run | A replay can start when the run has finished. |
 | 404 on a result | Results | Check the run's `state` first. Running or waiting: the review is not ready yet. Failed, cancelled or interrupted: show the run's ending instead. |
 | 500 on a result | Results | This review could not be opened; try again in a minute. |
+| Any other error on `activity` | Run | The Logbook of the reading could not be loaded; this does not change the run. Try again. |
 | `failed` | Run | The run stopped, in words for the step that failed, with `error` under "Technical detail". |
 | `interrupted` | Run | The run stopped when InnerGames was closed. |
 
