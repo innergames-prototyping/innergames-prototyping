@@ -141,7 +141,7 @@ The type is Manrope, read from the shapes of the letters in the image. The front
 
 #### Checkpoint A: the pieces
 
-`screens/checkpoint-a-pieces.html` · issue #93 · New. Kinds with their fields, pieces with counts, editing.
+`screens/checkpoint-a-pieces.html` · issue #93 · New. Kinds with their fields, pieces with counts, editing and removing a piece.
 
 ![Checkpoint A: the pieces](./screens/checkpoint-a-pieces.png)
 
