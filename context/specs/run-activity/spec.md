@@ -31,11 +31,11 @@ Success criteria:
 1. [x] Task: record the session's texts, tool calls and tool results, the subagent's included, in `work/session.jsonl`.
    Check: `backend/tests/test_session_log.py`, `backend/tests/test_skill.py`.
 2. [x] Task: read each source into its part, and report each part's state.
-   Check: `backend/tests/test_activity.py` (current layout, missing parts, half-written and non-JSON files, a changed config shape, an unknown check list).
+   Check: `backend/tests/test_activity.py` (current layout), `backend/tests/test_activity_parts.py` (missing parts, a file that goes away, half-written and non-JSON files, a changed config shape, an unknown check list).
 3. [x] Task: put the parts together into the activity, with rounds, log, counts, time left and cost.
    Check: `backend/tests/test_activity.py`, `backend/tests/test_activity_words.py`.
 4. [x] Task: add the route with `elapsed_s`, using the replay clock.
-   Check: `backend/tests/test_activity.py` (404, 409 while running, the replay moment, after the end).
+   Check: `backend/tests/test_activity_parts.py` (404, 409 while running, the replay moment, after the end).
 5. [x] Task: measure the call on copies of finished runs, and keep parsed files between calls.
    Check: a local script against a running backend; the numbers are in `docs/backend/pipeline-flow.md`.
 6. [x] Task: document the endpoint, its response and how it degrades.

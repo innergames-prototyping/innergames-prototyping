@@ -240,3 +240,20 @@ def record_session(run: RunFolder) -> None:
         {"command": f"{SCRIPT} assemble"},
         output="wrote work/components.json",
     )
+
+
+URL = f"/api/v1/runs/{RUN_ID}/activity"
+
+
+def activity(client, **query):
+    response = client.get(URL, params=query)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def by_id(entries, key="id"):
+    return {entry[key]: entry for entry in entries}
+
+
+def parts_of(body):
+    return {part["name"]: part for part in body["parts"]}
