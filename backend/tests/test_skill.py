@@ -11,13 +11,12 @@ import pytest
 from claude_agent_sdk import AssistantMessage, ResultError, ResultMessage, TextBlock, ToolUseBlock
 from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
 
-from app.claude import SessionExtras, isolated_options
+from app.claude import SessionExtras, describe_tool_call, isolated_options
 from app.extraction import skill
 from app.extraction.skill import (
     PROMPT,
     SKILL,
     SKILL_LINK,
-    describe,
     prepare,
     run_skill,
     session_options,
@@ -207,14 +206,14 @@ def test_the_session_starts_from_the_isolated_options(tmp_path):
     "name, args, text",
     [
         ("Bash", {"command": "x", "description": "Render PDFs"}, "Bash Render PDFs"),
-        ("Bash", {"command": "extract.py check"}, "Bash extract.py check"),
+        ("Bash", {"command": "extract.py check\nmore"}, "Bash $ extract.py check"),
         ("Read", {"file_path": "/runs/r1/work/skill/work/crops/d001/front.png"}, "Read front.png"),
         ("Agent", {"description": "Finish Rounds 4-5", "prompt": "..."}, "Agent Finish Rounds 4-5"),
         ("TodoWrite", {"todos": []}, "TodoWrite"),
     ],
 )
 def test_a_tool_call_is_described_in_a_few_words(name, args, text):
-    assert describe(ToolUseBlock(id="t1", name=name, input=args)) == text
+    assert describe_tool_call(ToolUseBlock(id="t1", name=name, input=args)) == text
 
 
 EXTRACT = f"{SKILL_LINK}/extract.py"

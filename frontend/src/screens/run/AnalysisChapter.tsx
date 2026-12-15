@@ -40,7 +40,9 @@ function AnalysisLineItem({ line }: { line: AnalysisLine }) {
         <div className="row gap-2">
           {line.files.map((file, index) => (
             <Chip key={`${file}-${String(index)}`} variant="plain">
-              {file}
+              <span className="chip-text" title={file}>
+                {file}
+              </span>
             </Chip>
           ))}
         </div>

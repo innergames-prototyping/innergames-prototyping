@@ -23,6 +23,44 @@ describe('the lines of the analysis', () => {
     expect(line?.text).toBe('Build the engine');
   });
 
+  it('read the tool calls of older runs, whose input is JSON and may be cut', () => {
+    const lines = analysisLines([
+      sampleEvent(1, 'tool_call', {
+        text: 'Bash {"command": "ls -la && cat start.md", "description": "List the folder"}',
+      }),
+      sampleEvent(2, 'text', { text: 'Now the engine.' }),
+      sampleEvent(3, 'tool_call', {
+        text: 'Write {"file_path": "/tmp/work/engine_dev.py", "content": "#!/usr/bin/env python3\\n\\"\\"\\"Ru',
+      }),
+      sampleEvent(4, 'text', { text: 'Patch it.' }),
+      sampleEvent(5, 'tool_call', {
+        text: 'Bash {"command": "cd /tmp/work && python3 - <<\'EOF\'\\nimport re\\ns = open(',
+      }),
+      sampleEvent(6, 'tool_call', { text: 'SubagentHandback' }),
+      sampleEvent(7, 'tool_call', { text: 'Bash {"description": "Cut \\u12", "command": "ls"}' }),
+    ]);
+
+    expect(lines.map((line) => line.text)).toEqual([
+      'List the folder',
+      'Now the engine.',
+      'Wrote 1 file',
+      'Patch it.',
+      'Ran 2 commands',
+    ]);
+    expect(lines[0]?.detail?.text).toBe('ls -la && cat start.md');
+    expect(lines[2]?.files).toEqual(['engine_dev.py']);
+    expect(lines[4]?.detail?.text).toContain('cd /tmp/work');
+    expect(lines[4]?.detail?.text.split('\n').at(-1)).toBe('ls');
+    expect(lines.every((line) => !line.text.includes('{'))).toBe(true);
+  });
+
+  it('never say a command without a description as the line', () => {
+    const [line] = analysisLines([sampleEvent(1, 'tool_call', { text: 'Bash $ cd /tmp && ls' })]);
+
+    expect(line?.text).toBe('Ran a command');
+    expect(line?.detail).toEqual({ label: 'Technical detail', text: 'cd /tmp && ls' });
+  });
+
   it('show the first line of a long text, with the rest behind "Show all"', () => {
     const text = '1,000 games at 4 players are done.\nBatch D5-4p: seed 400000';
     const [line] = analysisLines([sampleEvent(1, 'text', { text })]);

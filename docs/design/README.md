@@ -239,6 +239,8 @@ The type is Manrope, read from the shapes of the letters in the image. The front
 | Import | File rows show the name and size. Adds "Stop for me to check" with two choices. | A page count needs a PDF parser in the browser. `verify` on `POST /api/v1/runs` takes `A` and `B`; #93 and #11 need a way to turn them on. |
 | Preparing the review | Replaced by the run progress screens. | The stub had no data; the Logbook was chosen for the run. |
 | Saved games, filled | Each game lists its runs with their state. | #74. |
+| Saved games, empty | The drop zone and "Choose files" lead to Import a game; the zone says "Add your first game". | The files are added and checked on Import a game; Saved games does not start a run. |
+| Saved games, running run | "Reading the files" or "Simulating the game", without the round. | The round is in the activity of the run; the list has only `GET /runs`. |
 | Variant switch | Kept. Variant B is another run of the same game. | The base asks for a comparison between variants; the API has runs, but no link between the runs of one game (see below). Hide the switch while a game has one run. |
 | Onboarding | Kept as it is, "inside one lesson" included. | It is the pitch, not a figure: one lesson matches the 60-minute target at 4 players. |
 

@@ -27,7 +27,7 @@ from claude_agent_sdk import (
     query,
 )
 
-from ..claude import SessionExtras, isolated_options
+from ..claude import SessionExtras, describe_tool_call, isolated_options
 from ..guard import guard
 from ..json_types import JsonObject
 from .kit import (
@@ -217,7 +217,7 @@ def _log_blocks(message: AssistantMessage, session_log: _SessionLog) -> str:
     reply = ""
     for block in message.content:
         if isinstance(block, ToolUseBlock):
-            session_log.add("tool_call", f"{block.name} {json.dumps(block.input)[:300]}")
+            session_log.add("tool_call", describe_tool_call(block))
         elif isinstance(block, TextBlock) and block.text.strip():
             reply = block.text.strip()
             session_log.add("text", reply)
