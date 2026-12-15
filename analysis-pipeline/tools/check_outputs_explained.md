@@ -13,12 +13,20 @@ source, and the run is held to the same check it ran itself.
 - **M7:** names may start with a digit when the rulebook's name does (cards `1a`, `6_sided_dice`),
   and the baseline id `B0` may be declared in the `strategies` vocabulary.
 - **H7:** `summary.json → strategies` may list the baseline `B0`. In a game without scores
-  (every player's `score` null in the D8 records), `score_diff` must be `null`, strategy arms are
+  (every player's `score` null in the D8 records), `score_diff` keeps its object with `mean` and
+  `ci95` null, strategy arms are
   judged on the `win_diff_pp` CI, and reading arms have `significant` = `null`.
 - **P1:** a test or debug game of a D8 arm may use the D8 id form (`debug/v0/S1/3001`).
 - **S2 (new, WARN):** a D4, D5, D7 or D8 batch run again on a newer engine supersedes the older
   one. The older games stay in their files and the ledger (P1–P3 and the event checks still see
   them); S1, H4–H7 use the newest batch only.
+- **H0 (new):** `headline.json` has the shape of `00e_template_headline.json`, which is the shape
+  the backend loads. Objects stay objects and lists stay lists, with `null` inside for a figure
+  that could not be measured; text is text; the template's keys are there. A `ci95` may be `null`,
+  and so may a reading arm's `win_diff_pp`, as the backend allows. Before H0, 30 fields could be
+  written as a bare `null`, pass the check and still break the backend (review of #199). When H0
+  fails, the later headline checks report what they can instead of crashing the check.
+- **P3:** a seed of 0 is inside its ledger batch (from #215).
 - **M1b:** the check for operator files (RUN-END, RESEND) among the game material is gone: kit v5.3
   runs through the API only.
 - From kit v5.3's player counts and targets (PR #161): D4 and D7 at the largest player count in
@@ -130,12 +138,13 @@ each section, then run the check again.
 ### Section 8: headline.json
 | ID | Checks |
 |---|---|
+| **H0** | `headline.json` is an object in the shape of `00e_template_headline.json` (objects, lists, text and numbers where the template has them; `null` inside objects for unknown figures) |
 | H1 / **H1b** | Top-level keys exactly as in the template (v2 adds `timings`, `focus_items`); `schema` = `headline_v2` |
 | H2 / H3 | Player counts, targets, `games_executed` and final engine version match the manifest |
 | **H4** | Playtime and outcome per player count **recomputed from the D5 games**, and agreement with `summary.json`. Competitive: seat and role win shares. Cooperative: `team_success_share`, empty seat/role lists. Mode matches the records |
 | H5 | D4 single game and batch percentiles match the D4 records |
 | H6 | D7 before/after medians match; gaps found = fixed + unfixed |
-| **H7** | D8 arms match the per-game data; `summary.json` may list `B0`; `significant` agrees with the score CI (games without scores: the win CI, and `score_diff` null); score (and, for strategy arms, win or team-success) differences recomputed from pairs with the same seed and engine version |
+| **H7** | D8 arms match the per-game data; `summary.json` may list `B0`; `significant` agrees with the score CI (games without scores: the win CI, and `score_diff` with null values); score (and, for strategy arms, win or team-success) differences recomputed from pairs with the same seed and engine version |
 | **H8** | Interpretation ids and tags; at most 5 designer questions, ranked; cited arms exist; duration table rows declared in any vocabulary category, with a fixed `category` and `value_source` |
 | **H9** (new) | 1–3 focus items; each a declared name; `chosen_by` `input` or `run` with a reason; `outcome_metric` fits the outcome mode; every `spread` = largest − smallest option outcome |
 
@@ -170,18 +179,23 @@ tolerances are rounding only (minutes ±0.011, shares ±0.0025, points ±0.011, 
   because those files and fields didn't exist yet. That shows the contract changed, not that the
   runs broke it.
 
-## 8. How it was tested (2026-12-08) [C]
+## 8. How it was tested (2026-12-08, H0 and the seed fix 2026-12-15) [C]
 - **Five synthetic runs** written to contract v2.4, for 4–7 players (7,621 games each): raw
   competitive, extraction competitive and raw cooperative with a target and a tolerance, raw
-  competitive with a target but no tolerance, and with no target. All **PASSED**, 51 checks.
-- **74 cases**, one at a time (`tests/mutation_tests.py`): 64 earlier breakages (the operator-file
-  case is gone) plus 10 for v1.5. Five are allowed changes that must still pass: `B0` declared and
+  competitive with a target but no tolerance, and with no target. All **PASSED**.
+- **82 cases**, one at a time (`tests/mutation_tests.py`): 64 earlier breakages (the operator-file
+  case is gone), the seed-0 case from #215, 10 for v1.5 and 7 for H0 (a bare `null` for
+  `score_diff`, for a share object, for a list and for a text field, a key left out of a D8 arm,
+  a `null` `arm_id`, and an allowed `null` `ci95`). Five are allowed changes that must still pass: `B0` declared and
   listed in `summary.json`, names starting with a digit, test games named in the D8 form, a D5
   batch re-run on a newer engine, a game without scores. Five must fail: a name starting with
   `_`, `B0` as a D8 arm in the headline, a test id with a made-up middle part, a D5 batch
   duplicated on the same engine, `score_diff` filled in for a game without scores. **Every
   breakage caught, every allowed change passes.** Validator 1.4.1 fails all five allowed changes,
   on the same check ids as the real runs below.
+- **H0 against the backend:** every field of a passing headline set to `null`, and every key left
+  out, one at a time (310 cases): no case passes the check and then fails to load in the
+  backend's `Headline` model, and none makes the check crash.
 - **Ten real runs** (Run16–Run25, Sociality and Kansen Keren on kit v5.2, 30 Nov), events included:
 
   | Run | 1.4.1 | 1.5 |

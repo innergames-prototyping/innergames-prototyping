@@ -1,4 +1,4 @@
-# Kit v5.3: change list (draft, 2026-12-08)
+# Kit v5.3: change list (draft, 2026-12-08, updated 2026-12-15)
 
 Status: **draft, not frozen.** v5.2 is the current stable kit (its files are in git history).
 Labels in this draft: kit `v5.3-draft`, brief v5.3, output contract v2.4, output check 1.5.
@@ -23,9 +23,11 @@ the contract and the check, or a case the contract didn't cover.
 |---|---|---|---|
 | B1 | Baseline `B0` failed M7 and H7 (4 runs) | `B0` allowed in the `strategies` vocabulary and in `summary.json`; still not a D8 arm in the headline | `00b` §4.1/§4.2, check |
 | B2 | Names starting with a digit failed M7 (cards `1a`, `6_sided_dice`) | Allowed when the rulebook's name starts with one | `00b` §4.2, check |
-| B3 | Games without scores had no way to fill `score_diff` (H7) | `score_diff` null; strategy arms judged on the win-share CI; reading arms `significant` null | `00b` §5, check |
+| B3 | Games without scores had no way to fill `score_diff` (H7) | `score_diff` keeps its object with `mean` and `ci95` null; strategy arms judged on the win-share CI; reading arms `significant` null | `00b` §5, check |
 | B4 | Debug games of an arm used the D8 id form (P1) | Either id form allowed for test and debug games | `00b` §4.1, check |
 | B5 | A batch re-run on a newer engine counted twice (S1, H4, H7) | Newest batch counts; older ones stay in the files and are named in a new S2 warning | `00b` §4.4, check |
+| B7 | A bare `null` for `score_diff` passed the check and broke the backend; 30 fields in all, and a null `arm_id` crashed the check (review of #199) | **New check H0:** `headline.json` has the shape of `00e_template_headline.json` (objects stay objects, lists stay lists, `null` inside for unknown figures). The contract (§5) and the brief name the object form | `00a`, `00b` §5, check, tests |
+| B8 | P3 failed a run seeded from 0 (#211, fixed by #215 in the old file) | The same fix in `00i` | check |
 | B6 | The session never saw the real check | **The check is instruction file `00i_check_outputs.py`.** The run runs it before it finishes, fixes failures by producing the output again (never by editing it), at most five check runs | `00a`, `00b` §3, `system/00i_check_outputs.py` |
 
 How B6 is built: `system/00i_check_outputs.py` is the one source of the check and of the timings
@@ -44,20 +46,30 @@ file listed in `kit_hashes.json`, so it picks up `00i` with no backend change [C
 | C6 | `operator/` (RUN-END, RESEND, CONTINUE), incl. the RUN-END fix of 20 Nov | Chat-app operator messages |
 | C7 | `00b` §3.2/§3.3 delivery in batches and retries; `files_failed` "after three attempts" | Chat delivery. §3.2/§3.3 stay as "removed" lines so the backend's prompt (§3.1, skip §3.2-3.3, §3.4) still fits |
 | C8 | Check M1b's operator-file test; chat wording in check messages (browser copies, downloads, uploads, `after_run.py`) | Chat-app only |
+| C9 | `AB_prompt_instruments_v5.2.md`, `docs/backend_spec.md` | Chat-app operator procedure and the pre-backend spec; both stay in v5.2 |
 | C10 | Count of instruction files: nine in `session.py` (the session's prompt), `kit.py` and `docs/backend/pipeline-flow.md` | The brief says nine; the prompt said eight (review of #199) |
 | C11 | Dead references after #161: `pipeline-flow.md` cited the moved instruments file; `backend/tests/recorded/README.md` named the deleted game folder; the v5.2 instruments record notes the removed chat-app files | Review of #199 |
-| C9 | `AB_prompt_instruments_v5.2.md`, `docs/backend_spec.md` | Chat-app operator procedure and the pre-backend spec; both stay in v5.2 |
+
+## D. Outside the kit, so the rest of the repository matches (ours, 15 Dec)
+| # | Change | Why |
+|---|---|---|
+| D1 | Web UI: API types regenerated; the Ends in time and Verdict cards say when there is no target or no tolerance | A2 makes `verdict` and the targets nullable; the UI's types and four lines of `headlineCards.ts` assumed a target |
+| D2 | `docs/design/README.md`: the target comes from the rules, not 30/45/60 | A2 |
+| D3 | `docs/project/TestingStrategy.md`: the output check is `system/00i_check_outputs.py`; a change to it needs the mutation suite, unlike the prompt files in `system/` | B6 (review of #199) |
 
 Kept and adapted: `playtime_recompute.py` and `import_sqlite.py` find outputs in `analysis/out`,
 `out`, `_check/out` or the run folder, and `check.json` next to them; `playtime_recompute.py`
 looks for `games/` both in the kit folder (your PC) and next to it (the repository), so the same
 files work in both places; `kit.py` gets `check`.
 
-## Tests (2026-12-08) [C]
-- Five synthetic runs: all PASS (51 checks). Mutation suite: 74 cases, all caught; 1.4.1 fails
-  all five new allowed cases, on the check ids the real runs failed on.
+## Tests (2026-12-08, updated 2026-12-15) [C]
+- Five synthetic runs: all PASS. Mutation suite: 82 cases, all caught; 1.4.1 fails
+  all five new v1.5 allowed cases, on the check ids the real runs failed on.
+- H0 against the backend's `Headline` model: every field of a passing headline set to `null`, and
+  every key left out, one at a time (310 cases): none passes the check and then fails to load.
 - Ten real runs (Run16-25): 1.4.1 fails 5, 1.5 passes all 10. The 5 that passed before still pass.
-  Run22's re-run batches are named in S2.
+  Run22's re-run batches are named in S2. Run18 writes a reading arm's `win_diff_pp` as `null`,
+  which H0 accepts, as the backend does.
 - `recompute_tests.py` passes; SQLite import and recompute work on a backend-style run folder.
 - `kit_hashes.json` matches all 9 `system\` files.
 - **Not tested:** a real run on this kit. That is the test for B6 (does the session run `00i`,
