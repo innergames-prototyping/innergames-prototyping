@@ -21,7 +21,7 @@ Open the address that Vite prints. Both commands stop both servers on Ctrl+C or 
 | `INNERGAMES_WEB_PORT` | `5173`                                                      | Port of the web UI.                           |
 | `INNERGAMES_DATA_DIR` | `~/.innergames`; `frontend/.fixture-data` with `--fixtures` | Folder with the runs.                         |
 
-`npm run dev:fixtures` makes the fixture runs again on each start, so changes to them do not stay. The fixture backend never calls a model: continuing or replaying a run there uses fakes. Do not continue or start a run with `npm run dev`: that costs model money.
+`npm run dev:fixtures` makes the fixture runs again on each start, so changes to them do not stay. It refuses a data folder with runs that it did not make, such as `~/.innergames`. The fixture backend never calls a model: continuing or replaying a run there uses fakes. Do not continue or start a run with `npm run dev`: that costs model money.
 
 `npm run dev:web` starts only Vite. Without a backend, every API call answers 502 and the screens show "InnerGames is not running".
 
@@ -45,21 +45,21 @@ A running run cannot be a fixture: the backend shows a saved running run as inte
 
 One route per screen of the design. The states of one screen share its route. Each screen has its own folder in `src/screens/`. A part that shows `Not built yet: issue #NN` is a placeholder: replace the file.
 
-| Route                                                     | Folder or file                                                                                                   | Issue        |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------ |
-| `/`                                                       | `screens/onboarding/`                                                                                            | #138 (built) |
-| `/games`                                                  | `screens/saved-games/`                                                                                           | #74          |
-| `/import`                                                 | `screens/import/`                                                                                                | #3, #139     |
-| `/runs/:runId`                                            | `screens/run/` (Logbook)                                                                                         | #138         |
-| `/runs/:runId/replay`                                     | `screens/replay/`                                                                                                | #138         |
-| `/runs/:runId/checkpoint-a/:view?` (`pieces`, `rules`)    | `screens/checkpoint-a/`                                                                                          | #93          |
-| `/runs/:runId/checkpoint-b/:view?` (`durations`, `rules`) | `screens/checkpoint-b/`                                                                                          | #11          |
-| `/runs/:runId/results/:tab?`                              | `screens/results/ResultsScreen.tsx` (header, players, tabs, side column)                                         | #138 (built) |
-|                                                           | `results/ResultCards.tsx`, `results/HowSureIsThis.tsx`                                                           | #65          |
-|                                                           | `results/ResultsNotReady.tsx`                                                                                    | #65          |
-|                                                           | `results/OverviewTab.tsx`, `results/PlayTimeChart.tsx`, `results/PlaytimeTab.tsx`                                | #67          |
-|                                                           | `results/DetailsTab.tsx`, `results/OutcomeTab.tsx`, `results/WhatToTryNext.tsx`, `results/DetailsBehindThis.tsx` | #66          |
-|                                                           | `results/AssumptionsTab.tsx`, `results/AssumptionsCard.tsx`                                                      | #16          |
+| Route                                                     | Folder or file                                                                                                   | Issue       |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------- |
+| `/`                                                       | `screens/onboarding/`                                                                                            | #64 (built) |
+| `/games`                                                  | `screens/saved-games/`                                                                                           | #74         |
+| `/import`                                                 | `screens/import/`                                                                                                | #3, #139    |
+| `/runs/:runId`                                            | `screens/run/` (Logbook)                                                                                         | #138        |
+| `/runs/:runId/replay`                                     | `screens/replay/`                                                                                                | #138        |
+| `/runs/:runId/checkpoint-a/:view?` (`pieces`, `rules`)    | `screens/checkpoint-a/`                                                                                          | #93         |
+| `/runs/:runId/checkpoint-b/:view?` (`durations`, `rules`) | `screens/checkpoint-b/`                                                                                          | #11         |
+| `/runs/:runId/results/:tab?`                              | `screens/results/ResultsScreen.tsx` (header, players, tabs, side column)                                         | #64 (built) |
+|                                                           | `results/ResultCards.tsx`, `results/HowSureIsThis.tsx`                                                           | #65         |
+|                                                           | `results/ResultsNotReady.tsx`                                                                                    | #65         |
+|                                                           | `results/OverviewTab.tsx`, `results/PlayTimeChart.tsx`, `results/PlaytimeTab.tsx`                                | #67         |
+|                                                           | `results/DetailsTab.tsx`, `results/OutcomeTab.tsx`, `results/WhatToTryNext.tsx`, `results/DetailsBehindThis.tsx` | #66         |
+|                                                           | `results/AssumptionsTab.tsx`, `results/AssumptionsCard.tsx`                                                      | #16         |
 
 Build addresses with `paths` in `src/app/paths.ts`, never by hand. `pathForRun(status)` gives the screen for the state of a run. `?players=3` on a results address picks the player count.
 
