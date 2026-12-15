@@ -17,20 +17,20 @@ type FrameRequest = {
   /** The second of the run to show. */
   at: number;
   /** Also load the activity at that second. */
-  withActivity: boolean;
+  shouldLoadActivity: boolean;
 };
 
 /**
  * The run as it was at a second of the replay. A new call aborts the one before it; until it
  * answers, the last frame stays on screen.
  */
-export function useReplayFrame({ runId, at, withActivity }: FrameRequest): ReplayMoment {
+export function useReplayFrame({ runId, at, shouldLoadActivity }: FrameRequest): ReplayMoment {
   const [moment, setMoment] = useState<ReplayMoment>({});
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    const activity = withActivity
+    const activity = shouldLoadActivity
       ? getActivity(runId, at, signal).then(
           (feed) => ({ activity: feed }),
           (activityError: unknown) => ({ activityError }),
@@ -47,7 +47,7 @@ export function useReplayFrame({ runId, at, withActivity }: FrameRequest): Repla
     return () => {
       controller.abort();
     };
-  }, [runId, at, withActivity]);
+  }, [runId, at, shouldLoadActivity]);
 
   return moment;
 }

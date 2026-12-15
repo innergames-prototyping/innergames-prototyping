@@ -33,6 +33,16 @@ export function formatCount(value: number | Unknown): string {
   return formatKnown(value, (known) => count.format(known));
 }
 
+/** The word for `count` things: `piece` or `pieces`. */
+export function plural(count: number, one: string, many = `${one}s`): string {
+  return count === 1 ? one : many;
+}
+
+/** `1 piece`, `51 pieces` */
+export function formatCountOf(count: number, one: string, many?: string): string {
+  return `${formatCount(count)} ${plural(count, one, many)}`;
+}
+
 /** The seconds of one action as `0:10`. */
 export function formatSeconds(seconds: number | Unknown): string {
   return formatKnown(seconds, (known) => {
@@ -75,4 +85,10 @@ export function formatDate(at: string): string {
 /** `11 Dec, 15:03` */
 export function formatDateTime(at: string): string {
   return `${formatDate(at)}, ${formatTime(at)}`;
+}
+
+/** Whole minutes from `from` to `to`, at least 1 once a run has begun. */
+export function minutesBetween(from: string, to: string | number): number {
+  const end = typeof to === 'number' ? to : Date.parse(to);
+  return Math.max(1, Math.round((end - Date.parse(from)) / 60_000));
 }

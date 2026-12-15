@@ -3,7 +3,7 @@
  * timings take the kit's format: `analysis-pipeline/templates/01_timings.template.json`.
  */
 import type { CheckpointBSteering } from '../../api/types';
-import { formatSeconds } from '../../format/format';
+import { formatCountOf, formatSeconds } from '../../format/format';
 import { readClock, type DurationGroup } from './durations';
 
 export type TimesDraft = { fast: string; slow: string };
@@ -89,8 +89,8 @@ export function summarize(draft: Draft, groups: DurationGroup[]): string[] {
   const answers = Object.values(draft.answers).filter((answer) => answer.trim() !== '').length;
   return [
     ...times,
-    ...(games > 0 ? [counted(games, 'timed game')] : []),
-    ...(answers > 0 ? [counted(answers, 'answer')] : []),
+    ...(games > 0 ? [formatCountOf(games, 'timed game')] : []),
+    ...(answers > 0 ? [formatCountOf(answers, 'answer')] : []),
     ...(draft.note.trim() === '' ? [] : ['A note']),
   ];
 }
@@ -173,8 +173,4 @@ function checkMinutes(
 
 function isEmptyGame(game: GameDraft): boolean {
   return [game.players, game.playMinutes, game.setupMinutes].every((text) => text.trim() === '');
-}
-
-function counted(count: number, thing: string): string {
-  return `${String(count)} ${thing}${count === 1 ? '' : 's'}`;
 }

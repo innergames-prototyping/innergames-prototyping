@@ -10,10 +10,11 @@ import { Steps, type StepItem } from '../../components/Steps';
 import { ACCEPTED_LONG } from './acceptedFiles';
 import { CheckpointChoice } from './CheckpointChoice';
 import { Dropzone } from './Dropzone';
-import { RefusedFiles, StartFailed } from './ImportMessages';
+import './import.css';
+import { RefusedFiles } from './RefusedFiles';
+import { StartFailed } from './StartFailed';
 import { useAddedFiles, type AddedFile, type AddedFiles } from './useAddedFiles';
 import { useStartRun } from './useStartRun';
-import './import.css';
 
 const STEPS: StepItem[] = [
   { label: 'Add the game files', state: 'current' },

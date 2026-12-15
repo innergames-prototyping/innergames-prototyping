@@ -1,7 +1,7 @@
 import { pathForRun } from '../../app/paths';
 import { ButtonLink } from '../../components/ButtonLink';
 import { classNames } from '../../components/classNames';
-import { formatDate } from '../../format/format';
+import { formatCountOf, formatDate } from '../../format/format';
 import { newestRun, type Game } from './games';
 import { reviewLine, type Review } from './reviews';
 import { RunStateChip } from './RunStateChip';
@@ -44,7 +44,7 @@ export function GameRow({ game, isSelected, onSelect, lastReview }: GameRowProps
 
 /** `Last review 28 min at 4 players, short · 3 runs`, or the date when there are no figures. */
 function reviewSummary(game: Game, lastReview: Review | undefined) {
-  const count = game.runs.length === 1 ? '1 run' : `${String(game.runs.length)} runs`;
+  const count = formatCountOf(game.runs.length, 'run');
   const lastDone = game.runs.find((run) => run.state === 'done');
   if (lastDone === undefined) return { text: `Not reviewed yet · ${count}`, isMuted: true };
   const figures = lastReview === 'loading' ? null : lastReview;

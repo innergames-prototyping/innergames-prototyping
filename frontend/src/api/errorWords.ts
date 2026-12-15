@@ -10,12 +10,15 @@ import type { RunStatus } from './types';
 export type ErrorWords = {
   title: string;
   text: string;
+  /** Lines under the text, such as the reason for each refused file. */
+  items?: string[];
   /** What the backend said, for "Technical detail". */
   detail?: string;
 };
 
 /** What the screen asked the API for. */
-export type ApiCall = 'run' | 'startRun' | 'startAnalysis' | 'continue' | 'replay' | 'result';
+export type ApiCall =
+  'run' | 'activity' | 'startRun' | 'startAnalysis' | 'continue' | 'replay' | 'result';
 
 export type ErrorContext = {
   call: ApiCall;
@@ -35,6 +38,27 @@ const UNREACHABLE: ErrorWords = {
 const BAD_RESULT: ErrorWords = {
   title: 'This review could not be opened',
   text: 'The run finished, but its result file is not in the shape InnerGames expects. Try again in a minute; if it stays like this, send the technical detail to the team.',
+};
+
+const MISSING_RESULT: ErrorWords = {
+  title: 'The review file is missing',
+  text: 'The run finished, but its result file is not in the run folder. Send the technical detail to the team.',
+};
+
+const REFUSED_WITH_REASONS: ErrorWords = {
+  title: "Some files can't be used",
+  text: 'InnerGames gave a reason for each file. Remove these files, or fix them and add them again.',
+};
+
+/** After `Refused: ` the backend names each file with its reason: `a.bin: not a PDF; b.pdf: …`. */
+const REFUSED_FILES = /Refused: (.+)$/;
+
+/** The words for a status the table does not name, when the call has its own. */
+const OTHER_STATUS: Partial<Record<ApiCall, ErrorWords>> = {
+  activity: {
+    title: 'The Logbook of the reading could not be loaded',
+    text: 'This does not change the run. Try again; if it stays like this, send the technical detail to the team.',
+  },
 };
 
 const WORDS: Partial<Record<`${ApiCall} ${number}`, ErrorWords>> = {
@@ -62,7 +86,7 @@ const WORDS: Partial<Record<`${ApiCall} ${number}`, ErrorWords>> = {
     title: 'There is no replay yet',
     text: 'A replay can start when the run has finished.',
   },
-  'result 404': BAD_RESULT,
+  'result 404': MISSING_RESULT,
   'result 500': BAD_RESULT,
   'run 404': {
     title: 'This run is not here',
@@ -85,8 +109,20 @@ export function describeError(error: unknown, context: ErrorContext = { call: 'r
   if (error.status === 409 && (call === 'startRun' || call === 'startAnalysis')) {
     return { ...describeBusy(context.busyGame, context.busyStarted), detail };
   }
-  const words = WORDS[`${call} ${error.status}`];
+  if (call === 'startRun' && error.status === 400) {
+    const items = refusedFiles(error.detail);
+    if (items) return { ...REFUSED_WITH_REASONS, items, detail };
+  }
+  const words = WORDS[`${call} ${error.status}`] ?? OTHER_STATUS[call];
   return words ? { ...words, detail } : unknownError(detail);
+}
+
+/** `name: reason` per refused file, or undefined when the detail gives no reason per file. */
+function refusedFiles(detail: string): string[] | undefined {
+  const listed = REFUSED_FILES.exec(detail)?.[1];
+  if (listed === undefined) return undefined;
+  const files = listed.split('; ');
+  return files.every((file) => /^[^:]+: \S/.test(file)) ? files : undefined;
 }
 
 /** How a failed, cancelled or interrupted run ended, and whether its reading is kept. */

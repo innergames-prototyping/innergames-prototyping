@@ -1,4 +1,4 @@
-import { formatMinutes } from '../../format/format';
+import { formatCountOf, formatMinutes } from '../../format/format';
 import type { PlayTimeRow } from './playTimeRows';
 
 /** `26–30 min`; a dash when an end is unknown. */
@@ -9,7 +9,7 @@ export function formatMinuteRange(low: number | null, high: number | null): stri
 
 /** `4 players`, `1 player` */
 export function formatPlayers(playerCount: number): string {
-  return `${String(playerCount)} ${playerCount === 1 ? 'player' : 'players'}`;
+  return formatCountOf(playerCount, 'player');
 }
 
 /** `±20%` */

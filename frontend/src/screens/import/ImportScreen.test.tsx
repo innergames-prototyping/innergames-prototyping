@@ -238,6 +238,22 @@ describe('Import a game', () => {
     expect(startButton()).toBeEnabled();
   });
 
+  it('says it could not find the busy game when the list of runs fails', async () => {
+    mockApi({
+      'POST /api/v1/runs': apiError(409, `run ${BUSY_RUN} is still running`),
+      '/api/v1/runs': apiError(500, 'runs folder is broken'),
+    });
+    renderRoute('/import');
+
+    await addFiles(pdf('Rulebook.pdf'));
+    await user().click(startButton());
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Another game is being read');
+    expect(alert).toHaveTextContent('InnerGames could not say which game is running');
+    expect(alert).toHaveTextContent('500 runs folder is broken');
+  });
+
   it('says so when InnerGames is not running', async () => {
     mockUnreachableApi();
     renderRoute('/import');

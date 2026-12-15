@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { approveCheckpoint, sendCorrections } from '../../api/runs';
+import { usePost } from '../../api/usePost';
 import type { ComponentsFile } from '../../api/types';
 import { paths } from '../../app/paths';
 import { useRunContext } from '../../run/RunContext';
@@ -15,7 +16,9 @@ export type Sending = {
   error: unknown;
 };
 
-const STILL_EDITING = 'A piece you are editing has a wrong value. Correct it, then press Done.';
+/** Why "Continue" sent nothing while a piece is being edited with a wrong value. */
+export const STILL_EDITING =
+  'A piece you are editing has a wrong value. Correct it, then press Done.';
 
 /**
  * Continues the run: without changes it approves the reading, else it sends the changed files.
@@ -28,9 +31,8 @@ export function useContinue(
 ): Sending {
   const { run, reload } = useRunContext();
   const navigate = useNavigate();
-  const [isSending, setIsSending] = useState(false);
+  const post = usePost();
   const [problems, setProblems] = useState<string[]>([]);
-  const [error, setError] = useState<unknown>(null);
 
   const send = async () => {
     const pieces = draft.finishEditing();
@@ -38,21 +40,16 @@ export function useContinue(
       ? prepareCorrections({ file, pieces, originalRules, rules: draft.rules })
       : { corrections: null, problems: [STILL_EDITING] };
     setProblems(prepared.problems);
-    setError(null);
+    post.clearError();
     if (prepared.corrections === null) return;
     const { corrections } = prepared;
     const hasCorrections = Object.keys(corrections).length > 0;
-    setIsSending(true);
-    try {
-      if (hasCorrections) await sendCorrections(run.id, corrections);
-      else await approveCheckpoint(run.id);
-    } catch (caught) {
-      setError(caught);
-      setIsSending(false);
-      return;
-    }
+    const sent = await post.send(() =>
+      hasCorrections ? sendCorrections(run.id, corrections) : approveCheckpoint(run.id),
+    );
+    if (sent === undefined) return;
     reload();
     void navigate(paths.run(run.id));
   };
-  return { send, isSending, problems, error };
+  return { send, isSending: post.isBusy, problems, error: post.error };
 }

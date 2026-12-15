@@ -1,7 +1,7 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { describeEnding, describeError } from '../../api/errorWords';
 import { startAnalysis } from '../../api/runs';
+import { usePost } from '../../api/usePost';
 import type { RunStatus } from '../../api/types';
 import { paths } from '../../app/paths';
 import { Button } from '../../components/Button';
@@ -54,19 +54,12 @@ export function EndingBox({ run }: { run: RunStatus }) {
 /** Starts the analysis again on the reading of `run`, and opens the new run. */
 function useSimulateAgain(run: RunStatus) {
   const navigate = useNavigate();
-  const [isStarting, setIsStarting] = useState(false);
-  const [error, setError] = useState<unknown>(null);
+  const post = usePost();
 
   const simulateAgain = async () => {
-    setIsStarting(true);
-    setError(null);
-    try {
-      const started = await startAnalysis(run.id, run.verify.includes('B') ? ['B'] : []);
-      void navigate(paths.run(started.id));
-    } catch (caught) {
-      setError(caught);
-      setIsStarting(false);
-    }
+    const verify: 'B'[] = run.verify.includes('B') ? ['B'] : [];
+    const started = await post.send(() => startAnalysis(run.id, verify));
+    if (started !== undefined) void navigate(paths.run(started.id));
   };
-  return { simulateAgain, isStarting, error };
+  return { simulateAgain, isStarting: post.isBusy, error: post.error };
 }

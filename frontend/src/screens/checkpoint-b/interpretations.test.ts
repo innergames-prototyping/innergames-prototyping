@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { sampleDossier } from '../../test/sampleCheckpointB';
 import { readInterpretations } from './interpretations';
-import { sampleDossier } from './sampleCheckpointB';
 
 describe('readInterpretations', () => {
   it('reads a table with the question and the reading used', () => {

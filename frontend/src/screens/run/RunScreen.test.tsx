@@ -4,8 +4,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { RunEvent, RunStatus } from '../../api/types';
 import { apiError, mockApi, type Answer } from '../../test/mockApi';
 import { renderRoute } from '../../test/renderRoute';
+import { sampleActivity, sampleRounds } from '../../test/sampleActivity';
 import { RUN_ID, sampleComponents, sampleEvent, sampleRun } from '../../test/samples';
-import { sampleActivity, sampleRounds } from './sampleActivity';
 
 const RUN = `/api/v1/runs/${RUN_ID}`;
 const MOMENT_AT = '2026-12-11T13:20:00Z';
@@ -110,6 +110,20 @@ describe('a run that reads its files', () => {
     );
     expect(screen.getByText('Reading your files. Newest on top.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Stop the run' })).toBeInTheDocument();
+  });
+
+  it('says InnerGames is not running when the activity gets no answer', async () => {
+    openRun({ run: READING, activity: apiError(502, 'proxy error') });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('InnerGames is not running');
+  });
+
+  it('leaves out a count of reads it does not know, instead of 0', async () => {
+    const counts = { ...sampleActivity().counts, designs_read: null };
+    openRun({ run: READING, activity: sampleActivity({ counts }) });
+
+    expect(await screen.findByText(/min so far/)).toHaveTextContent(/· 1 of 2 rules blocks read$/);
+    expect(screen.queryByText(/of 3 designs/)).not.toBeInTheDocument();
   });
 });
 

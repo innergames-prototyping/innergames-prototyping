@@ -50,7 +50,7 @@ One route per screen of the design. The states of one screen share its route. Ea
 | `/`                                                       | `screens/onboarding/`                                                                                            | #64 (built) |
 | `/games`                                                  | `screens/saved-games/`                                                                                           | #74         |
 | `/import`                                                 | `screens/import/`                                                                                                | #3, #139    |
-| `/runs/:runId`                                            | `screens/run/` (Logbook)                                                                                         | #138        |
+| `/runs/:runId`                                            | `screens/run/`, the Logbook in `run/progress/`                                                                   | #138        |
 | `/runs/:runId/replay`                                     | `screens/replay/`                                                                                                | #138        |
 | `/runs/:runId/checkpoint-a/:view?` (`pieces`, `rules`)    | `screens/checkpoint-a/`                                                                                          | #93         |
 | `/runs/:runId/checkpoint-b/:view?` (`durations`, `rules`) | `screens/checkpoint-b/`                                                                                          | #11         |
@@ -66,9 +66,11 @@ Build addresses with `paths` in `src/app/paths.ts`, never by hand. `pathForRun(s
 ## Where things go
 
 - `src/screens/<screen>/`: the files of one screen. Put a new part of a screen in its own file there.
-- `src/components/`: parts that two or more screens use: `Button`, `ButtonLink`, `Card`, `CaveatBox`, `Chip`, `Dialog`, `ErrorState`, `FileRow`, `LoadingState`, `Markdown`, `OptionSwitch`, `PageHeader`, `Steps`, `Table`, `Tabs`, `TechnicalDetail`. Add one only when a second screen needs it.
+- A screen never imports from the folder of another screen. What two screens share goes in `src/components/`, `src/run/` or `src/format/`.
+- `src/components/`: parts that two or more screens use: `Button`, `ButtonLink`, `Card`, `CaveatBox`, `Chip`, `Dialog`, `ErrorState`, `FileRow`, `LoadingState`, `Markdown`, `OptionSwitch`, `PageHeader`, `Steps`, `StopRunButton`, `Table`, `Tabs`, `TechnicalDetail`. Add one only when a second screen needs it.
 - `src/styles/tokens.css` and `src/styles/components.css` are copies of `docs/design/`. Change them there first, then copy them. `scripts/check.sh` fails when they differ. Styles of the app itself go in `src/styles/app.css`.
-- `src/api/`: the API client. `src/run/`: loading a run and its events. `src/format/`: numbers, times and durations as the design writes them.
+- `src/api/`: the API client. `src/format/`: numbers, times and durations as the design writes them.
+- `src/run/`: loading a run and its events, and what the screens read from them: `runFacts.ts` (times, costs, the state), `headlineCards.ts` (the result cards of a headline, for Results and Saved games). `src/run/progress/`: `RunProgress`, the Logbook with its side cards, live on the run screen and replayed on the replay screen.
 
 ## Seams
 
@@ -95,6 +97,7 @@ Tests sit next to the file they test: `Thing.test.tsx`. They run in Vitest with 
 - `renderRoute('/runs/<id>/results')` (`src/test/renderRoute.tsx`): renders the app at an address, with the real routes and shell.
 - `mockApi({ '/api/v1/runs/<id>': run, 'POST /api/v1/runs': apiError(409, 'busy') })` (`src/test/mockApi.ts`): a fake `fetch`. A call without an answer gets 404. It returns the calls made. `mockUnreachableApi()` fails every call as a stopped backend does.
 - `src/test/samples.ts`: `RUN_ID`, `sampleRun(changes)`, `sampleEvent(index, kind, changes)`, `sampleHeadline`, `sampleComponents`.
+- `src/test/sampleActivity.ts`: `sampleActivity(changes)` and its parts, for the Logbook. `src/test/sampleCheckpointB.ts`: the missing numbers and the rules dossier of checkpoint B.
 
 ## Checks
 

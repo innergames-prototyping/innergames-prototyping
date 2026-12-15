@@ -3,7 +3,7 @@
  * durations and where each came from, the games the designer timed, and the rule readings.
  */
 import type { Headline } from '../../api/types';
-import { formatCount, formatMinutes } from '../../format/format';
+import { formatCount, formatCountOf, formatMinutes } from '../../format/format';
 import { formatPlayers, formatTolerance } from './playTimeWords';
 
 /** Where a value came from, in the designer's words. Null: a source the screen does not know. */
@@ -125,7 +125,7 @@ function timingSource(timings: Headline['timings']): string {
 }
 
 function kinds(count: number): string {
-  return `${String(count)} ${count === 1 ? 'kind' : 'kinds'} of action`;
+  return `${formatCountOf(count, 'kind')} of action`;
 }
 
 /** Scale factors other than 1 stretch the assumed durations to the designer's timings. */

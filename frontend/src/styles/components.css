@@ -149,7 +149,7 @@ ul, ol { padding: 0; list-style: none; }
 .chip-yellow { background: var(--color-yellow); border-color: var(--color-border-strong); }
 
 /* Tabs and switches */
-.tabs { display: flex; gap: var(--space-2); }
+.tabs { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .tab {
   display: inline-flex;
   align-items: center;
@@ -209,7 +209,7 @@ ul, ol { padding: 0; list-style: none; }
 .progress.is-unknown > span { width: 30%; margin-left: 35%; }
 
 /* Results */
-.result-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); }
+.result-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: var(--space-3); }
 .result-card {
   position: relative;
   border: var(--border-width) solid var(--color-border);

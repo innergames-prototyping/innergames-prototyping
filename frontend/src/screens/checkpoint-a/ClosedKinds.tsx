@@ -1,7 +1,8 @@
 import type { ActivityFeed } from '../../api/types';
 import { Button } from '../../components/Button';
-import { countWords, type Component, type ComponentKind } from './fieldWords';
+import { type Component, type ComponentKind } from './fieldWords';
 import { Thumb } from './Thumb';
+import { formatCountOf } from '../../format/format';
 
 type ClosedKindsProps = {
   kinds: ComponentKind[];
@@ -24,8 +25,8 @@ export function ClosedKinds({ kinds, pieces, feed, onOpen }: ClosedKindsProps) {
               <Thumb image={image} />
               <span className="grow strong">{kind.name}</span>
               <span className="muted small">
-                {countWords(total, 'piece', 'pieces')} in{' '}
-                {countWords(ofKind.length, 'entry', 'entries')}
+                {formatCountOf(total, 'piece')} in{' '}
+                {formatCountOf(ofKind.length, 'entry', 'entries')}
               </span>
               <Button
                 isSmall

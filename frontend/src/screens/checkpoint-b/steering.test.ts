@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { sampleMissingNumbers } from '../../test/sampleCheckpointB';
 import { groupDurations } from './durations';
-import { sampleMissingNumbers } from './sampleCheckpointB';
 import { checkDraft, emptyDraft, emptyGame, summarize, type Draft } from './steering';
 
 const groups = groupDurations(sampleMissingNumbers.rows);

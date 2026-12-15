@@ -14,6 +14,8 @@ from .folder import RunFolder
 from .parts import MissingSourceError, Skipped
 
 RECORDING = "work/session.jsonl"
+FAILURE_NOTE = "work/session.failed"
+"""Written by `SessionLog` when it could not record a message: the recording misses lines."""
 
 
 @dataclass
@@ -49,6 +51,8 @@ def recorded(folder: RunFolder, skipped: Skipped) -> list[Step]:
             continue
         if folder.clock.shows(entry.at):
             _add(entry, steps, calls)
+    if (note := folder.files.get(FAILURE_NOTE)) is not None:
+        skipped.reasons.append(f"the recording stopped: {folder.text_of(note).strip()}")
     return steps
 
 

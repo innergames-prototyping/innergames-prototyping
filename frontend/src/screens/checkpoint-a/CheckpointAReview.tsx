@@ -2,18 +2,18 @@ import { useNavigate } from 'react-router';
 import type { ActivityFeed, ComponentsFile } from '../../api/types';
 import { paths, type CheckpointAView } from '../../app/paths';
 import { CaveatBox } from '../../components/CaveatBox';
+import { StopRunButton } from '../../components/StopRunButton';
 import { Tabs } from '../../components/Tabs';
 import { useRunContext } from '../../run/RunContext';
-import { StopRunButton } from '../run/StopRunButton';
 import { ChangesCard } from './ChangesCard';
 import { describeChanges } from './corrections';
 import { LookFirstCard } from './LookFirstCard';
 import { PiecesView } from './PiecesView';
 import { doubtsOf, rulebookPages } from './readingLinks';
 import { RulebookCard } from './RulebookCard';
-import { RulesView } from './RulesView';
+import { RulesTextEditor } from './RulesTextEditor';
 import { useCheckpointDraft, type CheckpointDraft } from './useCheckpointDraft';
-import { useContinue } from './useContinue';
+import { STILL_EDITING, useContinue } from './useContinue';
 
 type CheckpointAReviewProps = {
   view: CheckpointAView;
@@ -43,7 +43,7 @@ export function CheckpointAReview({ view, file, originalRules, feed }: Checkpoin
         {view === 'pieces' ? (
           <PiecesView file={file} feed={feed} draft={draft} />
         ) : (
-          <RulesView originalRules={originalRules} draft={draft} />
+          <RulesTextEditor originalRules={originalRules} draft={draft} />
         )}
       </div>
       <SideColumn {...{ view, file, originalRules, feed, draft }} />
@@ -64,7 +64,10 @@ function SideColumn(props: CheckpointAReviewProps & { draft: CheckpointDraft }) 
     originalRules,
     rules: draft.rules,
   });
-  if (preview.hasWrongInput) changes.push('A piece you are editing has a wrong value');
+  // After a blocked "Continue" the problems say it already, with what to do.
+  if (preview.hasWrongInput && !sending.problems.includes(STILL_EDITING)) {
+    changes.push('A piece you are editing has a wrong value');
+  }
   const doubts = feed ? doubtsOf(feed) : [];
   const pages = feed ? rulebookPages(feed) : [];
   const onStopped = () => {

@@ -4,7 +4,8 @@
  */
 import { getHeadline } from '../../api/runs';
 import type { Headline } from '../../api/types';
-import { headlineCards, type ResultCardContent } from '../results/headlineCards';
+import { headlineCards, type ResultCardContent } from '../../run/headlineCards';
+import { formatCountOf } from '../../format/format';
 
 /** The figures of one review at its largest player count, the count its results open on. */
 export type ReviewFigures = {
@@ -54,7 +55,7 @@ export function reviewLine(figures: ReviewFigures | null | undefined): string | 
 
 /** `4 players` */
 export function players(count: number): string {
-  return count === 1 ? '1 player' : `${String(count)} players`;
+  return formatCountOf(count, 'player');
 }
 
 /** The review of one run as a screen part has it: still loading, none, or its figures. */

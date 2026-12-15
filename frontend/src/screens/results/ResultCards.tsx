@@ -1,4 +1,4 @@
-import { headlineCards } from './headlineCards';
+import { headlineCards } from '../../run/headlineCards';
 import { ResultCard } from './ResultCard';
 import type { ResultsProps } from './resultsProps';
 

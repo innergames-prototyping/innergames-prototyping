@@ -1,7 +1,7 @@
 import type { MissingNumbersResult } from '../../api/types';
+import { StopRunButton } from '../../components/StopRunButton';
 import { useRunContext } from '../../run/RunContext';
 import { WhatHappensNext } from '../../run/WhatHappensNext';
-import { StopRunButton } from '../run/StopRunButton';
 import { DurationsCaveat } from './DurationsCaveat';
 import type { SteeringForm } from './useSteering';
 import { YourInputCard } from './YourInputCard';

@@ -34,6 +34,13 @@ export function ErrorState({ words, onRetry, actions }: ErrorStateProps) {
       }
     >
       <p>{words.text}</p>
+      {words.items && (
+        <ul className="dot-list mt-2">
+          {words.items.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      )}
       {words.detail ? (
         <div className="mt-2">
           <TechnicalDetail detail={words.detail} />

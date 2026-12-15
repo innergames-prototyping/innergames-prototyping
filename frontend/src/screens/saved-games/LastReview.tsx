@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import type { ResultCardContent } from '../results/headlineCards';
+import type { ResultCardContent } from '../../run/headlineCards';
 import { players, type Review } from './reviews';
 
 /** The two main figures of the chosen game's last review, as the accent blocks of the design. */

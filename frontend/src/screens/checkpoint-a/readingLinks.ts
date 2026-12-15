@@ -1,7 +1,8 @@
 /**
  * What the activity of the reading adds to the component file: pictures and doubts. The component
  * file has no link to either (`docs/design/README.md`, "Data the screens need"), so a piece gets
- * them only when exactly one design has its kind and its title. Nothing is guessed.
+ * them only when exactly one design of its kind has its title, or else one of its field values as
+ * title (a "Map Tiles" piece with shape "Cross" and a design "Cross"). Nothing is guessed.
  */
 import type { ActivityFeed, Design, Flag } from '../../api/types';
 import type { Component } from './fieldWords';
@@ -22,9 +23,16 @@ const ATTRIBUTE_WORDS: Record<string, string> = { title: 'name', copies: 'count'
 
 /** The one design the reading made for this piece, or null. */
 export function designOf(feed: ActivityFeed | null, piece: Component): Design | null {
-  if (!feed || !piece.title) return null;
-  const found = feed.designs.filter((d) => d.kind === piece.kind && d.title === piece.title);
-  return found.length === 1 ? (found[0] ?? null) : null;
+  if (!feed) return null;
+  const ofKind = feed.designs.filter((design) => design.kind === piece.kind);
+  const byTitle = ofKind.filter((design) => piece.title && design.title === piece.title);
+  if (byTitle.length > 0) return onlyOne(byTitle);
+  const values = Object.values(piece.fields ?? {}).filter((value) => typeof value === 'string');
+  return onlyOne(ofKind.filter((design) => design.title && values.includes(design.title)));
+}
+
+function onlyOne(designs: Design[]): Design | null {
+  return designs.length === 1 ? (designs[0] ?? null) : null;
 }
 
 /** True when the readers disagreed on the design of this piece. */

@@ -1,12 +1,12 @@
 import { useId } from 'react';
 import { describeError } from '../../api/errorWords';
+import { isNotFound } from '../../api/request';
 import { getDesignerQuestions } from '../../api/runs';
 import type { DesignerQuestionsResult } from '../../api/types';
 import { useLoad } from '../../api/useLoad';
 import { ErrorState } from '../../components/ErrorState';
 import { Steps } from '../../components/Steps';
 import type { ResultsProps } from './resultsProps';
-import { isNotFound } from './isNotFound';
 
 type Question = DesignerQuestionsResult['questions'][number];
 

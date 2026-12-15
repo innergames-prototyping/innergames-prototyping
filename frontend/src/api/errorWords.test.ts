@@ -76,6 +76,38 @@ describe('describeError', () => {
     expect(words).toEqual(describeEnding(run));
   });
 
+  it('says the review file is missing on a 404 for a done run', () => {
+    const run = sampleRun({ state: 'done' });
+
+    const words = describeError(new ApiError(404, 'no headline.json'), { call: 'result', run });
+
+    expect(words.title).toBe('The review file is missing');
+    expect(words.text).not.toContain('shape');
+    expect(words.detail).toBe('404 no headline.json');
+  });
+
+  it('gives the reason per file when a refused start names them', () => {
+    const detail =
+      'Only PDF files, images and text files are accepted. Refused: data.bin: not a PDF, an image or a UTF-8 text file; rules.pdf: the PDF is password-protected';
+
+    const words = describeError(new ApiError(400, detail), { call: 'startRun' });
+
+    expect(words.title).toBe("Some files can't be used");
+    expect(words.items).toEqual([
+      'data.bin: not a PDF, an image or a UTF-8 text file',
+      'rules.pdf: the PDF is password-protected',
+    ]);
+  });
+
+  it('keeps one sentence for a refused start without reasons per file', () => {
+    const detail = "Only PDF files (real PDFs) are accepted. Refused: ['Odd.pdf']";
+
+    const words = describeError(new ApiError(400, detail), { call: 'startRun' });
+
+    expect(words.text).toContain('InnerGames reads PDF files only.');
+    expect(words.items).toBeUndefined();
+  });
+
   it('has words for an error that is not from the API', () => {
     expect(describeError(new Error('x is undefined'))).toMatchObject({
       title: 'Something went wrong',

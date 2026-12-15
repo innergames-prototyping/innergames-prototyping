@@ -1,21 +1,19 @@
 import { Navigate, useParams } from 'react-router';
-import { getFileText, getMissingNumbers, RUN_FILES } from '../../api/runs';
+import { getMissingNumbers, RUN_FILES } from '../../api/runs';
 import { useLoad } from '../../api/useLoad';
 import { pathForRun, paths, type CheckpointBView } from '../../app/paths';
 import { PageHeader } from '../../components/PageHeader';
 import { Tabs, type Tab } from '../../components/Tabs';
 import { useRunContext } from '../../run/RunContext';
+import { useRunMarkdown } from '../../run/useRunMarkdown';
 import './checkpoint-b.css';
 import { groupDurations } from './durations';
 import { DurationsView } from './DurationsView';
 import { readInterpretations } from './interpretations';
-import { RulesView } from './RulesView';
-import { summarize } from './steering';
+import { RulesDossierView } from './RulesDossierView';
 import { SideColumn } from './SideColumn';
+import { summarize } from './steering';
 import { useSteering } from './useSteering';
-
-const loadDossier = (runId: string, signal: AbortSignal) =>
-  getFileText(runId, RUN_FILES.rulesDossier, signal);
 
 /** Checkpoint B: the durations and the rules dossier before the simulation. Issue #11. */
 export function CheckpointBScreen() {
@@ -30,7 +28,7 @@ export function CheckpointBScreen() {
 function CheckpointB({ view }: { view: CheckpointBView }) {
   const { run, title } = useRunContext();
   const durations = useLoad(getMissingNumbers, run.id);
-  const dossier = useLoad(loadDossier, run.id);
+  const dossier = useRunMarkdown(run.id, RUN_FILES.rulesDossier);
   const groups = durations.status === 'ready' ? groupDurations(durations.data.rows) : [];
   const interpretations =
     dossier.status === 'ready' ? { ...dossier, data: readInterpretations(dossier.data) } : dossier;
@@ -45,7 +43,7 @@ function CheckpointB({ view }: { view: CheckpointBView }) {
         <div className="stack">
           <Tabs label="Checkpoint B" tabs={viewTabs(run.id, view)} />
           {view === 'rules' ? (
-            <RulesView dossier={dossier} />
+            <RulesDossierView dossier={dossier} />
           ) : (
             <DurationsView
               durations={durations}

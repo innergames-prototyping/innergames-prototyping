@@ -35,6 +35,7 @@ Success criteria:
 - Stack and architecture: `frontend/src/screens/import/`. `acceptedFiles.ts` holds the accepted types and their words. `droppedFiles.ts` reads drops and folder pickers. `useAddedFiles.ts` keeps the list and its problems. `useStartRun.ts` and `busyRun.ts` start the run and handle a 409.
 - Shared files: `describeError` in `src/api/errorWords.ts` takes `busyStarted`, so a 409 says when the busy game started.
 - Constraints: the API decides what it takes; the client repeats its rule so it can name the reason per file. No new dependencies.
+- Depends on PR #201, which adds images and plain text to `POST /api/v1/runs`. When it merges, two places must follow it: the accepted types and their words in `src/screens/import/acceptedFiles.ts`, and the words for a `startRun` 400 in `src/api/errorWords.ts`. These already read its `Refused: <name>: <reason>; ...` detail and list each file; the old `Refused: [...]` detail gets the general sentence.
 - Decisions: [0003](../../decisions/0003-frontend-react-typescript.md) and [0016](../../decisions/0016-frontend-tools.md).
 
 ## Tasks
