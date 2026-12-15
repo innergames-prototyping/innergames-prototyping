@@ -24,6 +24,14 @@ export const getEvents = (runId: string, after: number, signal?: AbortSignal) =>
 export const getReplayFrame = (runId: string, elapsedS: number, signal?: AbortSignal) =>
   getJson('/api/v1/runs/{run_id}/replay', { run_id: runId, elapsed_s: elapsedS }, signal);
 
+/** What the extraction of a run produced: the Logbook. With `elapsedS`, as it was then. */
+export const getActivity = (runId: string, elapsedS?: number, signal?: AbortSignal) =>
+  getJson(
+    '/api/v1/runs/{run_id}/activity',
+    elapsedS === undefined ? { run_id: runId } : { run_id: runId, elapsed_s: elapsedS },
+    signal,
+  );
+
 export const getHeadline = (runId: string, signal?: AbortSignal) =>
   getJson('/api/v1/runs/{run_id}/headline', { run_id: runId }, signal);
 

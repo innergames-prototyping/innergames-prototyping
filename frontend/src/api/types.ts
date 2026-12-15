@@ -10,6 +10,12 @@ export type Checkpoint = NonNullable<RunStatus['checkpoint']>;
 export type RunEvent = Schemas['RunEvent'];
 export type ReplayFrame = Schemas['ReplayFrame'];
 export type ActivityFeed = Schemas['ActivityFeed'];
+export type LogEntry = Schemas['LogEntry'];
+export type Round = Schemas['Round'];
+export type Design = Schemas['Design'];
+export type Region = Schemas['Region'];
+export type Flag = Schemas['Flag'];
+export type Kind = Schemas['Kind'];
 
 export type Headline = Schemas['Headline'];
 export type Playtime = Schemas['Playtime'];
