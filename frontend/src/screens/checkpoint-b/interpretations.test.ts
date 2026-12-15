@@ -29,6 +29,19 @@ describe('readInterpretations', () => {
     ]);
   });
 
+  it('reads a bold topic after the id as the question, and the rest as the reading', () => {
+    const dossier = `- **I1 [L] When the game ends.** After the last round card.
+- **I2.** Monsters pick up dropped scrap. [G]
+### I3 — Exit bonus once per game [L]
+`;
+
+    expect(readInterpretations(dossier)).toEqual([
+      { id: 'I1', text: 'When the game ends.', reading: 'After the last round card.' },
+      { id: 'I2', text: 'Monsters pick up dropped scrap.' },
+      { id: 'I3', text: 'Exit bonus once per game' },
+    ]);
+  });
+
   it('reads a table without a question column as the text of its other cells', () => {
     const dossier = `| Id | Reading | Tag |
 |---|---|---|
@@ -37,6 +50,21 @@ describe('readInterpretations', () => {
 
     expect(readInterpretations(dossier)).toEqual([
       { id: 'I1', text: 'Monsters pick up dropped scrap' },
+    ]);
+  });
+
+  it('skips a table that only refers to an id in a later column', () => {
+    const dossier = `| Item | Effect | Reading |
+|---|---|---|
+| Lamp | Shows the next tile | I4 |
+
+| Id | Topic | Reading used |
+|---|---|---|
+| I4 | What the lamp shows | One tile ahead |
+`;
+
+    expect(readInterpretations(dossier)).toEqual([
+      { id: 'I4', text: 'What the lamp shows', reading: 'One tile ahead' },
     ]);
   });
 

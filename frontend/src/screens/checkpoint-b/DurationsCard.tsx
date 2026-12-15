@@ -77,7 +77,6 @@ type DurationRowProps = {
 function DurationRow({ group, times, errors, onChange }: DurationRowProps) {
   const fastKey = fieldKey('fast', group.category);
   const slowKey = fieldKey('slow', group.category);
-  const idOf = (key: string) => (errors[key] === undefined ? undefined : errorElementId(key));
   return (
     <tr>
       <td>
@@ -92,25 +91,54 @@ function DurationRow({ group, times, errors, onChange }: DurationRowProps) {
         <Chip>{group.source === 'inferred' ? 'Inferred' : 'Assumed'}</Chip>
       </td>
       <td>
-        <div className="row nowrap">
-          <DraftInput
-            label={`${group.label}, your fast time`}
-            placeholder="m:ss"
-            value={times.fast}
-            errorId={idOf(fastKey)}
-            onChange={(fast) => onChange({ ...times, fast })}
+        {group.canTime ? (
+          <TimeFields
+            label={group.label}
+            times={times}
+            fastKey={fastKey}
+            slowKey={slowKey}
+            errors={errors}
+            onChange={onChange}
           />
-          <span className="muted">to</span>
-          <DraftInput
-            label={`${group.label}, your slow time`}
-            placeholder="m:ss"
-            value={times.slow}
-            errorId={idOf(slowKey)}
-            onChange={(slow) => onChange({ ...times, slow })}
-          />
-        </div>
-        <FieldErrorWords errors={errors} keys={[fastKey, slowKey]} />
+        ) : (
+          <span className="small muted">Not a category the simulation takes times for</span>
+        )}
       </td>
     </tr>
+  );
+}
+
+type TimeFieldsProps = {
+  label: string;
+  times: TimesDraft;
+  fastKey: string;
+  slowKey: string;
+  errors: FieldErrors;
+  onChange: (times: TimesDraft) => void;
+};
+
+function TimeFields({ label, times, fastKey, slowKey, errors, onChange }: TimeFieldsProps) {
+  const idOf = (key: string) => (errors[key] === undefined ? undefined : errorElementId(key));
+  return (
+    <>
+      <div className="row nowrap">
+        <DraftInput
+          label={`${label}, your fast time`}
+          placeholder="m:ss"
+          value={times.fast}
+          errorId={idOf(fastKey)}
+          onChange={(fast) => onChange({ ...times, fast })}
+        />
+        <span className="muted">to</span>
+        <DraftInput
+          label={`${label}, your slow time`}
+          placeholder="m:ss"
+          value={times.slow}
+          errorId={idOf(slowKey)}
+          onChange={(slow) => onChange({ ...times, slow })}
+        />
+      </div>
+      <FieldErrorWords errors={errors} keys={[fastKey, slowKey]} />
+    </>
   );
 }

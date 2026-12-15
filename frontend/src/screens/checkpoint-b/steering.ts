@@ -103,7 +103,7 @@ function checkTimes(
   const categories: Record<string, { min_s: number; max_s: number }> = {};
   for (const group of groups) {
     const { fast = '', slow = '' } = times[group.category] ?? {};
-    if (fast.trim() === '' && slow.trim() === '') continue;
+    if (!group.canTime || (fast.trim() === '' && slow.trim() === '')) continue;
     const longest = group.isInPlay ? LONGEST_ACTION_S.inPlay : LONGEST_ACTION_S.outOfPlay;
     const minS = checkTime(fast, 'fast', longest);
     const maxS = checkTime(slow, 'slow', longest);

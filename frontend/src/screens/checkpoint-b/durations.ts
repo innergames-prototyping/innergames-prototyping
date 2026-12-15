@@ -17,24 +17,26 @@ export type DurationGroup = {
   source: 'assumed' | 'inferred';
   /** Setup and packing up are not play time. */
   isInPlay: boolean;
+  /** The kit reads `timings` only for its own categories, so only those take the designer's times. */
+  canTime: boolean;
 };
 
 /** The categories of `analysis-pipeline/system/00b_output_contract.md` §7.1, in words. */
-const CATEGORY_LABELS: Record<string, string> = {
-  setup: 'Setup',
-  teardown: 'Packing up',
-  turn_admin: 'Start or pass a turn',
-  move: 'Move',
-  draw_card: 'Draw a card',
-  resolve_card: 'Read and carry out a card',
-  decide: 'Decide',
-  random_device: 'Roll or flip',
-  token_handling: 'Handle tokens',
-  board_change: 'Change the board',
-  round_end: 'End a round',
-  scoring: 'Scoring',
-  other: 'Other',
-};
+const CATEGORY_LABELS = new Map<string, string>([
+  ['setup', 'Setup'],
+  ['teardown', 'Packing up'],
+  ['turn_admin', 'Start or pass a turn'],
+  ['move', 'Move'],
+  ['draw_card', 'Draw a card'],
+  ['resolve_card', 'Read and carry out a card'],
+  ['decide', 'Decide'],
+  ['random_device', 'Roll or flip'],
+  ['token_handling', 'Handle tokens'],
+  ['board_change', 'Change the board'],
+  ['round_end', 'End a round'],
+  ['scoring', 'Scoring'],
+  ['other', 'Other'],
+]);
 
 const CLOCK = /^(\d+):([0-5]\d)$/;
 
@@ -46,13 +48,14 @@ export function groupDurations(rows: DurationRow[]): DurationGroup[] {
   }
   return [...byCategory].map(([category, members]) => ({
     category,
-    label: CATEGORY_LABELS[category] ?? inWords(category),
+    label: CATEGORY_LABELS.get(category) ?? inWords(category),
     rows: members.map(describeRow).join(' · '),
     fast: spread(members.map((row) => row.low_s)),
     typical: spread(members.map((row) => row.typical_s)),
     slow: spread(members.map((row) => row.high_s)),
     source: members.some((row) => row.value_source === 'inferred') ? 'inferred' : 'assumed',
     isInPlay: members.some((row) => row.in_play),
+    canTime: CATEGORY_LABELS.has(category),
   }));
 }
 

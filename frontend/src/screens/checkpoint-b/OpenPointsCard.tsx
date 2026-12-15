@@ -28,7 +28,10 @@ export function OpenPointsCard({ interpretations, answers, onAnswer }: OpenPoint
           />
         )}
         {interpretations.status === 'ready' && interpretations.data.length === 0 && (
-          <p>The rules dossier lists no points where the analysis had to choose a reading.</p>
+          <p>
+            No points where the analysis chose a reading were found. Read the dossier under
+            &ldquo;How the rules were read&rdquo;, and write what it should know in the note below.
+          </p>
         )}
         {interpretations.status === 'ready' &&
           interpretations.data.map((interpretation) => (

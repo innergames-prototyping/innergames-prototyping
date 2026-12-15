@@ -15,7 +15,10 @@ export type Interpretation = {
 type Table = Extract<MarkdownPart, { kind: 'table' }>;
 
 const ID_CELL = /^\**(I\d+)\**$/;
-const LIST_LINE = /^\s*(?:[-*+]|\d+\.)?\s*\**(I\d+)\**\s*[.:)–-]\s*(.+)$/;
+/** A list item, numbered line or heading that starts with an id, maybe in bold. */
+const ID_LINE = /^\s*(?:[-*+]|\d+\.|#{1,6})?\s*(\*\*)?(I\d+)\b(.*)$/;
+/** What may follow the id: a tag, a separator, or the end of the bold. Prose has none. */
+const AFTER_ID = /^\s*(?:\[[CLG]\])?\s*(?:[.:)–—-]\s*)?/;
 const TAG = /\s*(?:\[[CLG]\]|\([CLG]\))$/;
 const TAG_CELL = /^(?:\[[CLG]\]|[CLG])$/;
 const QUESTION_HEADER = /question|topic|point|issue|ambigu/i;
@@ -36,11 +39,29 @@ export function readInterpretations(dossier: string): Interpretation[] {
 
 function fromLines(text: string): Interpretation[] {
   return text.split('\n').flatMap((line) => {
-    const match = LIST_LINE.exec(line);
+    const match = ID_LINE.exec(line);
     if (match === null) return [];
-    const [, id = '', rest = ''] = match;
-    return [{ id, text: rest.replace(TAG, '').trim() }];
+    const [, bold, id = '', after = ''] = match;
+    const lead = AFTER_ID.exec(after)?.[0] ?? '';
+    const rest = after.slice(lead.length);
+    const isMarked = lead.trim() !== '' || (bold !== undefined && rest.includes('**'));
+    if (!isMarked) return [];
+    return [bold === undefined ? { id, text: plain(rest) } : fromBold(id, rest)];
   });
+}
+
+/** `**I1 [L] Topic.** Reading`: the bold part is the question. `**I1.** Text` has none. */
+function fromBold(id: string, rest: string): Interpretation {
+  const end = rest.indexOf('**');
+  const topic = plain(rest.slice(0, end));
+  const tail = plain(rest.slice(end + 2));
+  if (topic === '') return { id, text: tail.replace(AFTER_ID, '') };
+  return tail === '' ? { id, text: topic } : { id, text: topic, reading: tail };
+}
+
+/** The text without its tag and bold marks. */
+function plain(text: string): string {
+  return text.replaceAll('**', '').trim().replace(TAG, '').trim();
 }
 
 function fromTable({ header, rows }: Table): Interpretation[] {
@@ -48,8 +69,9 @@ function fromTable({ header, rows }: Table): Interpretation[] {
   const reading = header.findIndex(
     (cell, column) => column !== question && READING_HEADER.test(cell),
   );
+  // The id is the first cell; tables of cards or items refer to an id in a later column.
+  const idColumn = 0;
   return rows.flatMap((row) => {
-    const idColumn = row.findIndex((cell) => ID_CELL.test(cell));
     const id = ID_CELL.exec(row[idColumn] ?? '')?.[1];
     if (id === undefined) return [];
     if (question >= 0) {

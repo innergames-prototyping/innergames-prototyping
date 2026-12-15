@@ -27,6 +27,7 @@ describe('groupDurations', () => {
         slow: '12:00',
         source: 'assumed',
         isInPlay: false,
+        canTime: true,
       },
       {
         category: 'move',
@@ -37,6 +38,7 @@ describe('groupDurations', () => {
         slow: '0:40',
         source: 'assumed',
         isInPlay: true,
+        canTime: true,
       },
     ]);
   });
@@ -59,10 +61,10 @@ describe('groupDurations', () => {
     expect(group).toMatchObject({ label: 'Draw a card', source: 'inferred' });
   });
 
-  it('names a category the kit does not know by its own name', () => {
+  it('names a category the kit does not know by its own name, and takes no times for it', () => {
     const [group] = groupDurations([durationRow({ id: 'haggle', category: 'market_talk' })]);
 
-    expect(group).toMatchObject({ label: 'Market talk', rows: 'Haggle' });
+    expect(group).toMatchObject({ label: 'Market talk', rows: 'Haggle', canTime: false });
   });
 });
 
