@@ -22,17 +22,25 @@ export function headlineCards(headline: Headline, playerCount: number): ResultCa
 }
 
 function typicalPlaytime(row: Playtime | undefined): ResultCardContent {
-  const median = row?.play_min.typical.median;
+  const minutes = row?.play_min.typical;
+  const median = minutes?.median;
   const games = row?.n_games;
   const middle =
     games === null || games === undefined
       ? 'middle simulated game'
       : `middle game of ${formatCount(games)}`;
+  const range = spread(minutes?.p10, minutes?.p90);
   return {
     label: 'Typical playtime',
     value: median === null || median === undefined ? null : formatMinutes(median),
-    sub: `${middle}, play time only`,
+    sub: range === null ? `${middle}, play time only` : `${middle}, play time only. ${range}`,
   };
+}
+
+/** The 10th to 90th percentile as a sentence, or null when an end is missing. */
+function spread(p10: number | null | undefined, p90: number | null | undefined): string | null {
+  if (p10 === null || p10 === undefined || p90 === null || p90 === undefined) return null;
+  return `8 in 10 take ${formatCount(Math.round(p10))}–${formatMinutes(p90)}.`;
 }
 
 /** The share of games that do not run over the target: 1 − `p_play_exceeds_target`. */

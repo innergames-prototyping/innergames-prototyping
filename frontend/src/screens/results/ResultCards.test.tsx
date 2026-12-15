@@ -31,7 +31,9 @@ describe('the result cards', () => {
 
     const playtime = await card('Typical playtime');
     expect(playtime.getByText('28 min')).toBeInTheDocument();
-    expect(playtime.getByText('middle game of 1,000, play time only')).toBeInTheDocument();
+    expect(
+      playtime.getByText('middle game of 1,000, play time only. 8 in 10 take 26–30 min.'),
+    ).toBeInTheDocument();
     const endsInTime = await card('Ends in time');
     expect(endsInTime.getByText('100%')).toBeInTheDocument();
     expect(endsInTime.getByText('of games end within 60 min')).toBeInTheDocument();
@@ -72,11 +74,28 @@ describe('the result cards', () => {
 
     const playtime = await card('Typical playtime');
     expect(playtime.getByText('–')).toBeInTheDocument();
-    expect(playtime.getByText('middle simulated game, play time only')).toBeInTheDocument();
+    expect(
+      playtime.getByText('middle simulated game, play time only. 8 in 10 take 26–30 min.'),
+    ).toBeInTheDocument();
     expect(playtime.queryByText('0 min')).not.toBeInTheDocument();
     const endsInTime = await card('Ends in time');
     expect(endsInTime.getByText('–')).toBeInTheDocument();
     expect(endsInTime.queryByText('100%')).not.toBeInTheDocument();
+  });
+
+  it('leave the range out when an end of it is missing', async () => {
+    const row = sampleHeadline.headline.playtime.find((playtime) => playtime.player_count === 4);
+    if (!row) throw new Error('the sample has no row for 4 players');
+    showResults(
+      headlineWith(4, {
+        play_min: { ...row.play_min, typical: { ...row.play_min.typical, p10: null } },
+      }),
+      4,
+    );
+
+    const playtime = await card('Typical playtime');
+    expect(playtime.getByText('middle game of 1,000, play time only')).toBeInTheDocument();
+    expect(playtime.queryByText(/8 in 10/)).not.toBeInTheDocument();
   });
 
   it('name the band a game on target falls in', async () => {
