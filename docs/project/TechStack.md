@@ -14,7 +14,7 @@ The frontend, the backend and the LLMs are chosen.
 
 ### Frontend
 
-React. The reasons are written down in [#117](https://github.com/innergames-prototyping/innergames-prototyping/issues/117).
+React with TypeScript ([ADR 0003](../decisions/0003-frontend-react-typescript.md)), built with Vite and React Router, with API types generated from the backend's OpenAPI description ([ADR 0016](../decisions/0016-frontend-tools.md)). The reasons for React are written down in [#117](https://github.com/innergames-prototyping/innergames-prototyping/issues/117).
 
 ### Backend
 

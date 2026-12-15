@@ -174,14 +174,14 @@ def test_steering_merges_timings_and_builds_the_message(tmp_path):
             "categories": {"setup": {"min_s": 60}},
             "sessions": [{"b": 2}],
         },
-        answers=("Yes, every round",),
-        note="Check the final round",
+        answers=("Doors stay open",),
+        note="Check the boss",
     )
     message = apply_steering(tmp_path, steering)
     merged = json.loads((tmp_path / "01_timings.json").read_text())
     assert set(merged["categories"]) == {"move", "setup"}
     assert len(merged["sessions"]) == 2
-    assert "Yes, every round" in message and "Check the final round" in message
+    assert "Doors stay open" in message and "Check the boss" in message
 
 
 def test_steering_replaces_read_only_designer_numbers(tmp_path):
@@ -339,3 +339,39 @@ def test_continued_run_records_the_analysis_model_it_continues_with(tmp_path, ch
     assert status.state == "done"
     assert status.analysis_model == "newer-model"
     assert status.kit_version == "v5.3-draft"
+
+
+class TimingsAnalysis(FakeAnalysis):
+    async def analyse(self, results, folder, model, timings, focus, on_event, stop_at_b=False):
+        folder.mkdir()
+        (folder / "01_timings.json").write_text(json.dumps(timings))
+        return await super().analyse(results, folder, model, timings, focus, on_event, stop_at_b)
+
+
+def test_api_refuses_timings_that_do_not_merge_and_the_run_stays_at_b(tmp_path):
+    fake = TimingsAnalysis()
+    runs = manager(tmp_path, fake)
+    timings = {"schema": "timings_v1", "categories": {"move": {"min_s": 5}}}
+
+    with TestClient(create_app(runs.settings, runs)) as client:
+        response = client.post(
+            "/api/v1/runs",
+            files=[("files", ("a.pdf", b"%PDF-x"))],
+            data={"verify": ["B"], "timings": json.dumps(timings)},
+        )
+        run_id = response.json()["id"]
+        for _ in range(200):
+            status = client.get(f"/api/v1/runs/{run_id}").json()
+            if status["checkpoint"] == "B":
+                break
+            asyncio.run(asyncio.sleep(0.01))
+        response = client.post(
+            f"/api/v1/runs/{run_id}/continue",
+            json={"timings": {"schema": "timings_v1", "categories": []}},
+        )
+        status = client.get(f"/api/v1/runs/{run_id}").json()
+
+    assert response.status_code == 422
+    assert "categories" in response.json()["detail"]
+    assert (status["state"], status["checkpoint"]) == ("waiting", "B")
+    assert fake.resumed == []
