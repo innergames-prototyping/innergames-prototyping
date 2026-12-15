@@ -5,22 +5,19 @@
 
 /** The files of a drop. Call it in the drop handler itself: the items are gone after it. */
 export function filesFromDrop(data: DataTransfer): Promise<File[]> {
-  const items = Array.from(data.items);
-  // Without entries (an old browser, a test), a drop gives its files, but no folders.
-  if (items.length === 0 || items.some((item) => typeof item.webkitGetAsEntry !== 'function')) {
-    return Promise.resolve(Array.from(data.files));
-  }
-  const entries = items
-    .filter((item) => item.kind === 'file')
-    .map((item) => item.webkitGetAsEntry())
-    .filter((entry) => entry !== null);
-  return filesFromEntries(entries);
+  const items = Array.from(data.items).filter((item) => item.kind === 'file');
+  // Without items (an old browser, a test), a drop gives its files, but no folders.
+  if (items.length === 0) return Promise.resolve(Array.from(data.files));
+  // An item without an entry, such as a file a page made, is taken as a file.
+  const dropped = items.map((item) => entryOf(item) ?? item.getAsFile());
+  return filesFromEntries(dropped.filter((each) => each !== null));
 }
 
 /** The files of dropped entries. The files of a folder come in the order of their paths. */
-export async function filesFromEntries(entries: FileSystemEntry[]): Promise<File[]> {
+export async function filesFromEntries(entries: (FileSystemEntry | File)[]): Promise<File[]> {
   const perEntry = await Promise.all(
     entries.map(async (entry) => {
+      if (entry instanceof File) return [entry];
       if (!isFolder(entry)) return [await readFile(entry as FileSystemFileEntry)];
       const found = await filesInFolder(entry);
       found.sort((a, b) => a.path.localeCompare(b.path));
@@ -59,6 +56,10 @@ async function readAllEntries(folder: FileSystemDirectoryEntry): Promise<FileSys
     if (batch.length === 0) return all;
     all.push(...batch);
   }
+}
+
+function entryOf(item: DataTransferItem): FileSystemEntry | null {
+  return typeof item.webkitGetAsEntry === 'function' ? item.webkitGetAsEntry() : null;
 }
 
 function readFile(entry: FileSystemFileEntry): Promise<File> {

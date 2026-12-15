@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Button } from '../../components/Button';
 import { classNames } from '../../components/classNames';
 import { ACCEPTED_SHORT, PICKER_ACCEPT } from './acceptedFiles';
@@ -9,6 +9,7 @@ type AddFiles = (files: Promise<File[]>) => void;
 /** Where the designer drops files or folders, or picks them. */
 export function Dropzone({ onAdd }: { onAdd: AddFiles }) {
   const [isOver, setIsOver] = useState(false);
+  useEffect(keepDropsOffThePage, []);
 
   function dragOver(event: DragEvent) {
     event.preventDefault();
@@ -36,6 +37,19 @@ export function Dropzone({ onAdd }: { onAdd: AddFiles }) {
       <Pickers onAdd={onAdd} />
     </div>
   );
+}
+
+/** A file dropped next to the zone would open in the tab, and the added files would be lost. */
+function keepDropsOffThePage() {
+  const ignore = (event: globalThis.DragEvent) => {
+    event.preventDefault();
+  };
+  window.addEventListener('dragover', ignore);
+  window.addEventListener('drop', ignore);
+  return () => {
+    window.removeEventListener('dragover', ignore);
+    window.removeEventListener('drop', ignore);
+  };
 }
 
 /** A picker for files and one for a folder, for a designer who does not drag. */
