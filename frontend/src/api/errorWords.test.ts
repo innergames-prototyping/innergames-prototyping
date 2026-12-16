@@ -117,6 +117,21 @@ describe('describeError', () => {
     ]);
   });
 
+  it('finds a file whose name the browser sent with %22, %0D or %0A', () => {
+    const detail =
+      'Only readable PDFs, images and plain-text files are accepted. Refused: The %22big%22 rules.txt: the text file is empty; Two%0D%0Alines.txt: the text file is empty';
+
+    const words = describeError(new ApiError(400, detail), {
+      call: 'startRun',
+      fileNames: ['The "big" rules.txt', 'Two\r\nlines.txt'],
+    });
+
+    expect(words.items).toEqual([
+      'The "big" rules.txt: the text file is empty',
+      'Two\r\nlines.txt: the text file is empty',
+    ]);
+  });
+
   it('keeps one sentence when the refusal names a file that was not sent', () => {
     const detail = 'Only PDFs are accepted. Refused: other.pdf: the PDF is damaged or not a PDF';
 

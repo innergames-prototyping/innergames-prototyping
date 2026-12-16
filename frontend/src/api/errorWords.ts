@@ -58,6 +58,12 @@ const REFUSED_WITH_REASONS: ErrorWords = {
  */
 const REFUSED_FILES = /Refused: (.+)$/;
 const ITEM_SEPARATOR = '; ';
+/** How a browser writes these characters of a file name in the form it sends (HTML standard). */
+const SENT_NAME_ESCAPES: [string, string][] = [
+  ['"', '%22'],
+  ['\r', '%0D'],
+  ['\n', '%0A'],
+];
 
 /** The words for a status the table does not name, when the call has its own. */
 const OTHER_STATUS: Partial<Record<ApiCall, ErrorWords>> = {
@@ -125,23 +131,32 @@ export function describeError(error: unknown, context: ErrorContext = { call: 'r
 
 /**
  * `name: reason` per refused file, or undefined when the detail gives no reason for each file, or
- * names a file that was not sent.
+ * names a file that was not sent. The backend names a file as the browser sent it; the item names
+ * it as the designer knows it.
  */
 function refusedFiles(detail: string, fileNames: string[]): string[] | undefined {
   const listed = REFUSED_FILES.exec(detail)?.[1];
   if (listed === undefined) return undefined;
+  const nameBySentName = new Map(fileNames.map((name) => [sentName(name), name]));
   const items: string[] = [];
   let rest = listed;
-  let names = fileNames;
+  let names = [...nameBySentName.keys()];
   while (rest !== '') {
     const name = namedAt(rest, 0, names);
     if (name === undefined) return undefined;
     names = names.filter((other) => other !== name);
     const end = nextItemStart(rest, name.length + 2, names);
-    items.push(rest.slice(0, end));
+    items.push(`${nameBySentName.get(name) ?? name}${rest.slice(name.length, end)}`);
     rest = rest.slice(end + ITEM_SEPARATOR.length);
   }
   return items;
+}
+
+function sentName(name: string): string {
+  return SENT_NAME_ESCAPES.reduce(
+    (sent, [character, escape]) => sent.replaceAll(character, escape),
+    name,
+  );
 }
 
 /** The longest of `names` that `listed` names at `position`, as `name: reason`. */
