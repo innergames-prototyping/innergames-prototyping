@@ -72,9 +72,10 @@ describe('whyRefused', () => {
     expect(await whyRefused(new File(['\ufeff  <SVG>\n</SVG>'], 'card'))).toBe(SVG_REFUSED);
   });
 
-  it('checks a text of many comments for SVG in linear time', async () => {
-    // A regular expression with a comment in a repeated group took over 10 s on this text.
-    const comments = ` ${'<!---->'.repeat(30)}`;
+  it.each([40, 5000])('checks a text of %i comments for SVG in linear time', async (count) => {
+    // A regular expression with a comment in a repeated group took over 10 s on 30 comments, and
+    // twice as long for each comment more.
+    const comments = ` ${'<!---->'.repeat(count)}`;
     const started = performance.now();
 
     expect(await whyRefused(new File([comments], 'Rules.txt'))).toBe(undefined);
