@@ -5,6 +5,9 @@ const pdf = (name: string) => new File(['%PDF-1.7\n'], name);
 const PNG_START = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const EPS = '%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\n';
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>';
+/** The first bytes of a HEIC photo and of a ZIP, such as a .docx: neither is text. */
+const HEIC_START = new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63]);
+const ZIP_START = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x06, 0x00]);
 const POSTSCRIPT_REFUSED = 'An EPS or PostScript file. Save it as PDF and add it again.';
 const SVG_REFUSED = 'An SVG image. Save it as PNG or PDF and add it again.';
 
@@ -26,6 +29,8 @@ describe('whyRefused', () => {
     expect(await whyRefused(new File(['Shuffle the deck.'], 'Rules.txt'))).toBeUndefined();
     expect(await whyRefused(new File(['# Één kaart per beurt'], 'Rules.md'))).toBeUndefined();
     expect(await whyRefused(new File(['BMW cards are red.'], 'cards'))).toBeUndefined();
+    expect(await whyRefused(new File(['Shuffle the deck.'], 'Rules.docx'))).toBeUndefined();
+    expect(await whyRefused(new File(['Shuffle the deck.'], 'Board.heic'))).toBeUndefined();
   });
 
   it('refuses a file named .pdf that is no PDF and no image inside', async () => {
@@ -39,13 +44,19 @@ describe('whyRefused', () => {
     expect(await whyRefused(new File([' \n\t\n'], 'Rules.txt'))).toBe(
       'An empty text file. Add the text to it and add it again.',
     );
+    expect(await whyRefused(new File(['\u00ad\n\u00ad\u00a0'], 'Rules.txt'))).toBe(
+      'An empty text file. Add the text to it and add it again.',
+    );
+    expect(await whyRefused(new File(['\x1c\x1d\x1e\x1f\u0085 '], 'Rules.txt'))).toBe(
+      'An empty text file. Add the text to it and add it again.',
+    );
   });
 
   it('says what a HEIC photo, a Word file or another file is', async () => {
-    expect(await whyRefused(new File(['x'], 'Room cards photo.HEIC'))).toBe(
+    expect(await whyRefused(new File([HEIC_START], 'Room cards photo.HEIC'))).toBe(
       'A HEIC photo. Save it as JPG or PDF and add it again.',
     );
-    expect(await whyRefused(new File(['x'], 'Rules.docx'))).toBe(
+    expect(await whyRefused(new File([ZIP_START], 'Rules.docx'))).toBe(
       'A Word file. Save it as PDF and add it again.',
     );
     expect(await whyRefused(new File([new Uint8Array([0, 1, 2])], 'data.bin'))).toBe(

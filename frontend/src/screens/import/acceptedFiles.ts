@@ -68,6 +68,11 @@ const POSTSCRIPT_STARTS = [
 ];
 const UNREADABLE_PHOTO = new Set(['heic', 'heif']);
 const WORD = new Set(['doc', 'docx']);
+/**
+ * Characters that count as nothing in the backend's empty check, but not in `trim`: the soft
+ * hyphen it leaves out (`TEXT_REPLACEMENTS` in `workspace.py`), and controls Python takes as space.
+ */
+const BLANK_FOR_BACKEND = new Set(['\u00ad', '\x1c', '\x1d', '\x1e', '\x1f', '\x85']);
 /** Enough of a file to tell text from other data, without reading a large file whole. */
 const SAMPLE_BYTES = 64 * 1024;
 
@@ -85,18 +90,27 @@ export async function whyRefused(file: File): Promise<string | undefined> {
   }
   if (isImage(sample, extension)) return undefined;
   if (extension === 'pdf') return 'Named .pdf, but it is not a PDF inside. Export it as PDF again.';
-  if (UNREADABLE_PHOTO.has(extension))
-    return 'A HEIC photo. Save it as JPG or PDF and add it again.';
-  if (WORD.has(extension)) return 'A Word file. Save it as PDF and add it again.';
-
-  if (text === undefined) {
-    return 'Not a PDF, an image or a text file. Save it as PDF and add it again.';
-  }
+  // The contents decide, as in the backend: a text file named .docx is text. The name only says
+  // what a file is that InnerGames can't read.
+  if (text === undefined) return whatUnreadableFileIs(extension);
   const isWhole = file.size <= SAMPLE_BYTES;
-  if (isWhole && text.trim() === '') {
+  if (isWhole && isBlank(text)) {
     return 'An empty text file. Add the text to it and add it again.';
   }
   return undefined;
+}
+
+function isBlank(text: string): boolean {
+  const shown = [...text].filter((character) => !BLANK_FOR_BACKEND.has(character));
+  return shown.join('').trim() === '';
+}
+
+function whatUnreadableFileIs(extension: string): string {
+  if (UNREADABLE_PHOTO.has(extension)) {
+    return 'A HEIC photo. Save it as JPG or PDF and add it again.';
+  }
+  if (WORD.has(extension)) return 'A Word file. Save it as PDF and add it again.';
+  return 'Not a PDF, an image or a text file. Save it as PDF and add it again.';
 }
 
 /**

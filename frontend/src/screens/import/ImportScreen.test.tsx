@@ -107,7 +107,7 @@ describe('Import a game', () => {
 
     await addFiles(
       pdf('Rulebook.pdf'),
-      new File(['x'], 'Room cards.docx'),
+      new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00])], 'Room cards.docx'),
       new File(['<html>'], 'Round cards.pdf'),
     );
 
@@ -189,6 +189,26 @@ describe('Import a game', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent("Some files can't be used");
     expect(alert).toHaveTextContent("Refused: ['Odd.pdf']");
+  });
+
+  it('lists the reason per refused file, also when a name holds "; "', async () => {
+    mockApi({
+      'POST /api/v1/runs': apiError(
+        400,
+        'Only readable PDFs, images and plain-text files are accepted. Refused: Rules; v2.pdf: the PDF is password-protected',
+      ),
+    });
+    renderRoute('/import');
+
+    await addFiles(pdf('Rules; v2.pdf'), pdf('Cards.pdf'));
+    await user().click(startButton());
+
+    const alert = await screen.findByRole('alert');
+    expect(
+      within(alert)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Rules; v2.pdf: the PDF is password-protected']);
   });
 
   it('names the busy game, links to it, and lets the review start when it is done', async () => {

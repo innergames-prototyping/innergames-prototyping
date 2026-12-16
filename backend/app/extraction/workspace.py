@@ -59,6 +59,9 @@ PDF is written. A 20-page A4 scan at 300 dpi (about 174 megapixels) stays under 
 MAX_TIFF_PAGES = 100
 """The most pages of a multi-page TIFF: writing the PDF takes time that grows with the square of
 the page count, so 5000 tiny pages in under 1 MB would take minutes."""
+NETPBM_SUFFIXES = (".pbm", ".pgm", ".pnm", ".ppm")
+"""The names of PBM, PGM and PPM images (`IMAGE` in `acceptedFiles.ts`). Their plain form is text,
+so the name says whether a cut one is an image or a text such as "P1 10 20 30"."""
 POSTSCRIPT_STARTS = (b"%!PS", b"\xc5\xd0\xd3\xc6")
 """PostScript and EPS, as text or with the binary header of a DOS EPS."""
 IMAGE_DPI = 300
@@ -72,6 +75,9 @@ TEXT_FONT_SIZE = 10
 TEXT_LINE_HEIGHT = 12
 TEXT_LINE_LENGTH = 80
 """Characters per line: Courier is 0.6 of its size wide, so 80 fit inside the margins of A4."""
+TEXT_LONGEST_WORD = 1_000
+"""A word longer than this is split over lines: PDFium's text layer keeps at most 32,767 characters
+of one text object, and a line of more is narrowed too far to read."""
 TEXT_LINES_PER_PAGE = 61
 TEXT_REPLACEMENTS = str.maketrans({"\u00a0": " ", "\u00ad": None})
 """Characters in Windows-1252 that the standard font draws as `ÿ`: a non-breaking space becomes a
@@ -81,6 +87,13 @@ CONTROL_CHARACTERS = re.compile("[\x01-\x08\x0e-\x1b\x1f\x7f]")
 are not here: the text is split into lines on them first."""
 A4 = (595, 842)
 MARGIN = 50
+MAX_NAME_BYTES = 255
+"""The longest file name Linux and macOS store, in bytes of UTF-8, not in characters."""
+SKILL_LONGEST_SUFFIX = "_p9999_r999_c999.proof1_99.json"
+"""The longest name the skill makes from the stem of a PDF in its folder (`board.png` for
+`board.png.pdf`): the proofreading of one item, `{item_key}.proof{h}_{n}.json` in `extract.py`,
+with room for a page number of 4 digits, a row and a column of 3 and 99 reads."""
+MAX_STEM_BYTES = MAX_NAME_BYTES - len(SKILL_LONGEST_SUFFIX)
 
 
 class UnreadableFileError(ExtractionError):
@@ -89,6 +102,10 @@ class UnreadableFileError(ExtractionError):
 
 class _NotTextError(UnreadableFileError):
     """The upload is no UTF-8 text at all, as opposed to a text the extraction cannot use."""
+
+
+class _DamagedImageError(UnreadableFileError):
+    """The upload has a whole image header but its pixels fail."""
 
 
 def as_pdf(name: str, data: bytes) -> bytes:
@@ -102,11 +119,15 @@ def as_pdf(name: str, data: bytes) -> bytes:
         return data
     if data.startswith(POSTSCRIPT_STARTS):
         raise UnreadableFileError("a PostScript or EPS file; save it as PDF")
-    image_error = None
+    image_error: UnreadableFileError | None = None
     try:
         return _image_pdf(data)
     except UnidentifiedImageError:
         pass
+    except _DamagedImageError as error:
+        if Path(name).suffix.lower() in NETPBM_SUFFIXES:
+            raise
+        image_error = error
     except UnreadableFileError as error:
         image_error = error
     if Path(name).suffix.lower() == ".pdf":
@@ -133,11 +154,25 @@ def refused_files(uploads: list[tuple[str, bytes]]) -> dict[str, str]:
     for name, data in uploads:
         if name in refused:
             continue
+        if name_problem := _name_problem(name):
+            refused[name] = name_problem
+            continue
         try:
             as_pdf(name, data)
         except UnreadableFileError as error:
             refused[name] = str(error)
     return refused
+
+
+def _name_problem(name: str) -> str | None:
+    """Why `name` cannot be a file in `input/` and in the skill's folder, or None when it can."""
+    if name in ("", ".", ".."):
+        return "it has no file name; give it one"
+    if "\0" in name:
+        return "its name has a null character; rename it"
+    if len(Path(skill_file_name(name)).stem.encode()) > MAX_STEM_BYTES:
+        return "its name is too long; give it a shorter name"
+    return None
 
 
 def _clashing_names(names: list[str]) -> dict[str, str]:
@@ -184,8 +219,7 @@ def _load_every_page(document: pdfium.PdfDocument) -> None:
 
 def _image_pdf(data: bytes) -> bytes:
     try:
-        with Image.open(io.BytesIO(data), formats=IMAGE_FORMATS) as image:
-            pages = [_on_white(frame) for frame in _frames(image)]
+        image = Image.open(io.BytesIO(data), formats=IMAGE_FORMATS)
     except Image.DecompressionBombError as error:
         raise _too_large() from error
     except UnidentifiedImageError:
@@ -194,6 +228,14 @@ def _image_pdf(data: bytes) -> bytes:
     except (OSError, ValueError) as error:
         # Pillow raises ValueError too for some damaged headers, such as a PPM with maxval 0.
         raise UnreadableFileError("the image is damaged") from error
+    with image:
+        try:
+            pages = [_on_white(frame) for frame in _frames(image)]
+        except Image.DecompressionBombError as error:
+            # A GIF checks the size of a frame again when it loads it.
+            raise _too_large() from error
+        except (OSError, ValueError) as error:
+            raise _DamagedImageError("the image is damaged") from error
     return _pixels_pdf(pages)
 
 
@@ -303,7 +345,8 @@ def _plain_text(data: bytes) -> str:
         raise _NotTextError("not a PDF, an image or a UTF-8 text file") from error
     if "\0" in text:
         raise _NotTextError("not a PDF, an image or a UTF-8 text file")
-    if not text.strip():
+    if not text.translate(TEXT_REPLACEMENTS).strip():
+        # A text of only soft hyphens would become a PDF without pages.
         raise UnreadableFileError("the text file is empty")
     if _is_svg(text):
         raise UnreadableFileError("an SVG image; save it as PNG or PDF")
@@ -363,7 +406,9 @@ def _text_pdf(text: str) -> bytes:
     lines = [
         wrapped
         for line in text.expandtabs(4).splitlines()
-        for wrapped in (textwrap.wrap(line, TEXT_LINE_LENGTH) or [""])
+        # A word longer than a line stays whole, also at its hyphens: split, its parts would be
+        # read as two words.
+        for wrapped in (_wrap(line) or [""])
     ]
     document = pdfium.PdfDocument.new()
     font = pdfium_c.FPDFText_LoadStandardFont(document.raw, TEXT_FONT)
@@ -378,6 +423,15 @@ def _text_pdf(text: str) -> bytes:
     return output.getvalue()
 
 
+def _wrap(line: str) -> list[str]:
+    wrapped = textwrap.wrap(line, TEXT_LINE_LENGTH, break_long_words=False, break_on_hyphens=False)
+    return [
+        part[start : start + TEXT_LONGEST_WORD]
+        for part in wrapped
+        for start in range(0, len(part), TEXT_LONGEST_WORD)
+    ]
+
+
 def _text_page(document: pdfium.PdfDocument, font: pdfium_c.FPDF_FONT, lines: list[str]) -> None:
     width, height = A4
     page = document.new_page(width, height)
@@ -386,7 +440,9 @@ def _text_page(document: pdfium.PdfDocument, font: pdfium_c.FPDF_FONT, lines: li
         utf16 = ctypes.create_string_buffer(line.encode("utf-16-le") + b"\0\0")
         pdfium_c.FPDFText_SetText(text_object, ctypes.cast(utf16, pdfium_c.FPDF_WIDESTRING))
         top = height - MARGIN - TEXT_LINE_HEIGHT * number
-        pdfium_c.FPDFPageObj_Transform(text_object, 1, 0, 0, 1, MARGIN, top)
+        # A line with a word longer than a line is made narrower, so it stays inside the margins.
+        narrowing = min(1, TEXT_LINE_LENGTH / max(len(line), 1))
+        pdfium_c.FPDFPageObj_Transform(text_object, narrowing, 0, 0, 1, MARGIN, top)
         pdfium_c.FPDFPage_InsertObject(page.raw, text_object)
     pdfium_c.FPDFPage_GenerateContent(page.raw)
     page.close()

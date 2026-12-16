@@ -10,10 +10,12 @@ Status: draft
   each image as a page and each text file as pages of text. A file it can't read is refused before
   the run starts, with its name and the reason: a damaged or password-protected PDF, a damaged
   image, an image above 89 megapixels, a multi-page TIFF above 178 megapixels in all or above 100
-  pages, a PostScript or EPS file, an SVG, a text file that is empty or isn't UTF-8, or any other
-  kind of file. The contents decide
-  the type, not the name. Two uploads with the same name, or that become the same PDF for the skill
-  (`board.png` and `board.png.pdf`), are refused, so neither is lost.
+  pages, a PostScript or EPS file, an SVG, a text file that is empty (also when it holds only
+  spaces and soft hyphens) or isn't UTF-8, a name that is no file name (`.`, `..`, a null
+  character) or that is too long for the files the skill makes from it (above 224 bytes of UTF-8
+  without `.pdf`), or any other kind of file. The contents decide the type, not the name. Two
+  uploads with the same name, or that become the same PDF for the skill (`board.png` and
+  `board.png.pdf`), are refused, so neither is lost.
 - Out of scope: other text encodings, and text in scripts outside Windows-1252 or with control
   characters (refused with the character named). A non-breaking space becomes a space and a soft
   hyphen is left out, as the PDF font draws both wrong.
@@ -33,7 +35,10 @@ Success criteria:
   101, as writing the PDF takes time that grows with the square of the page count.
 - [x] Whether a text file is an SVG is checked in time linear in its length, on both sides.
 - [x] PostScript, EPS and SVG are refused on both sides, by their contents.
-- [x] A UTF-8 text file is accepted and reaches the skill as pages with a text layer.
+- [x] A UTF-8 text file is accepted and reaches the skill as pages with a text layer. A word
+  longer than a line (80 characters) stays whole, also at its hyphens, on a line of its own,
+  made narrower to fit. A word longer than 1,000 characters is split over lines of 1,000, as
+  PDFium's text layer keeps at most 32,767 characters of one line.
 - [x] The skill copy is unchanged, and the reuse key still ignores file names and order.
 
 ## Plan
@@ -71,6 +76,19 @@ Success criteria:
    Check: `tests/test_uploads.py`, `acceptedFiles.test.ts`.
 8. [x] Task: fix the third review of #234: a limit of 100 pages for a TIFF.
    Check: `tests/test_uploads.py`.
+9. [x] Task: fix the fourth review of #234: names that are no file name or too long, a text of
+   only soft hyphens, a text file named `.docx` or `.heic` taken on both sides,
+   long words kept whole, a cut image refused instead of read as text, the reason per refused
+   file also when a name or reason holds `; `.
+   Check: `tests/test_uploads.py`, `tests/test_api.py`, `acceptedFiles.test.ts`,
+   `errorWords.test.ts`, `ImportScreen.test.tsx`.
+10. [x] Task: fix the review of task 9: a cut PBM, PGM or PPM refused only when it is named so,
+    as their plain form is text; room in a name for the longest file name the skill makes; a
+    null character in a name refused; a long word kept whole at its hyphens;
+    a word above 1,000 characters split, so no text is lost; the same empty text on both sides;
+    a refused file found by the name the browser sent (`%22` for a quote).
+    Check: `tests/test_uploads.py`, `tests/test_api.py`, `acceptedFiles.test.ts`,
+    `errorWords.test.ts`.
 
 ## Done
 
