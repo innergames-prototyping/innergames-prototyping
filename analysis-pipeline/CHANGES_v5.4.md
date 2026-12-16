@@ -58,6 +58,11 @@ file listed in `kit_hashes.json`, so it picks up `00i` with no backend change [C
 | E2 | The check stopped with exit 2, so no repair round, on a player count written as text (`["2", 3, 4]`) or a target written as a range (`"30-60"`) | The manifest's `config` is read in one place; a value of the wrong type fails H2 (player counts also S1) and is left out of the later checks | check, tests |
 | E3 | With `target_basis` `session`, the check compared the target with play time, `playtime_recompute.py` with session time | Targets are play time only: `target_basis` is `play` in the brief and both templates, and H2 fails any other basis. A range in the rules is recorded as its middle, per player count | `00a`, `00e`, `00g`, check, tests |
 
+## F. Review of the stack (#240; fixed here, 16 Dec)
+| # | Cause | Change | Files |
+|---|---|---|---|
+| F1 | An engine version of 4,301 digits crashed the check (exit 2, so no repair round): Python 3.11+ refuses to convert so long a text to a number | The check lifts that limit, so the record fails P2 like any undeclared version. One mutation case | check, tests |
+
 ## D. Outside the kit, so the rest of the repository matches (ours, 15 Dec)
 | # | Change | Why |
 |---|---|---|
@@ -71,7 +76,7 @@ looks for `games/` both in the kit folder (your PC) and next to it (the reposito
 files work in both places; `kit.py` gets `check`.
 
 ## Tests (2026-12-08, updated 2026-12-16) [C]
-- Five synthetic runs: all PASS. Mutation suite: 90 cases, all caught (8 new for E1-E3; on the previous check the text player count stops it with a crash); 1.4.1 fails
+- Five synthetic runs: all PASS. Mutation suite: 91 cases, all caught (8 new for E1-E3, 1 for F1; on the previous check the text player count stops it with a crash); 1.4.1 fails
   all five new v1.5 allowed cases, on the check ids the real runs failed on.
 - H0 against the backend's `Headline` model: every field of a passing headline set to `null`, and
   every key left out, one at a time (310 cases): none passes the check and then fails to load.

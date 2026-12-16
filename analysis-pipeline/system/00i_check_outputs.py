@@ -1576,6 +1576,11 @@ def main(argv=None):
         print("ERROR: --json must point outside the checked folder (a new file there would fail check F3).", file=sys.stderr)
         return 2
 
+    # A run can write a number of thousands of digits (an engine version, a seed, a game count).
+    # Python 3.11+ refuses to convert such a text to an int, which would crash the check instead
+    # of failing the item that holds it.
+    if hasattr(sys, "set_int_max_str_digits"):
+        sys.set_int_max_str_digits(0)
     R = Report()
     print(f"00i_check_outputs.py {VERSION}\nChecking: {folder}\n", file=sys.stderr)
     files, engines = check_files(folder, R)

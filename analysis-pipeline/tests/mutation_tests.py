@@ -6,7 +6,8 @@ Player counts and targets from the rules: D4 and D7 at the largest player count,
 tolerance, no target.
 v1.5 (contract v2.4): B0 and names starting with a digit, arm-form ids for test and debug games,
 superseded batches, games without scores, and the headline's shape (H0).
-Kit v5.4: target shapes, manifest values of the wrong type, and the play-time-only target (H0, S1, H2).
+Kit v5.4: target shapes, manifest values of the wrong type, and the play-time-only target (H0, S1, H2);
+a number past Python's int-string limit (P2).
 usage: python mutation_tests.py <good_competitive_out> <check_outputs.py> <good_cooperative_out>
        <good_no_tolerance_out> <good_no_target_out>"""
 import hashlib, json, os, shutil, subprocess, sys, tempfile, zipfile
@@ -491,6 +492,17 @@ def session_basis(o):
 
 @case("target compared with session time", "H2", "--skip-events")
 def _(o): session_basis(o)
+
+# Past Python's int-string limit of 4,300 digits: the check reports, never crashes.
+@case("engine version of 4,301 digits in a record", "P2", "--skip-events")
+def _(o):
+    long_version = "v" + "9" * 4301
+    def f(r):
+        if r["game_id"] == "D5/v2/4p/540001":
+            r["game_id"] = f"D5/{long_version}/4p/540001"
+            r["engine_version"] = long_version
+        return r
+    edit_zip(os.path.join(o, "per_game_D05.jsonl.zip"), f)
 
 
 tmp = tempfile.mkdtemp()
