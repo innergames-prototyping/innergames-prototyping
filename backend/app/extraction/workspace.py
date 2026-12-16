@@ -297,7 +297,8 @@ def _plain_text(data: bytes) -> str:
         raise _NotTextError("not a PDF, an image or a UTF-8 text file") from error
     if "\0" in text:
         raise _NotTextError("not a PDF, an image or a UTF-8 text file")
-    if not text.strip():
+    if not text.translate(TEXT_REPLACEMENTS).strip():
+        # A text of only soft hyphens would become a PDF without pages.
         raise UnreadableFileError("the text file is empty")
     if _is_svg(text):
         raise UnreadableFileError("an SVG image; save it as PNG or PDF")

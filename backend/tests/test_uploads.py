@@ -45,6 +45,7 @@ def test_a_readable_pdf_is_kept_as_it_is():
         ("data.bin", b"\x00\x01\x02", "not a PDF, an image or a UTF-8 text file"),
         ("rules.txt", b"\xff\xfe broken", "not a PDF, an image or a UTF-8 text file"),
         ("rules.txt", b" \n\t\n", "the text file is empty"),
+        ("rules.txt", "\u00ad\n\u00ad\u00a0".encode(), "the text file is empty"),
         ("rules.txt", "Zasady gry: łódź".encode(), "a character the PDF font lacks ('ł')"),
         ("rules.txt", b"Roll\x7f twice.", "a character the PDF font lacks ('\\x7f')"),
         ("rules.txt", b"Roll\x1b twice.", "a character the PDF font lacks ('\\x1b')"),

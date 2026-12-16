@@ -39,6 +39,9 @@ describe('whyRefused', () => {
     expect(await whyRefused(new File([' \n\t\n'], 'Rules.txt'))).toBe(
       'An empty text file. Add the text to it and add it again.',
     );
+    expect(await whyRefused(new File(['\u00ad\n\u00ad\u00a0'], 'Rules.txt'))).toBe(
+      'An empty text file. Add the text to it and add it again.',
+    );
   });
 
   it('says what a HEIC photo, a Word file or another file is', async () => {

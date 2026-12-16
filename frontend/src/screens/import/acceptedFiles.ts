@@ -68,6 +68,8 @@ const POSTSCRIPT_STARTS = [
 ];
 const UNREADABLE_PHOTO = new Set(['heic', 'heif']);
 const WORD = new Set(['doc', 'docx']);
+/** Left out of the text by the backend (`TEXT_REPLACEMENTS` in `workspace.py`): it shows nothing. */
+const SOFT_HYPHEN = '\u00ad';
 /** Enough of a file to tell text from other data, without reading a large file whole. */
 const SAMPLE_BYTES = 64 * 1024;
 
@@ -93,7 +95,7 @@ export async function whyRefused(file: File): Promise<string | undefined> {
     return 'Not a PDF, an image or a text file. Save it as PDF and add it again.';
   }
   const isWhole = file.size <= SAMPLE_BYTES;
-  if (isWhole && text.trim() === '') {
+  if (isWhole && text.replaceAll(SOFT_HYPHEN, '').trim() === '') {
     return 'An empty text file. Add the text to it and add it again.';
   }
   return undefined;

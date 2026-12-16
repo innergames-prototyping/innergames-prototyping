@@ -10,9 +10,9 @@ Status: draft
   each image as a page and each text file as pages of text. A file it can't read is refused before
   the run starts, with its name and the reason: a damaged or password-protected PDF, a damaged
   image, an image above 89 megapixels, a multi-page TIFF above 178 megapixels in all, a
-  PostScript or EPS file, an SVG, a text file that is empty or isn't UTF-8, a name that is no file
-  name (`.`, `..`) or that is too long to store with `.pdf` added (255 bytes of UTF-8), or any
-  other kind of file. The contents decide
+  PostScript or EPS file, an SVG, a text file that is empty (also when it holds only spaces and
+  soft hyphens) or isn't UTF-8, a name that is no file name (`.`, `..`) or that is too long to
+  store with `.pdf` added (255 bytes of UTF-8), or any other kind of file. The contents decide
   the type, not the name. Two uploads with the same name, or that become the same PDF for the skill
   (`board.png` and `board.png.pdf`), are refused, so neither is lost.
 - Out of scope: other text encodings, and text in scripts outside Windows-1252 or with control
@@ -69,8 +69,9 @@ Success criteria:
 7. [x] Task: fix the second review of #234: the SVG check without backtracking, a limit for all
    pages of a TIFF together.
    Check: `tests/test_uploads.py`, `acceptedFiles.test.ts`.
-8. [x] Task: fix the third review of #234: names that are no file name or too long.
-   Check: `tests/test_uploads.py`, `tests/test_api.py`.
+8. [x] Task: fix the third review of #234: names that are no file name or too long, a text of
+   only soft hyphens.
+   Check: `tests/test_uploads.py`, `tests/test_api.py`, `acceptedFiles.test.ts`.
 
 ## Done
 
