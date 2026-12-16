@@ -45,7 +45,10 @@ FIXED_FILES = [
     "events_D04.jsonl.zip", "events_D05.jsonl.zip", "events_D07.jsonl.zip",
     "events_D08.jsonl.zip",
 ]
-ENGINE_FILE_RE = re.compile(r"^D02_engine_v([1-9][0-9]*)\.py$")
+# Digit bounds: a number written as text has at most 9 digits (engine version) or 20 (seed, game
+# count). A longer one fails its item; it never reaches int(), which past Python's limit of 4,300
+# digits would crash the check (exit 2) instead of giving the run its repair round.
+ENGINE_FILE_RE = re.compile(r"^D02_engine_v([1-9][0-9]{0,8})\.py$")
 MARKDOWN = [f for f in FIXED_FILES if f.endswith(".md")]
 PER_GAME_FILES = {  # file -> purposes allowed inside it
     "per_game_D04.jsonl.zip": {"D4_logged", "D4_batch"},
@@ -66,7 +69,7 @@ ORDER = (["REPORT.md", "headline.json", "summary.json", "run_manifest.json",
 PURPOSES = {"D4_logged", "D4_batch", "D5", "D7_rerun", "D8_baseline", "D8_arm", "test", "debug"}
 ARM_KINDS = {"strategy", "reading"}
 ARM_ID_RE = re.compile(r"^(B0|S[1-9][0-9]*|R-I[1-9][0-9]*[a-z]?)$")
-ENGINE_RE = re.compile(r"^v(0|[1-9][0-9]*)$")
+ENGINE_RE = re.compile(r"^v(0|[1-9][0-9]{0,8})$")
 NEW_OR_RERUN = {"new", "deterministic_rerun"}
 END_CONDITIONS = {"round_limit", "deck_exhausted", "goal_reached", "all_players_out",
                   "elimination", "safety_cap", "other"}
@@ -592,8 +595,8 @@ def check_manifest(man, R, files, engines):
             if p == "D8_arm" and isinstance(aid, str):
                 if (ak == "strategy") != aid.startswith("S"):
                     enum_problems.append(f"entry {i}: arm_id '{aid}' does not fit arm_kind '{ak}'")
-        if not isinstance(e.get("games"), int) or e.get("games", -1) < 0:
-            enum_problems.append(f"entry {i}: games '{e.get('games')}' is not a whole number")
+        if not is_batch_size(e.get("games")):
+            enum_problems.append(f"entry {i}: games '{e.get('games')}' is not a whole number of at most 20 digits")
         pgf = e.get("per_game_file")
         if pgf not in PER_GAME_FILES:
             enum_problems.append(f"entry {i}: per_game_file '{pgf}' is not one of the five per_game files")
@@ -613,9 +616,9 @@ def check_manifest(man, R, files, engines):
         R.ok(S, "M3", "all ledger values use the fixed strings")
 
     totals = man.get("totals") or {}
-    s_all = sum(e.get("games", 0) for e in ledger if isinstance(e, dict) and isinstance(e.get("games"), int))
+    s_all = sum(e.get("games", 0) for e in ledger if isinstance(e, dict) and is_batch_size(e.get("games")))
     s_new = sum(e.get("games", 0) for e in ledger if isinstance(e, dict) and e.get("new_or_rerun") == "new"
-                and isinstance(e.get("games"), int))
+                and is_batch_size(e.get("games")))
     if totals.get("games_executed") == s_all and totals.get("games_new") == s_new:
         R.ok(S, "M4", f"totals match the ledger: games_executed {s_all:,}, games_new {s_new:,}")
     else:
@@ -714,7 +717,7 @@ def collect_per_game(folder, R, ledger):
     by_file = collections.defaultdict(list)
     counts = {}
     problems = collections.defaultdict(list)
-    gid_re = re.compile(r"^(?P<purpose>[A-Za-z0-9_]+)/(?P<eng>v\d+)/(?P<mid>[^/]+)/(?P<seed>-?\d+)$")
+    gid_re = re.compile(r"^(?P<purpose>[A-Za-z0-9_]+)/(?P<eng>v\d{1,9})/(?P<mid>[^/]+)/(?P<seed>-?\d{1,20})$")
 
     for fname, allowed in PER_GAME_FILES.items():
         def on_record(r, fname=fname, allowed=allowed):
@@ -793,7 +796,7 @@ def collect_per_game(folder, R, ledger):
         led = collections.Counter()
         ranges = collections.defaultdict(list)
         for e in ledger:
-            if not isinstance(e, dict) or not isinstance(e.get("games"), int):
+            if not isinstance(e, dict) or not is_batch_size(e.get("games")):
                 continue
             key = (e.get("per_game_file"), e.get("purpose"), e.get("engine_version"),
                    e.get("player_count"), e.get("arm_id") if e.get("purpose", "").startswith("D8") else None)
@@ -870,6 +873,12 @@ def drop_superseded(games, R):
 
 def is_number(x):
     return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+
+def is_batch_size(x):
+    """A ledger entry's games: a whole number of at most 20 digits, so the ledger sums stay below
+    Python's int-string limit when a message prints them."""
+    return isinstance(x, int) and 0 <= x < 10 ** 20
 
 
 def manifest_config(man):
@@ -1495,18 +1504,23 @@ def check_durations(folder, man, H, table, games, R, skip_events):
     d5 = {gid: g for gid, g in games.items() if g["purpose"] == "D5"}
     no_dur = checked = 0
     unknown, off = set(), []
-    for gid, evs in T.events_by_game(path):
-        no_dur += sum(1 for e in evs if "dur" not in e)
-        clocks, unk = T.game_clocks(evs, rows)
-        unknown |= unk
-        g = d5.get(gid)
-        if g is None:
-            continue
-        checked += 1
-        for c, k in (("low", "low"), ("typical", "typ"), ("high", "high")):
-            if not close(clocks[c], g[k], TOL_MIN):
-                off.append(f"{gid} {c}: events {round(clocks[c], 3)} vs record {g[k]}")
-                break
+    try:
+        for gid, evs in T.events_by_game(path):
+            no_dur += sum(1 for e in evs if "dur" not in e)
+            clocks, unk = T.game_clocks(evs, rows)
+            unknown |= unk
+            g = d5.get(gid)
+            if g is None:
+                continue
+            checked += 1
+            for c, k in (("low", "low"), ("typical", "typ"), ("high", "high")):
+                if not close(clocks[c], g[k], TOL_MIN):
+                    off.append(f"{gid} {c}: events {round(clocks[c], 3)} vs record {g[k]}")
+                    break
+    except ValueError as e:     # a line that is not JSON, or holds a number past Python's int-string limit
+        R.fail(S, "D4", f"events_D05.jsonl.zip: play time not recomputed ({type(e).__name__}: {str(e)[:120]})",
+               "Z5 names the first line that is not valid JSON. Write the event file again from the games.")
+        return
     if no_dur or unknown:
         R.fail(S, "D4", f"events without 'dur': {no_dur:,}; rows charged but not in the table: {sorted(unknown)[:6]}")
     elif off:
@@ -1522,7 +1536,7 @@ def check_runlog(text, man, engines, R):
     if not text:
         R.skip(S, "L0", "no --runlog given; RUNLOG line not compared")
         return
-    m = re.search(r"games_simulated=(\d+)", text)
+    m = re.search(r"games_simulated=(\d{1,20})(?!\d)", text)
     if not m:
         R.fail(S, "L1", "RUNLOG has no games_simulated=<n>")
     elif man and int(m.group(1)) != dig(man, "totals", "games_executed"):
@@ -1576,11 +1590,6 @@ def main(argv=None):
         print("ERROR: --json must point outside the checked folder (a new file there would fail check F3).", file=sys.stderr)
         return 2
 
-    # A run can write a number of thousands of digits (an engine version, a seed, a game count).
-    # Python 3.11+ refuses to convert such a text to an int, which would crash the check instead
-    # of failing the item that holds it.
-    if hasattr(sys, "set_int_max_str_digits"):
-        sys.set_int_max_str_digits(0)
     R = Report()
     print(f"00i_check_outputs.py {VERSION}\nChecking: {folder}\n", file=sys.stderr)
     files, engines = check_files(folder, R)

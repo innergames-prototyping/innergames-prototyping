@@ -189,14 +189,17 @@ tolerances are rounding only (minutes ±0.011, shares ±0.0025, points ±0.011, 
 - **Five synthetic runs** written to contract v2.4, for 4–7 players (7,621 games each): raw
   competitive, extraction competitive and raw cooperative with a target and a tolerance, raw
   competitive with a target but no tolerance, and with no target. All **PASSED**.
-- **91 cases**, one at a time (`tests/mutation_tests.py`): 64 earlier breakages (the operator-file
+- **97 cases**, one at a time (`tests/mutation_tests.py`): 64 earlier breakages (the operator-file
   case is gone), the seed-0 case from #215, 10 for v1.5, 8 from #161's third review (five target
   shapes H0 must catch, a player count written as text, a target written as a range, a session
   basis) and 7 for H0 (a bare `null` for
   `score_diff`, for a share object, for a list and for a text field, a key left out of a D8 arm,
-  a `null` `arm_id`, and an allowed `null` `ci95`), and 1 from the review of #240 (a record whose
-  engine version has 4,301 digits, past Python's int-string limit, must fail P2, not crash the
-  check). Five are allowed changes that must still pass: `B0` declared and
+  a `null` `arm_id`, and an allowed `null` `ci95`), and 7 from the reviews of #240 and #241
+  (numbers past Python's int-string limit of 4,300 digits must fail their item, not crash the
+  check: an engine version of 4,301 digits in a record and of 5,000 in the manifest, a seed of
+  5,000 digits in a `game_id` and also as a JSON number, a `games_simulated` of 5,000 digits,
+  ledger `games` whose sum has more than 4,300 digits, an event with a number of 5,000 digits).
+  Five are allowed changes that must still pass: `B0` declared and
   listed in `summary.json`, names starting with a digit, test games named in the D8 form, a D5
   batch re-run on a newer engine, a game without scores. Five must fail: a name starting with
   `_`, `B0` as a D8 arm in the headline, a test id with a made-up middle part, a D5 batch
