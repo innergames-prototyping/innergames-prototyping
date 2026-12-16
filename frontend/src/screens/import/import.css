@@ -1,0 +1,8 @@
+/* The checkboxes of "Stop for me to check" are hidden inputs: their box shows the focus. */
+.check {
+  cursor: pointer;
+}
+.check:has(input:focus-visible) .check-box {
+  outline: var(--border-width-strong) solid var(--color-orange-dark);
+  outline-offset: var(--border-width);
+}

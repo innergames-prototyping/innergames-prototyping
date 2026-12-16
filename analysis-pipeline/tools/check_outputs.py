@@ -604,7 +604,7 @@ def collect_per_game(folder, R, ledger):
             key = (g["file"], g["purpose"], g["eng"], g["pc"], g["arm"] if (g["purpose"] or "").startswith("D8") else None)
             got[key] += 1
             rs = ranges.get(key)
-            if rs and not any(isinstance(a, int) and isinstance(b, int) and a <= (g["seed"] or -10**18) <= b for a, b in rs):
+            if rs and not any(isinstance(a, int) and isinstance(b, int) and g["seed"] is not None and a <= g["seed"] <= b for a, b in rs):
                 out_of_range.append(gid)
         diffs = []
         for key in sorted(set(led) | set(got), key=str):

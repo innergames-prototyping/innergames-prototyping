@@ -12,7 +12,7 @@ The rules for writing a test are in the [Code Guidelines](CodeGuidelines.md#test
 
 Proposed. The team has not agreed to it yet.
 
-`./scripts/check.sh` runs the tests on your own machine, and CI runs the same script on every pull request. Ruff and mypy check the Python code. The TypeScript tools are not chosen yet (#111).
+`./scripts/check.sh` runs the tests on your own machine, and CI runs the same script on every pull request. Ruff and mypy check the Python code. `tsc`, ESLint and Prettier check the TypeScript code ([ADR 0016](../decisions/0016-frontend-tools.md)).
 
 ## Kinds of test
 
@@ -23,7 +23,9 @@ Proposed. The team has not agreed to it yet.
 | API and pipeline | The FastAPI app from upload to results, with a fake Claude: runs, events, checkpoints and the result endpoints. Example: `test_one_run.py`, `test_checkpoints.py`, `test_run_results.py`. | `backend/tests/` | yes |
 | End to end | A real run on a real game, with real Claude calls. It costs a few dollars per run and takes a long time. | by hand, see below | no |
 
-There is no frontend code on `staging` yet. The frontend test tools are chosen with the other frontend tools (#111).
+The frontend uses Vitest with Testing Library in jsdom. A test renders a screen with the real routes (`renderRoute` in `frontend/src/test/`) and a fake API (`mockApi`), and checks what a designer sees: text, roles, where a link goes. Hooks and pure functions (error words, formats, run steps) get unit tests. The tests run with `npm test` in `frontend/`, or with `scripts/check.sh frontend`.
+
+The fixture runs in `backend/tests/fixture_runs/` are run folders the real backend serves: done, waiting at A, waiting at B, failed, cancelled, interrupted, and done on a reused reading. `test_fixture_runs.py` checks that each one loads through the API. Use them to look at a screen by hand (`npm run dev:fixtures` in `frontend/`).
 
 ### Unit, schema and API tests
 
@@ -135,4 +137,3 @@ Name the test or the run in the Check of the task in the spec, and in the pull r
 - There is no tool that records a real answer as a test file. Each recorded file is copied by hand.
 - The output contract does not say where `D02_run.py` writes its records. The Uno run writes `<out-dir>/per_game.jsonl`. A fixed place is needed to automate the same-seed check as a step after the analysis, in a separate process.
 - The tools in `analysis-pipeline/tools/` other than `check_outputs.py` have no tests.
-- The frontend test tools wait for #111.

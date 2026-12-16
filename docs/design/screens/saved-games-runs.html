@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>Saved games, earlier runs · InnerGames mockup</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+</head>
+<body>
+<div class="app">
+  <nav class="nav">
+    <div class="brand">InnerGames</div>
+    <div class="brand-sub">Playtime review</div>
+    <div class="nav-list">
+      <a class="nav-item"><span class="icon-box"></span>Onboarding</a>
+      <a class="nav-item is-current"><span class="icon-box"></span>Saved games</a>
+      <a class="nav-item"><span class="icon-box"></span>Import a game</a>
+    </div>
+  </nav>
+  <main class="main">
+    <header class="page-head">
+      <div><h1 class="page-title">Saved games</h1><p class="page-sub">Three games prepared. Open one to read its playtime review.</p></div>
+      <div class="page-actions"><button class="btn btn-primary">Import a game</button></div>
+    </header>
+    <div class="cols">
+      <div class="stack">
+        <div class="game-row is-selected"><span class="thumb" aria-hidden="true"></span><div class="grow"><p class="game-name">Lethal Dungeon</p><p class="small">Last review 28 min at 4 players, short · 3 runs</p></div><span class="chip chip-current">Running</span><button class="btn btn-primary">Open</button></div>
+        <section class="card pull-up"><table class="table"><thead><tr><th>Run</th><th>State</th><th>Result</th><th class="num">Cost</th><th></th></tr></thead><tbody>
+          <tr><td>14 Dec, 14:01</td><td><span class="chip chip-current">Running</span></td><td>Reading the files</td><td class="num">$0.94 so far</td><td class="num"><button class="btn btn-small">Follow</button></td></tr>
+          <tr><td>11 Dec, 14:01</td><td><span class="chip chip-plain">Done</span></td><td>28 min at 4 players, short</td><td class="num">$7.18</td><td class="num"><button class="btn btn-small">Open</button></td></tr>
+          <tr><td>9 Dec, 10:30</td><td><span class="chip chip-strong">Failed</span></td><td>The simulation did not pass its checks</td><td class="num">$6.02</td><td class="num"><button class="btn btn-small">Open</button></td></tr>
+        </tbody></table></section>
+        <div class="game-row"><span class="thumb" aria-hidden="true"></span><div class="grow"><p class="game-name">Harbour Run</p><p class="small muted">Not reviewed yet · 1 run</p></div><span class="chip chip-yellow">Waiting for you</span><button class="btn btn-primary">Open</button></div>
+        <div class="game-row"><span class="thumb" aria-hidden="true"></span><div class="grow"><p class="game-name">Polder Post</p><p class="small muted">Last review 41 min at 3 players, on target · 2 runs</p></div><span class="chip chip-plain">Done</span><button class="btn btn-primary">Open</button></div>
+      </div>
+      <div class="stack">
+        <section class="card"><h2 class="card-title">Last review</h2>
+          <div class="accent mt-5"><p class="result-label">Typical playtime</p><p class="result-value">28 min</p><p class="result-sub">at 4 players, play time only</p></div>
+          <div class="accent mt-6"><p class="result-label">Ends in time</p><p class="result-value">100%</p><p class="result-sub">of games end within 60 min</p></div></section>
+        <div class="caveat"><p class="caveat-title">One game at a time</p><p>You can start a new run when Lethal Dungeon is done. Harbour Run waits for you, which does not block anything.</p></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script>document.body.setAttribute('data-height', document.documentElement.scrollHeight)</script>
+</body>
+</html>

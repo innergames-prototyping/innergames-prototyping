@@ -7,7 +7,7 @@ from dataclasses import fields
 from pathlib import Path
 
 import pytest
-from claude_agent_sdk import ResultMessage
+from claude_agent_sdk import AssistantMessage, ResultMessage, ToolUseBlock
 
 from app.analysis import session
 from app.analysis.kit import kit_version, verify_kit
@@ -200,9 +200,70 @@ def test_cancelling_the_validator_stops_it_before_it_writes(tmp_path, monkeypatc
     assert not (folder / "check.json").exists()
 
 
+def test_the_validator_writes_its_stderr_to_check_log(tmp_path, monkeypatch):
+    kit = tmp_path / "kit"
+    (kit / "tools").mkdir(parents=True)
+    (kit / "tools" / "check_outputs.py").write_text(
+        "import sys\n"
+        "print('RESULT: on stdout')\n"
+        "print('Checking: out', file=sys.stderr)\n"
+        "print('ERROR: the checker itself crashed (TypeError: boom)', file=sys.stderr)\n"
+        "sys.exit(2)\n"
+    )
+    folder = tmp_path / "analysis"
+    (folder / "out").mkdir(parents=True)
+    monkeypatch.setattr(session, "KIT", kit)
+
+    assert asyncio.run(session.validate(folder, None)) == 2
+    assert (folder / "check.log").read_text() == (
+        "Checking: out\nERROR: the checker itself crashed (TypeError: boom)\n"
+    )
+
+
 def test_kit_version_is_the_one_its_hash_list_names(tmp_path):
     (tmp_path / "tools").mkdir()
     (tmp_path / "tools" / "kit_hashes.json").write_text('{"kit": "v9.1", "system": {}}')
 
     assert kit_version(tmp_path) == "v9.1"
     assert kit_version() == "v5.2"
+
+
+def test_a_tool_call_is_logged_in_the_words_of_the_extraction(tmp_path, monkeypatch):
+    content = "x = 1\n" * 400
+    calls = [
+        ToolUseBlock(
+            id="t1", name="Bash", input={"command": "ls -la", "description": "List files"}
+        ),
+        ToolUseBlock(
+            id="t2", name="Write", input={"file_path": "/tmp/work/engine.py", "content": content}
+        ),
+        ToolUseBlock(
+            id="t3", name="Bash", input={"command": "cd /tmp/work && python3 - <<'EOF'\nx"}
+        ),
+    ]
+
+    async def fake_query(prompt, options):
+        yield AssistantMessage(content=calls, model="opus")
+        yield ResultMessage(
+            subtype="success",
+            duration_ms=1,
+            duration_api_ms=1,
+            is_error=False,
+            num_turns=1,
+            session_id="sid",
+            result="RUNLOG: phases=1",
+        )
+
+    monkeypatch.setattr(session, "query", fake_query)
+    seen: list[str] = []
+    asyncio.run(session.run_session(tmp_path, "m", lambda kind, text: seen.append(text)))
+
+    assert seen == [
+        "Bash List files",
+        "Write engine.py",
+        "Bash $ cd /tmp/work && python3 - <<'EOF'",
+    ]
+    logged = [
+        json.loads(line)["text"] for line in (tmp_path / "events.jsonl").read_text().splitlines()
+    ]
+    assert logged == seen
