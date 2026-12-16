@@ -338,7 +338,8 @@ async def reader_call(
         output = result.structured_output if schema else result.result
         if not result.is_error and output is not None:
             return Answer(output, cost)
-        error = result.result or result.subtype
+        # An error result often has no text; its `errors` hold the SDK's reason.
+        error = result.result or "; ".join(result.errors or []) or result.subtype
         if result.api_error_status == 429 and rate_limit_wait <= retry.last_rate_limit_wait_seconds:
             # Rate limited even after Claude Code's own retries: wait without using up a try.
             await sleep(rate_limit_wait)

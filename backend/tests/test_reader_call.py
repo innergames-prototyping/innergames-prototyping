@@ -115,6 +115,15 @@ def test_a_call_is_tried_three_times():
     assert stream.endings == []
 
 
+def test_a_call_that_used_up_its_tries_names_the_errors_of_the_last_result():
+    denied = replace(
+        result(is_error=True), subtype="error_during_execution", errors=["model access denied"]
+    )
+
+    with pytest.raises(SessionError, match="reader call failed: model access denied"):
+        ask(HandBuiltStream(denied, denied, denied))
+
+
 def test_a_call_that_fails_twice_answers_on_the_third_try_with_the_cost_of_every_result():
     answer = ask(HandBuiltStream(ClaudeSDKError("crash"), FAILED, ANSWERED))
 
