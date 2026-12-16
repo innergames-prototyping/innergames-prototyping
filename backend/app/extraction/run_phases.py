@@ -72,7 +72,11 @@ class RunPhases(RunStore):
         status: RunStatus,
         flow: Callable[[EventSink], Awaitable[None]],
     ) -> None:
-        counter = EventLog(workspace.root / "events.jsonl")
+        try:
+            counter = EventLog(workspace.root / "events.jsonl")
+        except (OSError, UnicodeDecodeError) as error:
+            self._fail_without_events(workspace, status, error)
+            return
 
         def on_event(kind: EventKind, text: str) -> None:
             counter.add(kind, text)
@@ -105,6 +109,19 @@ class RunPhases(RunStore):
                 self._save(workspace, status)
             finally:
                 self._active_id = None
+
+    def _fail_without_events(
+        self, workspace: Workspace, status: RunStatus, error: OSError | UnicodeDecodeError
+    ) -> None:
+        """Ends a run whose event log cannot be read: failed in `run.json`, and the slot is free."""
+        log.exception("run %s cannot read its event log", status.id)
+        status.state = "failed"
+        status.error = f"the event log cannot be read: {type(error).__name__}: {error}"
+        status.finished = now()
+        try:
+            self._save(workspace, status)
+        finally:
+            self._active_id = None
 
     async def _run_extraction(
         self, workspace: Workspace, status: RunStatus, on_event: EventSink
