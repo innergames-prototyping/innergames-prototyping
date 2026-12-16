@@ -78,7 +78,8 @@ The tests never call a model.
 
 ### Web UI
 
-The web UI needs Node 22.22, 24.15 or later. From `frontend/`:
+The web UI needs Node 22.22.2 or a later 22, 24.15.0 or a later 24, or Node 26 or later. From
+`frontend/`:
 
 ```
 npm ci

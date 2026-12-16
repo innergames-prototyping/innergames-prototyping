@@ -50,12 +50,13 @@ the local Claude Code installation. This holds for the calls of `extract.py` too
 
 Environment variables:
 
-| Variable                    | Default           | What it sets                                 |
-| --------------------------- | ----------------- | -------------------------------------------- |
-| `INNERGAMES_DATA_DIR`       | `~/.innergames`   | Folder with one subfolder per extraction run |
-| `INNERGAMES_AGENT_MODEL`    | `opus`            | Model of the extraction skill's orchestrator |
-| `INNERGAMES_READER_MODEL`   | `haiku`           | Model of the game model proposal             |
-| `INNERGAMES_ANALYSIS_MODEL` | `claude-opus-5-5` | Model of the analysis session                |
+| Variable                         | Default           | What it sets                                 |
+| -------------------------------- | ----------------- | -------------------------------------------- |
+| `INNERGAMES_DATA_DIR`            | `~/.innergames`   | Folder with one subfolder per extraction run |
+| `INNERGAMES_AGENT_MODEL`         | `opus`            | Model of the extraction skill's orchestrator |
+| `INNERGAMES_READER_MODEL`        | `haiku`           | Model of the game model proposal             |
+| `INNERGAMES_ANALYSIS_MODEL`      | `claude-opus-5-5` | Model of the analysis session                |
+| `INNERGAMES_RECORD_SESSIONS_DIR` | not set (off)     | Folder for recorded message streams          |
 
 The skill picks the models of its own calls: Haiku for the bulk reading, Sonnet for the arbiter,
 second opinions, rules audit and the handover after Round 3, and Opus for the whole-page reads on
