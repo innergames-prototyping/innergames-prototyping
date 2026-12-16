@@ -382,8 +382,9 @@ def _text_pdf(text: str) -> bytes:
     lines = [
         wrapped
         for line in text.expandtabs(4).splitlines()
-        # A word longer than a line stays whole: split, its parts would be read as two words.
-        for wrapped in (textwrap.wrap(line, TEXT_LINE_LENGTH, break_long_words=False) or [""])
+        # A word longer than a line stays whole, also at its hyphens: split, its parts would be
+        # read as two words.
+        for wrapped in (_wrap(line) or [""])
     ]
     document = pdfium.PdfDocument.new()
     font = pdfium_c.FPDFText_LoadStandardFont(document.raw, TEXT_FONT)
@@ -396,6 +397,10 @@ def _text_pdf(text: str) -> bytes:
         pdfium_c.FPDFFont_Close(font)
         document.close()
     return output.getvalue()
+
+
+def _wrap(line: str) -> list[str]:
+    return textwrap.wrap(line, TEXT_LINE_LENGTH, break_long_words=False, break_on_hyphens=False)
 
 
 def _text_page(document: pdfium.PdfDocument, font: pdfium_c.FPDF_FONT, lines: list[str]) -> None:

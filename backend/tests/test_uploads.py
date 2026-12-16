@@ -353,8 +353,10 @@ def test_a_text_file_becomes_pages_with_its_text():
     assert all(len(line) <= 80 for line in lines)
 
 
-def test_a_word_longer_than_a_line_stays_whole_inside_the_margins():
-    word = "https://example.com/" + "a" * 100
+@pytest.mark.parametrize(
+    "word", ["https://example.com/" + "a" * 100, "https://example.com/" + "-".join(["part"] * 30)]
+)
+def test_a_word_longer_than_a_line_stays_whole_inside_the_margins(word):
     text = f"See {word} for the cards."
 
     (page,) = pages(as_pdf("rules.txt", text.encode()))

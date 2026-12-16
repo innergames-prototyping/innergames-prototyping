@@ -34,7 +34,8 @@ Success criteria:
 - [x] Whether a text file is an SVG is checked in time linear in its length, on both sides.
 - [x] PostScript, EPS and SVG are refused on both sides, by their contents.
 - [x] A UTF-8 text file is accepted and reaches the skill as pages with a text layer. A word
-  longer than a line (80 characters) stays whole on a line of its own, made narrower to fit.
+  longer than a line (80 characters) stays whole, also at its hyphens, on a line of its own,
+  made narrower to fit.
 - [x] The skill copy is unchanged, and the reuse key still ignores file names and order.
 
 ## Plan
@@ -78,7 +79,7 @@ Success criteria:
    `errorWords.test.ts`, `ImportScreen.test.tsx`.
 9. [x] Task: fix the review of task 8: a cut PBM, PGM or PPM refused only when it is named so,
    as their plain form is text; room in a name for the longest file name the skill makes; a
-   null character in a name refused.
+   null character in a name refused; a long word kept whole at its hyphens.
    Check: `tests/test_uploads.py`, `tests/test_api.py`.
 
 ## Done
