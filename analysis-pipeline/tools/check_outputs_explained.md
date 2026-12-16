@@ -27,6 +27,12 @@ source, and the run is held to the same check it ran itself.
   written as a bare `null`, pass the check and still break the backend (review of #199). When H0
   fails, the later headline checks report what they can instead of crashing the check.
 - **P3:** a seed of 0 is inside its ledger batch (from #215).
+- **H2, S1 (kit v5.4):** the manifest's `config` is read in one place. A player count that is not a
+  whole number, a target that is not one number of minutes (such as `"30-60"`), a tolerance that
+  is not a number, or a `target_basis` other than `play` fails H2 (player counts also S1) and is left
+  out of the later checks. Before, such a value stopped the check with exit 2, which ends the
+  run without a repair round (review of #161). Targets are compared with play time only; a range
+  in the rules is recorded as its upper end (brief CONTEXT).
 - **M1b:** the check for operator files (RUN-END, RESEND) among the game material is gone: kit v5.4
   runs through the API only.
 - From kit v5.4's player counts and targets (PR #161): D4 and D7 at the largest player count in
@@ -140,7 +146,7 @@ each section, then run the check again.
 |---|---|
 | **H0** | `headline.json` is an object in the shape of `00e_template_headline.json` (objects, lists, text and numbers where the template has them; `null` inside objects for unknown figures) |
 | H1 / **H1b** | Top-level keys exactly as in the template (v2 adds `timings`, `focus_items`); `schema` = `headline_v2` |
-| H2 / H3 | Player counts, targets, `games_executed` and final engine version match the manifest |
+| H2 / H3 | Player counts are whole numbers and each target one number of play minutes (`target_basis` `play`); player counts, targets, `games_executed` and final engine version match the manifest |
 | **H4** | Playtime and outcome per player count **recomputed from the D5 games**, and agreement with `summary.json`. Competitive: seat and role win shares. Cooperative: `team_success_share`, empty seat/role lists. Mode matches the records |
 | H5 | D4 single game and batch percentiles match the D4 records |
 | H6 | D7 before/after medians match; gaps found = fixed + unfixed |
@@ -179,12 +185,14 @@ tolerances are rounding only (minutes ±0.011, shares ±0.0025, points ±0.011, 
   because those files and fields didn't exist yet. That shows the contract changed, not that the
   runs broke it.
 
-## 8. How it was tested (2026-12-08, H0 and the seed fix 2026-12-15) [C]
+## 8. How it was tested (2026-12-08, H0 and the seed fix 2026-12-15, H2/S1 2026-12-16) [C]
 - **Five synthetic runs** written to contract v2.4, for 4–7 players (7,621 games each): raw
   competitive, extraction competitive and raw cooperative with a target and a tolerance, raw
   competitive with a target but no tolerance, and with no target. All **PASSED**.
-- **82 cases**, one at a time (`tests/mutation_tests.py`): 64 earlier breakages (the operator-file
-  case is gone), the seed-0 case from #215, 10 for v1.5 and 7 for H0 (a bare `null` for
+- **90 cases**, one at a time (`tests/mutation_tests.py`): 64 earlier breakages (the operator-file
+  case is gone), the seed-0 case from #215, 10 for v1.5, 8 from #161's third review (five target
+  shapes H0 must catch, a player count written as text, a target written as a range, a session
+  basis) and 7 for H0 (a bare `null` for
   `score_diff`, for a share object, for a list and for a text field, a key left out of a D8 arm,
   a `null` `arm_id`, and an allowed `null` `ci95`). Five are allowed changes that must still pass: `B0` declared and
   listed in `summary.json`, names starting with a digit, test games named in the D8 form, a D5

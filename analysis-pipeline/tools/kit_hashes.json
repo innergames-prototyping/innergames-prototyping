@@ -2,8 +2,8 @@
   "kit": "v5.4-draft",
   "system": {
     "00a_START_HERE.md": {
-      "bytes": 9901,
-      "sha256": "d1266c9209af55611b963c8a370f745070481085fbe9232d3034eb8523c13711"
+      "bytes": 10038,
+      "sha256": "d5ad9df8e6e56987d81601cd7cabecdb74dca7c7537be942265f1f3625cc34b6"
     },
     "00b_output_contract.md": {
       "bytes": 21298,
@@ -18,24 +18,24 @@
       "sha256": "99fc9488702d605acec4bc6b4a2ad7107cdf8680c32e3795c957be52a963562d"
     },
     "00e_template_headline.json": {
-      "bytes": 4460,
-      "sha256": "e32f2d3cda667b7152ae9c03865d4613b5653b58fbc3ea785baeb1f71170fdb7"
+      "bytes": 4450,
+      "sha256": "cff4f5d17b18c74a5e9543adb155edf24e03a7a55df91e7068819be581f29847"
     },
     "00f_template_summary.json": {
       "bytes": 2770,
       "sha256": "772f6243e8301960593dad6a475cb67d13506b2b24ed1ceab91557c172a2e39d"
     },
     "00g_template_run_manifest.json": {
-      "bytes": 2338,
-      "sha256": "b7d5e2335acd75d2255ee33210abcd610fddf58d96a61f35a180bae756e9e59f"
+      "bytes": 2328,
+      "sha256": "d8eb9c4051919dd83c2805c381bf35693766fb6a2bbfc9b406616918305760c1"
     },
     "00h_template_per_game.json": {
       "bytes": 2683,
       "sha256": "bab86335bc4ced9a90082e96dff43ad11e5ac12b01630db508714234ea43e423"
     },
     "00i_check_outputs.py": {
-      "bytes": 82817,
-      "sha256": "cd87838d3c5c033cdf725988986a976fffdf5c049a0aa388c23aa1930b32def4"
+      "bytes": 85564,
+      "sha256": "fd1d4d40fccad8ed05f6effbcaf05a067613a7012fe7894ba5b9f6d0ffcbf5e4"
     }
   },
   "note": "DRAFT, not frozen. Brief v5.4, contract v2.4, output check 1.5 (00i_check_outputs.py, the one source of the validator). Player counts and targets come from the rules; no names or examples from a specific game; the run runs the output check itself before it finishes."

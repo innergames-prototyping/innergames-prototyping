@@ -4,7 +4,7 @@
   "rulebook_file": "<file name of the rulebook; 01_rules.txt on the extraction path>",
   "player_counts": [],
   "targets": {
-    "basis": "<play|session>",
+    "basis": "play",
     "tolerance_pct": null,
     "min_by_player_count": {}
   },
