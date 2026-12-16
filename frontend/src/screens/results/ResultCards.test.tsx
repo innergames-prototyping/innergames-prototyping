@@ -128,4 +128,38 @@ describe('the result cards', () => {
     const cards = await screen.findByRole('region', { name: 'Typical playtime' });
     expect(cards.parentElement).not.toHaveTextContent(/session/i);
   });
+  it('say there is no target when the rules give no playing time', async () => {
+    const result = structuredClone(sampleHeadline);
+    result.headline.targets = {
+      ...result.headline.targets,
+      tolerance_pct: null,
+      min_by_player_count: {},
+    };
+    result.headline.playtime = result.headline.playtime.map((row) => ({
+      ...row,
+      p_play_exceeds_target: { typical: null, sampled: null },
+      verdict: null,
+    }));
+    showResults(result, 4);
+
+    const endsInTime = await card('Ends in time');
+    expect(endsInTime.getByText('–')).toBeInTheDocument();
+    expect(endsInTime.getByText('no target: the rules give no playing time')).toBeInTheDocument();
+    const verdict = await card('Verdict');
+    expect(verdict.getByText('–')).toBeInTheDocument();
+    expect(verdict.getByText('no target: the rules give no playing time')).toBeInTheDocument();
+  });
+
+  it('give no verdict without a tolerance, but still the share that ends in time', async () => {
+    const result = headlineWith(4, { verdict: null });
+    result.headline.targets = { ...result.headline.targets, tolerance_pct: null };
+    showResults(result, 4);
+
+    expect(
+      (await card('Ends in time')).getByText('of games end within 60 min'),
+    ).toBeInTheDocument();
+    const verdict = await card('Verdict');
+    expect(verdict.getByText('–')).toBeInTheDocument();
+    expect(verdict.getByText('no tolerance: the rules give none')).toBeInTheDocument();
+  });
 });

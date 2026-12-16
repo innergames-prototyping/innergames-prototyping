@@ -1,5 +1,5 @@
 # Statistics definitions
-Statistics definitions v0.1.1
+Statistics definitions v0.1.2
 
 **Purpose.** A deliberately over-inclusive list of statistic *families* that a simulation run
 should fill in. Every family has a slot in the results dashboard, so whatever a game does has
@@ -79,7 +79,7 @@ things.
 | `setup_mode` | name | G | `designed`, `random`, `photo` or `other`. How the starting position was made |
 | `setup_hash` | string | G | hash of the full starting state, so identical setups can be found |
 | `setup_reachable_positions` | positions | G | positions a player can reach from their start by legal movement only |
-| `setup_goal_reachable:<goal>` | bool | G | whether each scoring or exit location can be reached at setup |
+| `setup_goal_reachable:<goal>` | bool | G | whether each goal location can be reached at setup |
 | `setup_goal_distance:<goal>` | steps | G | shortest legal path from start to that location; null with status `ok` if unreachable |
 
 ## 2. Time
@@ -91,7 +91,7 @@ things.
 | `round_min` | min | R | each round, including end-of-round effects |
 | `round_end_min` | min | R | end-of-round effects only |
 | `turn_min` | min | T | one player turn |
-| `turn_min_by_state:<state>` | min | T | e.g. active, skipped, outside play area |
+| `turn_min_by_state:<state>` | min | T | e.g. active, skipped |
 | `phase_min:<phase>` | min | G | total time per turn phase, summed over the game |
 | `wait_between_turns_min` | min | P | mean time a player waits between their own turns |
 | `time_by_event:<event>` | min | G | total time attributed to each event type in the duration table |
@@ -144,7 +144,7 @@ vehicle…). Each physical component that can move needs a stable id.
 | `board_change:<kind>:<cause>` | count | G, P | kind ∈ `rotate`, `shift`, `swap`, `remove`, `add`, `flip`, `other`; cause = the card, ability or rule that did it |
 | `pieces_affected:<kind>` | pieces | E | pieces moved or changed by one change |
 | `change_affected_occupied:<kind>` | count | G | changes that moved or altered a piece someone stood on |
-| `change_affected_location:<location>` | count | G | changes touching a special location (start, exit, goal…) |
+| `change_affected_location:<location>` | count | G | changes touching a special location (start, goal…) |
 | `rotation_degrees` | deg | E | |
 | `reachable_after_change` | positions | E | positions reachable from the start after each change; min and mean per game |
 | `goal_reachable_share:<goal>` | share | G | share of round ends where the goal is reachable |
@@ -229,7 +229,7 @@ separately from tokens wherever they differ.
 | `charges_restored:<source>` | charges | P | |
 | `zero_charge_turns` | turns | P | turns started with no charges |
 
-## 12. Zones (inside/outside play, areas, rooms)
+## 12. Zones (areas a piece can be in)
 | Family | Unit | Lvl | Definition and counting rule |
 |---|---|---|---|
 | `zone_enter:<zone>:<via>` | count | P | via = the entry point used |

@@ -19,7 +19,7 @@ Proposed. The team has not agreed to it yet.
 | Kind | What it covers | Where | In the test suite |
 | --- | --- | --- | --- |
 | Unit | One function or class, with its inputs in memory or in `tmp_path`. Example: `test_cost.py`, `test_replay.py`. | `backend/tests/` | yes |
-| Schema and contract | A data format matches its definition. `test_components_file.py` checks that the Pydantic model is the one generated from the skill's `export.schema.json`. The analysis kit's validator (`check_outputs.py`) checks a run folder against the output contract. | `backend/tests/`, `analysis-pipeline/tests/` | backend: yes. Kit: run by hand |
+| Schema and contract | A data format matches its definition. `test_components_file.py` checks that the Pydantic model is the one generated from the skill's `export.schema.json`. The analysis kit's output check (`analysis-pipeline/system/00i_check_outputs.py`) checks a run folder against the output contract. | `backend/tests/`, `analysis-pipeline/tests/` | backend: yes. Kit: run by hand |
 | API and pipeline | The FastAPI app from upload to results, with a fake Claude: runs, events, checkpoints and the result endpoints. Example: `test_one_run.py`, `test_checkpoints.py`, `test_run_results.py`. | `backend/tests/` | yes |
 | End to end | A real run on a real game, with real Claude calls. It costs a few dollars per run and takes a long time. | by hand, see below | no |
 
@@ -37,17 +37,19 @@ uv run pytest
 
 The suite never calls a real model and takes less than a minute.
 
-### The analysis kit's validator
+### The analysis kit's output check
 
-`analysis-pipeline/tests/mutation_tests.py` breaks a correct synthetic run in many ways, one at a time, and checks that `check_outputs.py` catches each one. Run it after every change to `check_outputs.py` or to the output contract. From `backend/`, so that numpy is there:
+`analysis-pipeline/tests/mutation_tests.py` breaks a correct synthetic run in many ways, one at a time, and checks that the output check catches each one. The check's code is `analysis-pipeline/system/00i_check_outputs.py`, an instruction file of the kit, so the analysis session runs the same check before it finishes. `tools/check_outputs.py` only forwards to it, so the commands below keep that path. Run the suite after every change to `00i_check_outputs.py`, to the output contract or to the headline template (`00e_template_headline.json`), which the check's H0 compares `headline.json` with. From `backend/`, so that numpy is there:
 
 ```
 uv run python ../analysis-pipeline/tests/make_fake_run.py /tmp/kit/competitive raw competitive
 uv run python ../analysis-pipeline/tests/make_fake_run.py /tmp/kit/cooperative raw cooperative
-uv run python ../analysis-pipeline/tests/mutation_tests.py /tmp/kit/competitive ../analysis-pipeline/tools/check_outputs.py /tmp/kit/cooperative
+uv run python ../analysis-pipeline/tests/make_fake_run.py /tmp/kit/no_tolerance raw competitive no_tolerance
+uv run python ../analysis-pipeline/tests/make_fake_run.py /tmp/kit/no_target raw competitive no_target
+uv run python ../analysis-pipeline/tests/mutation_tests.py /tmp/kit/competitive ../analysis-pipeline/tools/check_outputs.py /tmp/kit/cooperative /tmp/kit/no_tolerance /tmp/kit/no_target
 ```
 
-It ends with `ALL CAUGHT`. A change that adds a check to the validator also adds a breakage to `mutation_tests.py`.
+It ends with `ALL CAUGHT`, and exits 1 when a breakage is missed. A change that adds a check to the validator also adds a breakage to `mutation_tests.py`.
 
 ### End to end
 
@@ -96,7 +98,7 @@ The simulation is not code in this repository. For each game, the analysis sessi
 
 ### What is checked today
 
-`check_outputs.py` checks that each seed is inside its ledger batch (P3) and that D8 arms are paired with the baseline on the same seed (H7). It never runs code from a run, by design. The kit's brief does not ask the session to check "same seed, same result". So no check proves today that the same seed gives the same result.
+The output check checks that each seed is inside its ledger batch (P3) and that D8 arms are paired with the baseline on the same seed (H7). It never runs code from a run, by design. The kit's brief does not ask the session to check "same seed, same result". So no check proves today that the same seed gives the same result.
 
 ### How to check it
 
@@ -123,11 +125,11 @@ A task needs a test in the suite when it:
 - fixes a bug. The test fails without the fix;
 - changes a data format. A schema test shows that the format and its definition match;
 - adds a kind of Claude call, or changes how a session ends, fails or reports its cost. Use a fake from [LLM calls in tests](#llm-calls-in-tests);
-- adds or changes a check in the kit's validator (`check_outputs.py`). Add a breakage to `mutation_tests.py`.
+- adds or changes a check in the kit's output check (`analysis-pipeline/system/00i_check_outputs.py`). Add a breakage to `mutation_tests.py`.
 
-The other tools in `analysis-pipeline/tools/` have no tests yet. When you change one, run it on a synthetic run from `make_fake_run.py` and write the result in the pull request.
+`playtime_recompute.py` has `tests/recompute_tests.py`, which runs it on the same synthetic runs. The other tools in `analysis-pipeline/tools/` have no tests yet. When you change one, run it on a synthetic run from `make_fake_run.py` and write the result in the pull request.
 
-A task needs an end-to-end run by hand, and no new test in the suite, when it changes only prompt text: a `SKILL.md`, or a file in `analysis-pipeline/system/`. Write the run in the pull request. A change to a file in `analysis-pipeline/system/` also updates its hash in `analysis-pipeline/tools/kit_hashes.json`, or `uv run pytest` fails.
+A task needs an end-to-end run by hand, and no new test in the suite, when it changes only prompt text: a `SKILL.md`, or a file in `analysis-pipeline/system/` other than `00i_check_outputs.py`. That file is code: a change to it needs the mutation suite above, and a breakage for each new check. Write the run in the pull request. A change to a file in `analysis-pipeline/system/` also updates its hash in `analysis-pipeline/tools/kit_hashes.json`, or `uv run pytest` fails.
 
 A task needs no test when it changes only documentation or comments.
 
@@ -138,4 +140,4 @@ Name the test or the run in the Check of the task in the spec, and in the pull r
 - Nothing blocks the network in the test suite. The review checks the rule in ADR 0012. A pytest plugin could enforce it, but that is a new dependency.
 - There is no tool that records a real answer as a test file. Each recorded file is copied by hand.
 - The output contract does not say where `D02_run.py` writes its records. The Uno run writes `<out-dir>/per_game.jsonl`. A fixed place is needed to automate the same-seed check as a step after the analysis, in a separate process.
-- The tools in `analysis-pipeline/tools/` other than `check_outputs.py` have no tests.
+- The tools in `analysis-pipeline/tools/` other than the output check and `playtime_recompute.py` have no tests.

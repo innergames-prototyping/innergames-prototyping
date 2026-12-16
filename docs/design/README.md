@@ -224,8 +224,8 @@ The type is Manrope, read from the shapes of the letters in the image. The front
 | Where | What changed | Why |
 |---|---|---|
 | Overview, play-time chart | A histogram became a range per player count: the 10th to 90th percentile as a bar, the median as a mark, against the target ±tolerance as a shaded band. | `headline.json` holds no distribution, only `play_min.typical.p10`, `median` and `p90` per player count, `targets.min_by_player_count` and `tolerance_pct`. Decided by the user. |
-| Result card "Inside one lesson" | Now "Ends in time": the share of games that end within the target of the chosen player count. | The analysis has a target per player count (30, 45 and 60 minutes), not one lesson. The value is 1 − `p_play_exceeds_target.typical`. It is not "Fits the target": a game far below the target ends in time too, and the Verdict card says it is short. `p_play_within_tolerance` would give the share inside the band instead. |
-| Result card "Verdict" | Shows `verdict` (short, on target, long) with the edge of the target band it is measured against. | Same meaning; the sub line names the numbers. |
+| Result card "Inside one lesson" | Now "Ends in time": the share of games that end within the target of the chosen player count. | The analysis has a target per player count, taken from the playing time the rules state (since kit v5.4; before, every game got 30, 45 and 60 minutes), not one lesson. When the rules state no playing time there is no target, and the card says so. The value is 1 − `p_play_exceeds_target.typical`. It is not "Fits the target": a game far below the target ends in time too, and the Verdict card says it is short. `p_play_within_tolerance` would give the share inside the band instead. |
+| Result card "Verdict" | Shows `verdict` (short, on target, long) with the edge of the target band it is measured against. Without a target or a tolerance there is no verdict, and the sub line says why. | Same meaning; the sub line names the numbers. |
 | Results subtitle | "Does one game fit the target time for its player count?" | Same reason as "Ends in time". |
 | Results, all tabs | "Sessions" became "games". | In the analysis a session is play plus setup; the figures are the play time of one game. |
 | Playtime tab | Columns Short end, Middle, Long end, Target, Ends in time. | p10, median and p90 of the typical clock, and the target per player count. |
@@ -243,7 +243,7 @@ The type is Manrope, read from the shapes of the letters in the image. The front
 | Saved games, empty | The drop zone and "Choose files" lead to Import a game; the zone says "Add your first game". | The files are added and checked on Import a game; Saved games does not start a run. |
 | Saved games, running run | "Reading the files" or "Simulating the game", without the round. | The round is in the activity of the run; the list has only `GET /runs`. |
 | Variant switch | Kept. Variant B is another run of the same game. | The base asks for a comparison between variants; the API has runs, but no link between the runs of one game (see below). Hide the switch while a game has one run. |
-| Onboarding | Kept as it is, "inside one lesson" included. | It is the pitch, not a figure: one lesson matches the 60-minute target at 4 players. |
+| Onboarding | Kept as it is, "inside one lesson" included. | It is the pitch, not a figure: whether a game fits one lesson depends on the target its own rules give. |
 
 ## Run progress
 

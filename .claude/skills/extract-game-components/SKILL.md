@@ -306,7 +306,7 @@ only some designs print, or print in another place.
 - Every kind is a type of the inventory: `"type": "<type id>"` (left out when the kind's `id` is the
   type's id). Write kinds only for types a file shows; a type no file shows gets its kind and its
   items from the inventory. A kind's `id` and `name` are the name the files give that sort of piece
-  (the rules' contents list or setup, the heading on a sheet): "Hero Tokens" is `hero_token`,
+  (the rules' contents list or setup, the heading on a sheet): "Harvest Tokens" is `harvest_token`,
   not `picture_token`. Pieces the files name apart are kinds apart, even when they look alike.
 - Every property in the type's `told_apart_by` that isn't text gets a field that reads it, marked
   `"property": "<the property, as the inventory words it>"`. `check` flags a property without a

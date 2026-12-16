@@ -1,11 +1,12 @@
 """playtime_recompute.py: play time of a finished run under measured human timings. No AI involved.
 
     python tools/playtime_recompute.py                 # newest run; finds 01_timings.json itself
-    python tools/playtime_recompute.py 14              # Run14_...
+    python tools/playtime_recompute.py 14              # Run14_<label>
     python tools/playtime_recompute.py 14 --timings my_timings.json
 
 Where it looks for the timings (first hit wins): --timings, the run folder, then
-<kit>/games/<game>/01_timings.json for the run's game. Without any timings file it still runs and
+games/<game>/01_timings.json for the run's game, in the kit folder or next to it (a repository's
+root). Without any timings file it still runs and
 lists which categories carry most of the play time: the ones to time first.
 
 It applies contract section 7.3 to the run's own D03_duration_table.json and events_D05:
@@ -41,7 +42,8 @@ def find_timings(arg, run, game):
     p = os.path.join(run, "01_timings.json")
     if os.path.isfile(p):
         return p
-    cands = glob.glob(os.path.join(RF.KIT, "games", "*", "01_timings.json"))
+    cands = [c for base in (RF.KIT, os.path.dirname(RF.KIT))
+             for c in glob.glob(os.path.join(base, "games", "*", "01_timings.json"))]
     for c in cands:
         try:
             g = (load(c).get("game") or "").strip().lower()
@@ -76,9 +78,9 @@ def pctl(xs):
 
 
 def verdict(med, target, tol):
-    if target is None or med is None:
+    if target is None or tol is None or med is None:
         return None
-    t = (tol or 0) / 100 * target
+    t = tol / 100 * target
     return "short" if med < target - t else "long" if med > target + t else "on_target"
 
 
@@ -100,7 +102,7 @@ def main(argv=None):
     lacking = [f for f in need if not os.path.isfile(os.path.join(src, f))]
     if lacking:
         sys.exit(f"{os.path.basename(run)}: {', '.join(lacking)} not found in {src}. "
-                 "Run after_run.py first; runs before contract v2.3 (v5.1) have no duration table to recompute.")
+                 "Runs before contract v2.3 (v5.1) have no duration table to recompute.")
     table = load(os.path.join(src, "D03_duration_table.json"))
     probs = T.table_problems(table)
     if probs:
@@ -180,7 +182,7 @@ def main(argv=None):
          f"Computed from the run's own duration table and its {sum(r['n_games'] for r in results):,} D5 games; no AI involved.", ""]
     if tprobs:
         L += ["**Problems in the timings file:**"] + [f"- {x}" for x in tprobs] + [""]
-    L += ["## Result", "", f"Target basis: {basis}; tolerance {tol}%.", "",
+    L += ["## Result", "", f"Target basis: {basis}; " + (f"tolerance {tol}%." if tol is not None else "no tolerance."), "",
           "| Players | Run (typical median) | Recomputed low / typical / high median | p10–p90 typical | Target | Verdict run → recomputed |",
           "|---|---|---|---|---|---|"]
     for r in results:

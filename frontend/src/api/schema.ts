@@ -1218,7 +1218,7 @@ export interface components {
             p_play_within_tolerance: components["schemas"]["ClockShares"];
             p_play_below_tolerance: components["schemas"]["ClockShares"];
             /** Verdict */
-            verdict: string;
+            verdict: string | null;
         };
         /**
          * Read
@@ -1570,7 +1570,7 @@ export interface components {
             tolerance_pct: number | null;
             /** Min By Player Count */
             min_by_player_count: {
-                [key: string]: number;
+                [key: string]: number | null;
             };
         };
         /**
