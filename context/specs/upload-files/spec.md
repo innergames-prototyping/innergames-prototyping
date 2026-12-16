@@ -9,15 +9,19 @@ Status: draft
 - Behaviour: a designer uploads PDFs, images and plain-text files in one go. The extraction reads
   each image as a page and each text file as pages of text. A file it can't read is refused before
   the run starts, with its name and the reason: a damaged or password-protected PDF, a damaged
-  image, a text file that is empty or isn't UTF-8, or any other kind of file.
-- Out of scope: the upload page (#139), other text encodings, and text in scripts outside
-  Windows-1252 (refused with the character named).
+  image, a text file that is empty or isn't UTF-8, or any other kind of file. The contents decide
+  the type, not the name. Two uploads with the same name, or that become the same PDF for the skill
+  (`board.png` and `board.png.pdf`), are refused, so neither is lost.
+- Out of scope: other text encodings, and text in scripts outside Windows-1252 or with control
+  characters (refused with the character named). A non-breaking space becomes a space and a soft
+  hyphen is left out, as the PDF font draws both wrong.
 
 Success criteria:
 
 - [x] A damaged or password-protected PDF gets a 400 that names it and says why; nothing starts.
 - [x] PNG, JPG, WebP and other images Pillow reads are accepted and reach the skill as one page each,
-  at the size the skill renders them (300 dpi), upright and with transparency on white.
+  at the size the skill renders them (300 dpi) with exactly their own pixels, upright, with
+  16-bit grayscale scaled to 8 bits and transparency on white.
 - [x] A UTF-8 text file is accepted and reaches the skill as pages with a text layer.
 - [x] The skill copy is unchanged, and the reuse key still ignores file names and order.
 
@@ -41,6 +45,11 @@ Success criteria:
    Check: `tests/test_uploads.py`; the skill's `extract.py render` on a converted WebP and text file.
 3. [x] Task: give the skill session every upload as a PDF.
    Check: `test_the_skill_folder_gets_every_upload_as_a_pdf`.
+4. [x] Task: fix the review of #201: load every PDF page, exact image pixels, check types by
+   contents, Pillow's ValueError, 16-bit grayscale, odd text characters, clashing names.
+   Check: `tests/test_uploads.py`, `tests/test_api.py`.
+5. [x] Task: the import screen takes the same types (`acceptedFiles.ts`, `errorWords.ts`).
+   Check: `acceptedFiles.test.ts`, `errorWords.test.ts`, `ImportScreen.test.tsx`.
 
 ## Done
 
