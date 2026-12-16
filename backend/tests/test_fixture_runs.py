@@ -5,6 +5,7 @@ import time
 
 import pytest
 from fastapi.testclient import TestClient
+from pdfs import pdf_bytes
 
 from app.extraction.runs import RunManager
 from app.main import create_app
@@ -103,7 +104,7 @@ def wait_for(client, run_id, state):
 def test_the_fixture_server_runs_a_whole_run_without_a_model(tmp_path, monkeypatch):
     monkeypatch.setenv("INNERGAMES_DATA_DIR", str(tmp_path))
     monkeypatch.setattr(server, "PAUSE_S", 0)
-    pdf = ("Board.pdf", b"%PDF-1.4 board", "application/pdf")
+    pdf = ("Board.pdf", pdf_bytes(), "application/pdf")
 
     with TestClient(server.create_fixture_app()) as client:
         started = client.post(API, files={"files": pdf}, data={"verify": ["A", "B"]}).json()

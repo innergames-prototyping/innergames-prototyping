@@ -1,13 +1,21 @@
-"""The folder of one extraction run.
+"""The folder of one extraction run, and the uploads the extraction can read.
 
-<run>/input/      the uploaded PDFs
+<run>/input/      the uploaded files: PDFs, images and plain-text files
 <run>/work/       what the run makes: the skill session's folder `skill/`, its recording
                   session.jsonl, proposal.json
 <run>/results/    rules.md, components.json, game_model_v1.json
 """
 
+import ctypes
+import io
 import json
+import re
+import textwrap
 from pathlib import Path
+
+import pypdfium2 as pdfium
+import pypdfium2.raw as pdfium_c
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 
 class ExtractionError(Exception):
@@ -25,13 +33,235 @@ def save_json(path: Path, data: object) -> None:
     path.write_text(json.dumps(data, indent=1, ensure_ascii=False))
 
 
-def refused_files(uploads: list[tuple[str, bytes]]) -> list[str]:
-    """The names of the uploads that are not a PDF (starting with `%PDF-`): the skill reads PDFs."""
-    return [
-        name
-        for name, data in uploads
-        if Path(name).suffix.lower() != ".pdf" or not data.startswith(b"%PDF-")
+IMAGE_DPI = 300
+"""The skill renders pages at 300 dpi, so an image becomes a page it renders at its own size."""
+IMAGE_PAGE_SHRINK_PX = 0.01
+"""The image page is this many pixels smaller than the image: see `_pixels_pdf`."""
+IMAGE_MATRIX_SHRINK_PT = 0.0024
+"""The image on the page is this many points smaller than the page: see `_pixels_pdf`."""
+TEXT_FONT = b"Courier"
+TEXT_FONT_SIZE = 10
+TEXT_LINE_HEIGHT = 12
+TEXT_LINE_LENGTH = 80
+"""Characters per line: Courier is 0.6 of its size wide, so 80 fit inside the margins of A4."""
+TEXT_LINES_PER_PAGE = 61
+TEXT_REPLACEMENTS = str.maketrans({"\u00a0": " ", "\u00ad": None})
+"""Characters in Windows-1252 that the standard font draws as `ÿ`: a non-breaking space becomes a
+space, and a soft hyphen goes, as neither shows in running text."""
+CONTROL_CHARACTERS = re.compile("[\x01-\x08\x0e-\x1b\x1f\x7f]")
+"""Control characters in Windows-1252 that the standard font draws as `ÿ`. Tabs and line breaks
+are not here: the text is split into lines on them first."""
+A4 = (595, 842)
+MARGIN = 50
+
+
+class UnreadableFileError(ExtractionError):
+    """An upload the extraction cannot read; the message says why."""
+
+
+class _NotTextError(UnreadableFileError):
+    """The upload is no UTF-8 text at all, as opposed to a text the extraction cannot use."""
+
+
+def as_pdf(name: str, data: bytes) -> bytes:
+    """The upload as a PDF the skill can read: a PDF as it is, an image as a page of its own, a
+    plain-text file as pages of text. Raises `UnreadableFileError` with the reason.
+
+    The contents decide, not the name: a PNG named `board.pdf` is an image. A text can start
+    like an image ("BMW" as a BMP, "P1" as a PBM), so a failed image is tried as text too."""
+    if data.startswith(b"%PDF-"):
+        _check_pdf(data)
+        return data
+    image_error = None
+    try:
+        return _image_pdf(data)
+    except UnidentifiedImageError:
+        pass
+    except UnreadableFileError as error:
+        image_error = error
+    if Path(name).suffix.lower() == ".pdf":
+        # PDFium also reads a PDF with bytes before its header; anything else gets the PDF reason.
+        _check_pdf(data)
+        return data
+    try:
+        text = _plain_text(data)
+    except _NotTextError:
+        if image_error:
+            raise image_error from None
+        raise
+    return _text_pdf(text)
+
+
+def skill_file_name(name: str) -> str:
+    """The name of an upload as a PDF in the skill's folder: `board.png` as `board.png.pdf`."""
+    return name if Path(name).suffix.lower() == ".pdf" else f"{name}.pdf"
+
+
+def refused_files(uploads: list[tuple[str, bytes]]) -> dict[str, str]:
+    """The uploads the extraction cannot read or cannot tell apart, each with the reason."""
+    refused = _clashing_names([name for name, _ in uploads])
+    for name, data in uploads:
+        if name in refused:
+            continue
+        try:
+            as_pdf(name, data)
+        except UnreadableFileError as error:
+            refused[name] = str(error)
+    return refused
+
+
+def _clashing_names(names: list[str]) -> dict[str, str]:
+    """Names that would make one upload overwrite another, in `input/` or in the skill's folder."""
+    clashing = {}
+    first_with_skill_name: dict[str, str] = {}
+    for name in names:
+        if names.count(name) > 1:
+            clashing[name] = "another upload has the same name"
+            continue
+        first = first_with_skill_name.setdefault(skill_file_name(name), name)
+        if first != name:
+            clashing[name] = f"as a PDF it has the same name as {first}"
+    return clashing
+
+
+def refusal_message(refused: dict[str, str]) -> str:
+    reasons = "; ".join(f"{name}: {reason}" for name, reason in refused.items())
+    return f"Only readable PDFs, images and plain-text files are accepted. Refused: {reasons}"
+
+
+def _check_pdf(data: bytes) -> None:
+    try:
+        document = pdfium.PdfDocument(data)
+    except pdfium.PdfiumError as error:
+        if error.err_code == pdfium_c.FPDF_ERR_PASSWORD:
+            raise UnreadableFileError("the PDF is password-protected") from error
+        raise UnreadableFileError("the PDF is damaged or not a PDF") from error
+    try:
+        _load_every_page(document)
+    finally:
+        document.close()
+
+
+def _load_every_page(document: pdfium.PdfDocument) -> None:
+    """PDFium opens a document whose pages are damaged; the skill would fail on the first render."""
+    for index in range(len(document)):
+        try:
+            page = document[index]
+        except pdfium.PdfiumError as error:
+            raise UnreadableFileError("the PDF is damaged or not a PDF") from error
+        page.close()
+
+
+def _image_pdf(data: bytes) -> bytes:
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            # Phone photos are stored sideways with the turn in their EXIF data.
+            pixels = _eight_bit(ImageOps.exif_transpose(image)).convert("RGBA")
+    except Image.DecompressionBombError as error:
+        raise UnreadableFileError("the image is too large") from error
+    except UnidentifiedImageError:
+        # Also an OSError, but it means the upload is no image: `as_pdf` tries it as text.
+        raise
+    except (OSError, ValueError) as error:
+        # Pillow raises ValueError too for some damaged headers, such as a PPM with maxval 0.
+        raise UnreadableFileError("the image is damaged") from error
+    # Transparent parts would come out black.
+    on_white = Image.new("RGB", pixels.size, "white")
+    on_white.paste(pixels, mask=pixels.getchannel("A"))
+    return _pixels_pdf(on_white)
+
+
+def _eight_bit(image: Image.Image) -> Image.Image:
+    """`image` with 16-bit grayscale scaled to 8 bits: converted as it is, every shade above 255
+    would come out white."""
+    if not image.mode.startswith("I;16"):
+        return image
+    return image.convert("I").point(lambda value: value / 256).convert("L")
+
+
+def _pixels_pdf(image: Image.Image) -> bytes:
+    """One page that the skill renders at 300 dpi as exactly the pixels of `image`."""
+    # A page of exactly the image's size renders one pixel too large, because the stored size
+    # rounds up, and the image is then resampled. A page a little smaller, with the image a little
+    # smaller still, renders at exactly the image's own pixels.
+    page_width, page_height = (
+        (size - IMAGE_PAGE_SHRINK_PX) * 72 / IMAGE_DPI for size in image.size
+    )
+    image_width = page_width - IMAGE_MATRIX_SHRINK_PT
+    image_height = page_height - IMAGE_MATRIX_SHRINK_PT
+    document = pdfium.PdfDocument.new()
+    try:
+        page = document.new_page(page_width, page_height)
+        # PDFium stores the pixels without loss; Pillow's own PDF writer makes them a JPEG.
+        image_object = pdfium.PdfImage.new(document)
+        image_object.set_bitmap(pdfium.PdfBitmap.from_pil(image))
+        image_object.set_matrix(pdfium.PdfMatrix().scale(image_width, image_height))
+        page.insert_obj(image_object)
+        page.gen_content()
+        output = io.BytesIO()
+        document.save(output)
+    finally:
+        document.close()
+    return output.getvalue()
+
+
+def _plain_text(data: bytes) -> str:
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise _NotTextError("not a PDF, an image or a UTF-8 text file") from error
+    if "\0" in text:
+        raise _NotTextError("not a PDF, an image or a UTF-8 text file")
+    if not text.strip():
+        raise UnreadableFileError("the text file is empty")
+    text = text.translate(TEXT_REPLACEMENTS)
+    try:
+        text.encode("cp1252")
+    except UnicodeEncodeError as error:
+        # The PDF's standard font has only these characters; the others would come out wrong.
+        raise _lacking_character(text[error.start]) from error
+    if control := CONTROL_CHARACTERS.search(text):
+        raise _lacking_character(control.group())
+    return text
+
+
+def _lacking_character(character: str) -> UnreadableFileError:
+    return UnreadableFileError(
+        f"the text has a character the PDF font lacks ({character!r}); upload it as a PDF"
+    )
+
+
+def _text_pdf(text: str) -> bytes:
+    lines = [
+        wrapped
+        for line in text.expandtabs(4).splitlines()
+        for wrapped in (textwrap.wrap(line, TEXT_LINE_LENGTH) or [""])
     ]
+    document = pdfium.PdfDocument.new()
+    font = pdfium_c.FPDFText_LoadStandardFont(document.raw, TEXT_FONT)
+    try:
+        for start in range(0, len(lines), TEXT_LINES_PER_PAGE):
+            _text_page(document, font, lines[start : start + TEXT_LINES_PER_PAGE])
+        output = io.BytesIO()
+        document.save(output)
+    finally:
+        pdfium_c.FPDFFont_Close(font)
+        document.close()
+    return output.getvalue()
+
+
+def _text_page(document: pdfium.PdfDocument, font: pdfium_c.FPDF_FONT, lines: list[str]) -> None:
+    width, height = A4
+    page = document.new_page(width, height)
+    for number, line in enumerate(lines, start=1):
+        text_object = pdfium_c.FPDFPageObj_CreateTextObj(document.raw, font, TEXT_FONT_SIZE)
+        utf16 = ctypes.create_string_buffer(line.encode("utf-16-le") + b"\0\0")
+        pdfium_c.FPDFText_SetText(text_object, ctypes.cast(utf16, pdfium_c.FPDF_WIDESTRING))
+        top = height - MARGIN - TEXT_LINE_HEIGHT * number
+        pdfium_c.FPDFPageObj_Transform(text_object, 1, 0, 0, 1, MARGIN, top)
+        pdfium_c.FPDFPage_InsertObject(page.raw, text_object)
+    pdfium_c.FPDFPage_GenerateContent(page.raw)
+    page.close()
 
 
 class Workspace:
@@ -57,10 +287,10 @@ class Workspace:
         return self.work / "session.jsonl"
 
     def uploaded_files(self) -> list[str]:
-        return sorted(path.name for path in self.input.iterdir() if path.is_file())
+        return [path.name for path in self.uploads()]
 
-    def pdfs(self) -> list[Path]:
-        return sorted(path for path in self.input.iterdir() if path.suffix.lower() == ".pdf")
+    def uploads(self) -> list[Path]:
+        return sorted(path for path in self.input.iterdir() if path.is_file())
 
     def rel(self, path: Path) -> str:
         """A path relative to the run folder."""

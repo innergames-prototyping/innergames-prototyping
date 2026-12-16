@@ -4,9 +4,10 @@ A local tool for InnerGames that reads the files of a board game prototype (rule
 boards) and simulates the game, to find dead ends, imbalance and other problems before the game is
 printed and played by people.
 
-A run has two phases. The **extraction** turns the PDFs into a rules text and a list of every
-component in the box. The **analysis** builds a model of the game from those two files, simulates
-it and writes a report. Both phases are Claude sessions started by the backend.
+A run has two phases. The **extraction** turns the uploaded files into a rules text and a list of
+every component in the box. Uploads can be PDFs, images and plain-text files. The **analysis**
+builds a model of the game from those two files, simulates it and writes a report. Both phases are
+Claude sessions started by the backend.
 
 ## Quickstart
 

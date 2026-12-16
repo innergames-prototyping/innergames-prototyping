@@ -64,7 +64,7 @@ const OTHER_STATUS: Partial<Record<ApiCall, ErrorWords>> = {
 const WORDS: Partial<Record<`${ApiCall} ${number}`, ErrorWords>> = {
   'startRun 400': {
     title: "Some files can't be used",
-    text: 'InnerGames reads PDF files only. Remove these files, or save them as PDF and add them again.',
+    text: 'InnerGames reads PDFs, images and plain-text files. Remove these files, or save them as PDF and add them again.',
   },
   'startAnalysis 404': {
     title: 'That run is gone',
