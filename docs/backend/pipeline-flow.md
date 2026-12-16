@@ -28,7 +28,7 @@ flowchart TD
     validate -- "exit 1 after 2 repair rounds, or exit 2" --> failed["failed"]
 ```
 
-Uploads are PDFs, images and plain-text files. The contents decide the type, not the name. The skill reads PDFs only, so the session folder gets each image as a page that renders at 300 dpi with the image's own pixels, and each text file as pages of text in Courier. An upload the extraction can't read gets a 400 that names it and says why: a damaged or password-protected PDF, a damaged image, a text file that is empty, isn't UTF-8 or has characters outside Windows-1252 or control characters, or any other file. Two uploads with the same name, or that become the same PDF (`board.png` and `board.png.pdf`), get a 400 too. Any step can end in `failed`. `POST /api/v1/runs/{id}/cancel` ends a running or waiting run as `cancelled`. A run that was `running` when the backend stopped becomes `interrupted`.
+Uploads are PDFs, images and plain-text files. The image types are those the import screen takes: AVIF, BMP, GIF, ICO, JPEG, PNG, PNM, PSD, QOI, TGA, TIFF and WebP. The contents decide the type, not the name. The skill reads PDFs only, so the session folder gets each image as a page that renders at 300 dpi with the image's own pixels, each page of a multi-page TIFF as a page of its own (an animation gives its first frame only), and each text file as pages of text in Courier. The upload check runs outside the event loop. An upload the extraction can't read gets a 400 that names it and says why: a damaged or password-protected PDF, a damaged image, an image or TIFF page above 89 megapixels (Pillow's own limit, read from the header before decoding), a PostScript or EPS file, an SVG, a text file that is empty, isn't UTF-8 or has characters outside Windows-1252 or control characters, or any other file. Two uploads with the same name, or that become the same PDF (`board.png` and `board.png.pdf`), get a 400 too. Any step can end in `failed`. `POST /api/v1/runs/{id}/cancel` ends a running or waiting run as `cancelled`. A run that was `running` when the backend stopped becomes `interrupted`.
 
 ## Run states
 
@@ -295,7 +295,7 @@ The skill and `extract.py` change, and while a run works a file can be half-writ
 - A list in `check.json` this version does not know still gives flags, with the list's name as their type. A folder in `calls/` it does not know is a cost step of its own. Files no reader knows are in `files`.
 - When `groups.json` is missing, the reads still name the designs (`copies` is `null`), and the folders in `items/` still give the pieces.
 
-The response lists only plain files in `work/` and `results/`: no symlinks, no folders whose name starts with a dot (the copy of the skill), no copies of the uploaded PDFs. A path that the session wrote (such as the pictures in `check.json`) is only given when it is such a file. The files endpoint is unchanged.
+The response lists only plain files in `work/` and `results/`: no symlinks, no folders whose name starts with a dot (the copy of the skill), no PDFs of the uploads in `work/skill/` (`board.png` as `board.png.pdf`). A path that the session wrote (such as the pictures in `check.json`) is only given when it is such a file. The files endpoint is unchanged.
 
 ### Votes and states
 

@@ -4,9 +4,10 @@ import re
 
 import pypdfium2 as pdfium
 import pytest
-from pdfs import PASSWORD_PROTECTED, pdf_bytes, png
-from PIL import Image
+from pdfs import PASSWORD_PROTECTED, image_header, pdf_bytes, png, tiff
+from PIL import EpsImagePlugin, Image
 
+from app.extraction import workspace
 from app.extraction.skill import prepare
 from app.extraction.workspace import (
     TEXT_LINES_PER_PAGE,
@@ -51,6 +52,98 @@ def test_a_readable_pdf_is_kept_as_it_is():
 def test_an_unreadable_upload_is_refused_with_the_reason(name, data, reason):
     with pytest.raises(UnreadableFileError, match=re.escape(reason)):
         as_pdf(name, data)
+
+
+EPS = b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\n0 0 moveto 10 10 lineto stroke\n"
+SVG = b'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'
+
+
+def pcx() -> bytes:
+    output = io.BytesIO()
+    Image.new("RGB", (4, 4), "red").save(output, "PCX")
+    return output.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("name", "data"),
+    [
+        ("card.eps", EPS),
+        ("rules.ps", b"%!PS\n/Courier findfont 10 scalefont setfont\n"),
+        ("card.eps", b"\xc5\xd0\xd3\xc6" + bytes(26) + EPS),
+    ],
+)
+def test_postscript_is_refused_and_never_reaches_ghostscript(monkeypatch, name, data):
+    def ghostscript(*_: object, **__: object) -> None:
+        raise AssertionError("Ghostscript ran on an upload")
+
+    monkeypatch.setattr(EpsImagePlugin, "has_ghostscript", lambda: True)
+    monkeypatch.setattr(EpsImagePlugin, "Ghostscript", ghostscript)
+
+    with pytest.raises(UnreadableFileError, match="a PostScript or EPS file; save it as PDF"):
+        as_pdf(name, data)
+
+
+def test_an_image_type_the_import_screen_does_not_take_is_refused():
+    with pytest.raises(UnreadableFileError, match="not a PDF, an image or a UTF-8 text file"):
+        as_pdf("board.pcx", pcx())
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        SVG,
+        b'<?xml version="1.0"?>\n<!-- drawn by hand -->\n<!DOCTYPE svg>\n' + SVG,
+        b"\xef\xbb\xbf  <SVG>\n</SVG>",
+    ],
+)
+def test_an_svg_is_refused_whatever_its_name(data):
+    for name in ("card.svg", "card.txt"):
+        with pytest.raises(UnreadableFileError, match="an SVG image; save it as PNG or PDF"):
+            as_pdf(name, data)
+
+
+def test_a_text_that_mentions_svg_is_read_as_text():
+    (page,) = pages(as_pdf("rules.txt", b"Draw each card as an <svg> file."))
+
+    assert page_text(page).strip() == "Draw each card as an <svg> file."
+
+
+def test_an_image_above_the_pixel_limit_is_refused_before_it_is_decoded():
+    # Pillow only warns here; the upload check refuses.
+    with (
+        pytest.warns(Image.DecompressionBombWarning),
+        pytest.raises(
+            UnreadableFileError, match="the image is too large; save it at 89 megapixels or less"
+        ),
+    ):
+        as_pdf("board.png", image_header(10_000, 9_000))
+
+
+def test_the_pixel_limit_is_the_one_pillow_warns_at():
+    assert workspace.MAX_IMAGE_PIXELS == Image.MAX_IMAGE_PIXELS
+
+
+def test_each_frame_of_a_tiff_becomes_a_page_of_its_own_size_and_turn():
+    data = tiff((60, 30, 1), (40, 80, 1), (50, 20, 6))
+
+    sizes = [rendered(page).size for page in pages(as_pdf("scan.tif", data))]
+
+    assert sizes == [(60, 30), (40, 80), (20, 50)]
+
+
+def test_a_tiff_with_a_frame_above_the_pixel_limit_is_refused(monkeypatch):
+    monkeypatch.setattr(workspace, "MAX_IMAGE_PIXELS", 2_000)
+
+    with pytest.raises(UnreadableFileError, match="the image is too large"):
+        as_pdf("scan.tif", tiff((40, 40, 1), (60, 40, 1)))
+
+
+def test_an_animated_gif_stays_one_page():
+    frames = [Image.new("RGB", (30, 20), colour) for colour in ("red", "blue")]
+    upload = io.BytesIO()
+    frames[0].save(upload, "GIF", save_all=True, append_images=frames[1:])
+
+    assert len(pages(as_pdf("board.gif", upload.getvalue()))) == 1
 
 
 def test_two_uploads_with_the_same_name_are_refused():

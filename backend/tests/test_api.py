@@ -1,3 +1,4 @@
+import asyncio
 import time
 
 import pytest
@@ -6,6 +7,7 @@ from fastapi.testclient import TestClient
 from pdfs import PASSWORD_PROTECTED, pdf_bytes, png
 from reuse_fakes import Fakes, manager
 
+from app.extraction import api
 from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult
 from app.main import create_app
@@ -76,6 +78,22 @@ def test_image_and_text_uploads_start_a_run(client):
 
     assert response.status_code == 201
     assert response.json()["files"] == ["board.png", "rules.txt"]
+
+
+@pytest.mark.parametrize("path", ["/api/v1/extractions", "/api/v1/runs"])
+def test_the_upload_check_runs_outside_the_event_loop(client, monkeypatch, path):
+    def refused_where_it_runs(uploads):
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return {"board.png": "checked off the loop"}
+        return {"board.png": "checked in the event loop"}
+
+    monkeypatch.setattr(api, "refused_files", refused_where_it_runs)
+
+    response = client.post(path, files=[("files", ("board.png", png()))])
+
+    assert "board.png: checked off the loop" in response.json()["detail"]
 
 
 def test_fake_pdf_is_refused(client):

@@ -6,9 +6,6 @@
  * with a 400 that names the file.
  */
 
-/** For the `accept` of the file picker. */
-export const PICKER_ACCEPT = '.pdf,application/pdf,image/*,.txt,.md,text/plain';
-
 /** Under the title of the drop zone. */
 export const ACCEPTED_SHORT = 'PDFs, images and text files.';
 
@@ -29,7 +26,8 @@ const IMAGE_STARTS = [
   [0x49, 0x49, 0x2a, 0x00],
   [0x4d, 0x4d, 0x00, 0x2a],
 ];
-/** Image types the backend reads. Some have no first bytes to test, so the name decides. */
+/** Image types the backend reads (`IMAGE_FORMATS` in `workspace.py`). Some have no first bytes to
+ * test, so the name decides. */
 const IMAGE = new Set([
   'apng',
   'avif',
@@ -52,6 +50,25 @@ const IMAGE = new Set([
   'tiff',
   'webp',
 ]);
+
+/** For the `accept` of the file picker: the image types by name, as `image/*` offers SVG too. */
+export const PICKER_ACCEPT = [
+  '.pdf',
+  'application/pdf',
+  ...[...IMAGE].map((extension) => `.${extension}`),
+  '.txt',
+  '.md',
+  'text/plain',
+].join(',');
+
+/** PostScript and EPS, as text or with the binary header of a DOS EPS. */
+const POSTSCRIPT_STARTS = [
+  [...'%!PS'].map((character) => character.charCodeAt(0)),
+  [0xc5, 0xd0, 0xd3, 0xc6],
+];
+/** An SVG is XML text: read as text, the extraction would read its markup instead of the
+ * picture. `SVG_START` in `workspace.py` is the same. */
+const SVG_START = /^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s/>]/i;
 const UNREADABLE_PHOTO = new Set(['heic', 'heif']);
 const WORD = new Set(['doc', 'docx']);
 /** Enough of a file to tell text from other data, without reading a large file whole. */
@@ -61,13 +78,20 @@ const SAMPLE_BYTES = 64 * 1024;
 export async function whyRefused(file: File): Promise<string | undefined> {
   const extension = /\.([^.]+)$/.exec(file.name)?.[1]?.toLowerCase() ?? '';
   const sample = new Uint8Array(await file.slice(0, SAMPLE_BYTES).arrayBuffer());
-  if (startsWith(sample, PDF_START) || isImage(sample, extension)) return undefined;
+  if (startsWith(sample, PDF_START)) return undefined;
+  if (POSTSCRIPT_STARTS.some((start) => startsWith(sample, start))) {
+    return 'An EPS or PostScript file. Save it as PDF and add it again.';
+  }
+  const text = utf8Text(sample);
+  if (text !== undefined && SVG_START.test(text)) {
+    return 'An SVG image. Save it as PNG or PDF and add it again.';
+  }
+  if (isImage(sample, extension)) return undefined;
   if (extension === 'pdf') return 'Named .pdf, but it is not a PDF inside. Export it as PDF again.';
   if (UNREADABLE_PHOTO.has(extension))
     return 'A HEIC photo. Save it as JPG or PDF and add it again.';
   if (WORD.has(extension)) return 'A Word file. Save it as PDF and add it again.';
 
-  const text = utf8Text(sample);
   if (text === undefined) {
     return 'Not a PDF, an image or a text file. Save it as PDF and add it again.';
   }
