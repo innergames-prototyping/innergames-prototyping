@@ -9,7 +9,8 @@ Status: draft
 - Behaviour: a designer uploads PDFs, images and plain-text files in one go. The extraction reads
   each image as a page and each text file as pages of text. A file it can't read is refused before
   the run starts, with its name and the reason: a damaged or password-protected PDF, a damaged
-  image, a text file that is empty or isn't UTF-8, or any other kind of file. The contents decide
+  image, an image above 89 megapixels, a PostScript or EPS file, an SVG, a text file that is
+  empty or isn't UTF-8, or any other kind of file. The contents decide
   the type, not the name. Two uploads with the same name, or that become the same PDF for the skill
   (`board.png` and `board.png.pdf`), are refused, so neither is lost.
 - Out of scope: other text encodings, and text in scripts outside Windows-1252 or with control
@@ -19,9 +20,14 @@ Status: draft
 Success criteria:
 
 - [x] A damaged or password-protected PDF gets a 400 that names it and says why; nothing starts.
-- [x] PNG, JPG, WebP and other images Pillow reads are accepted and reach the skill as one page each,
-  at the size the skill renders them (300 dpi) with exactly their own pixels, upright, with
-  16-bit grayscale scaled to 8 bits and transparency on white.
+- [x] PNG, JPG, WebP and the other image types the import screen takes are accepted and reach the
+  skill as one page each, at the size the skill renders them (300 dpi) with exactly their own
+  pixels, upright, with 16-bit grayscale scaled to 8 bits and transparency on white. Each page of a
+  multi-page TIFF is a page of its own; an animation gives its first frame. Pillow opens no other
+  type, so an EPS never reaches Ghostscript.
+- [x] An image or TIFF page above Pillow's own limit of 89 megapixels is refused from its header,
+  before it is decoded.
+- [x] PostScript, EPS and SVG are refused on both sides, by their contents.
 - [x] A UTF-8 text file is accepted and reaches the skill as pages with a text layer.
 - [x] The skill copy is unchanged, and the reuse key still ignores file names and order.
 
@@ -50,6 +56,11 @@ Success criteria:
    Check: `tests/test_uploads.py`, `tests/test_api.py`.
 5. [x] Task: the import screen takes the same types (`acceptedFiles.ts`, `errorWords.ts`).
    Check: `acceptedFiles.test.ts`, `errorWords.test.ts`, `ImportScreen.test.tsx`.
+6. [x] Task: fix the review of #234: the file list without the PDFs of image uploads, Pillow only
+   for the image types the import screen takes, PostScript and SVG refused, a pixel limit, every
+   TIFF page, the upload check outside the event loop.
+   Check: `tests/test_uploads.py`, `tests/test_api.py`, `tests/test_activity.py`,
+   `acceptedFiles.test.ts`.
 
 ## Done
 
