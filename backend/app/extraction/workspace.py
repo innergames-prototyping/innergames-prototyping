@@ -92,15 +92,36 @@ def as_pdf(name: str, data: bytes) -> bytes:
     return _text_pdf(text)
 
 
+def skill_file_name(name: str) -> str:
+    """The name of an upload as a PDF in the skill's folder: `board.png` as `board.png.pdf`."""
+    return name if Path(name).suffix.lower() == ".pdf" else f"{name}.pdf"
+
+
 def refused_files(uploads: list[tuple[str, bytes]]) -> dict[str, str]:
-    """The uploads the extraction cannot read, each with the reason."""
-    refused = {}
+    """The uploads the extraction cannot read or cannot tell apart, each with the reason."""
+    refused = _clashing_names([name for name, _ in uploads])
     for name, data in uploads:
+        if name in refused:
+            continue
         try:
             as_pdf(name, data)
         except UnreadableFileError as error:
             refused[name] = str(error)
     return refused
+
+
+def _clashing_names(names: list[str]) -> dict[str, str]:
+    """Names that would make one upload overwrite another, in `input/` or in the skill's folder."""
+    clashing = {}
+    first_with_skill_name: dict[str, str] = {}
+    for name in names:
+        if names.count(name) > 1:
+            clashing[name] = "another upload has the same name"
+            continue
+        first = first_with_skill_name.setdefault(skill_file_name(name), name)
+        if first != name:
+            clashing[name] = f"as a PDF it has the same name as {first}"
+    return clashing
 
 
 def refusal_message(refused: dict[str, str]) -> str:

@@ -10,6 +10,7 @@ from PIL import Image
 from app.extraction.skill import prepare
 from app.extraction.workspace import (
     TEXT_LINES_PER_PAGE,
+    ExtractionError,
     UnreadableFileError,
     Workspace,
     as_pdf,
@@ -50,6 +51,28 @@ def test_a_readable_pdf_is_kept_as_it_is():
 def test_an_unreadable_upload_is_refused_with_the_reason(name, data, reason):
     with pytest.raises(UnreadableFileError, match=re.escape(reason)):
         as_pdf(name, data)
+
+
+def test_two_uploads_with_the_same_name_are_refused():
+    uploads = [("rules.pdf", pdf_bytes(1)), ("rules.pdf", pdf_bytes(2))]
+
+    assert refused_files(uploads) == {"rules.pdf": "another upload has the same name"}
+
+
+def test_two_uploads_that_become_the_same_pdf_are_refused():
+    uploads = [("board.png", png()), ("board.png.pdf", pdf_bytes())]
+
+    assert refused_files(uploads) == {
+        "board.png.pdf": "as a PDF it has the same name as board.png",
+    }
+
+
+def test_the_skill_folder_refuses_two_uploads_that_become_the_same_pdf(ws: Workspace):
+    (ws.input / "board.png").write_bytes(png())
+    (ws.input / "board.png.pdf").write_bytes(pdf_bytes())
+
+    with pytest.raises(ExtractionError, match="board.png.pdf"):
+        prepare(ws)
 
 
 def damaged_page(data: bytes) -> bytes:

@@ -33,7 +33,7 @@ from ..guard import guard
 from ..settings import Settings
 from .run_models import EventKind
 from .session_log import SessionLog
-from .workspace import ExtractionError, Workspace, as_pdf
+from .workspace import ExtractionError, Workspace, as_pdf, skill_file_name
 
 SKILL = Path(__file__).resolve().parents[3] / ".claude" / "skills" / "extract-game-components"
 # The session runs the script through this relative path, as the test runs did: with an absolute
@@ -122,8 +122,10 @@ def prepare(workspace: Workspace) -> Path:
         raise ExtractionError(f"{workspace.rel(workdir)} already exists: use a new run folder")
     workdir.mkdir(parents=True)
     for upload in workspace.uploads():
-        name = upload.name if upload.suffix.lower() == ".pdf" else f"{upload.name}.pdf"
-        (workdir / name).write_bytes(as_pdf(upload.name, upload.read_bytes()))
+        pdf = workdir / skill_file_name(upload.name)
+        if pdf.exists():
+            raise ExtractionError(f"two uploads become {pdf.name}: rename one of them")
+        pdf.write_bytes(as_pdf(upload.name, upload.read_bytes()))
     skill = workdir / SKILL_LINK
     shutil.copytree(SKILL, skill, ignore=shutil.ignore_patterns("__pycache__"))
     for path in skill.rglob("*"):

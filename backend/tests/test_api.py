@@ -47,6 +47,17 @@ def test_unreadable_file_is_refused_with_its_name_and_reason_and_nothing_starts(
     assert client.get("/api/v1/extractions").json() == []
 
 
+def test_two_uploads_with_the_same_name_are_refused_and_nothing_starts(client):
+    response = client.post(
+        "/api/v1/runs",
+        files=[("files", ("rules.pdf", pdf_bytes(1))), ("files", ("rules.pdf", pdf_bytes(2)))],
+    )
+
+    assert response.status_code == 400
+    assert "rules.pdf: another upload has the same name" in response.json()["detail"]
+    assert client.get("/api/v1/runs").json() == []
+
+
 def test_password_protected_pdf_is_refused(client):
     response = client.post(
         "/api/v1/extractions", files=[("files", ("rules.pdf", PASSWORD_PROTECTED))]
