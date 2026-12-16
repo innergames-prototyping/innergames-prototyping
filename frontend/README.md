@@ -106,4 +106,4 @@ npm run check   # types, lint, format, tests, build, API types
 npm run format  # write the format
 ```
 
-`./scripts/check.sh frontend`, from the repository root, runs the same checks and compares the CSS copies. `./scripts/check.sh` runs the backend and frontend checks. The pre-commit hook runs it too. CI runs it only on the pull request into `main`.
+`./scripts/check.sh frontend`, from the repository root, runs the same checks and compares the CSS copies. `./scripts/check.sh` runs the backend and frontend checks. The pre-commit hook runs it too. CI runs it only on the pull request into `main` and after each push to `staging` and `main`.
