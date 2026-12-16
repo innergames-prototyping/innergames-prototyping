@@ -28,6 +28,8 @@ export type ErrorContext = {
   busyGame?: string;
   /** When that game started, as the API writes a time. */
   busyStarted?: string;
+  /** The names of the files sent on a start, to find each refused file in the API's message. */
+  fileNames?: string[];
 };
 
 const UNREACHABLE: ErrorWords = {
@@ -50,8 +52,12 @@ const REFUSED_WITH_REASONS: ErrorWords = {
   text: 'InnerGames gave a reason for each file. Remove these files, or fix them and add them again.',
 };
 
-/** After `Refused: ` the backend names each file with its reason: `a.bin: not a PDF; b.pdf: …`. */
+/**
+ * After `Refused: ` the backend names each file with its reason: `a.bin: not a PDF; b.pdf: …`. A
+ * name or a reason can hold `; ` too, so an item starts only where a sent file is named.
+ */
 const REFUSED_FILES = /Refused: (.+)$/;
+const ITEM_SEPARATOR = '; ';
 
 /** The words for a status the table does not name, when the call has its own. */
 const OTHER_STATUS: Partial<Record<ApiCall, ErrorWords>> = {
@@ -110,19 +116,48 @@ export function describeError(error: unknown, context: ErrorContext = { call: 'r
     return { ...describeBusy(context.busyGame, context.busyStarted), detail };
   }
   if (call === 'startRun' && error.status === 400) {
-    const items = refusedFiles(error.detail);
+    const items = refusedFiles(error.detail, context.fileNames ?? []);
     if (items) return { ...REFUSED_WITH_REASONS, items, detail };
   }
   const words = WORDS[`${call} ${error.status}`] ?? OTHER_STATUS[call];
   return words ? { ...words, detail } : unknownError(detail);
 }
 
-/** `name: reason` per refused file, or undefined when the detail gives no reason per file. */
-function refusedFiles(detail: string): string[] | undefined {
+/**
+ * `name: reason` per refused file, or undefined when the detail gives no reason for each file, or
+ * names a file that was not sent.
+ */
+function refusedFiles(detail: string, fileNames: string[]): string[] | undefined {
   const listed = REFUSED_FILES.exec(detail)?.[1];
   if (listed === undefined) return undefined;
-  const files = listed.split('; ');
-  return files.every((file) => /^[^:]+: \S/.test(file)) ? files : undefined;
+  const items: string[] = [];
+  let rest = listed;
+  let names = fileNames;
+  while (rest !== '') {
+    const name = namedAt(rest, 0, names);
+    if (name === undefined) return undefined;
+    names = names.filter((other) => other !== name);
+    const end = nextItemStart(rest, name.length + 2, names);
+    items.push(rest.slice(0, end));
+    rest = rest.slice(end + ITEM_SEPARATOR.length);
+  }
+  return items;
+}
+
+/** The longest of `names` that `listed` names at `position`, as `name: reason`. */
+function namedAt(listed: string, position: number, names: string[]): string | undefined {
+  const named = names.filter((name) => listed.startsWith(`${name}: `, position));
+  return named.sort((first, second) => second.length - first.length)[0];
+}
+
+/** Where the separator before the next named file is, or the end of `listed`. */
+function nextItemStart(listed: string, from: number, names: string[]): number {
+  let separator = listed.indexOf(ITEM_SEPARATOR, from);
+  while (separator !== -1) {
+    if (namedAt(listed, separator + ITEM_SEPARATOR.length, names) !== undefined) return separator;
+    separator = listed.indexOf(ITEM_SEPARATOR, separator + 1);
+  }
+  return listed.length;
 }
 
 /** How a failed, cancelled or interrupted run ended, and whether its reading is kept. */

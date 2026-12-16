@@ -6,9 +6,11 @@ import { ErrorState } from '../../components/ErrorState';
 import type { StartFailure } from './useStartRun';
 
 /** Why the run did not start. A busy game is named, with a link to follow it. */
-export function StartFailed({ failure: { error, busy, busyError } }: { failure: StartFailure }) {
+export function StartFailed({ failure }: { failure: StartFailure }) {
+  const { error, fileNames, busy, busyError } = failure;
   const words = describeError(error, {
     call: 'startRun',
+    fileNames,
     busyGame: busy?.name,
     busyStarted: busy?.started,
   });

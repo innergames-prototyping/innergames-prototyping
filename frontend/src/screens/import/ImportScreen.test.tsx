@@ -191,6 +191,26 @@ describe('Import a game', () => {
     expect(alert).toHaveTextContent("Refused: ['Odd.pdf']");
   });
 
+  it('lists the reason per refused file, also when a name holds "; "', async () => {
+    mockApi({
+      'POST /api/v1/runs': apiError(
+        400,
+        'Only readable PDFs, images and plain-text files are accepted. Refused: Rules; v2.pdf: the PDF is password-protected',
+      ),
+    });
+    renderRoute('/import');
+
+    await addFiles(pdf('Rules; v2.pdf'), pdf('Cards.pdf'));
+    await user().click(startButton());
+
+    const alert = await screen.findByRole('alert');
+    expect(
+      within(alert)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Rules; v2.pdf: the PDF is password-protected']);
+  });
+
   it('names the busy game, links to it, and lets the review start when it is done', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const started = '2026-12-15T13:52:00Z';

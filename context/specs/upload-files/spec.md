@@ -72,9 +72,10 @@ Success criteria:
    Check: `tests/test_uploads.py`, `acceptedFiles.test.ts`.
 8. [x] Task: fix the third review of #234: names that are no file name or too long, a text of
    only soft hyphens, a text file named `.docx` or `.heic` taken on both sides,
-   long words kept whole, a cut image refused instead of read as text.
+   long words kept whole, a cut image refused instead of read as text, the reason per refused
+   file also when a name or reason holds `; `.
    Check: `tests/test_uploads.py`, `tests/test_api.py`, `acceptedFiles.test.ts`,
-   `ImportScreen.test.tsx`.
+   `errorWords.test.ts`, `ImportScreen.test.tsx`.
 
 ## Done
 

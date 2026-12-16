@@ -9,10 +9,15 @@ import { paths } from '../../app/paths';
 import { findBusyRun, useWhenBusyRunEnds, type BusyRun } from './busyRun';
 
 /**
- * Why a start failed. After a 409, `busy` is the run that keeps it from starting, or
- * `busyError` why that run could not be found.
+ * Why a start failed, and the names of the files it sent. After a 409, `busy` is the run that
+ * keeps it from starting, or `busyError` why that run could not be found.
  */
-export type StartFailure = { error: unknown; busy?: BusyRun; busyError?: unknown };
+export type StartFailure = {
+  error: unknown;
+  fileNames: string[];
+  busy?: BusyRun;
+  busyError?: unknown;
+};
 
 export type StartRun = {
   /** Starts the run, then goes to its progress. */
@@ -29,7 +34,8 @@ export function useStartRun(): StartRun {
   const navigate = useNavigate();
   const post = usePost();
   const [lookup, setLookup] = useState<BusyLookup>({});
-  const failure = post.error === null ? undefined : { error: post.error, ...lookup };
+  const [fileNames, setFileNames] = useState<string[]>([]);
+  const failure = post.error === null ? undefined : { error: post.error, fileNames, ...lookup };
   useWhenBusyRunEnds(lookup.busy, () => {
     post.clearError();
     setLookup({});
@@ -37,6 +43,7 @@ export function useStartRun(): StartRun {
 
   async function start(files: File[], verify: Checkpoint[]) {
     setLookup({});
+    setFileNames(files.map((file) => file.name));
     const run = await post.send(async () => {
       try {
         return await startRun({ files, verify });
@@ -61,7 +68,7 @@ export function useStartRun(): StartRun {
 }
 
 /** What blocks a start, after a 409: the busy run, or why it could not be found. */
-type BusyLookup = Omit<StartFailure, 'error'>;
+type BusyLookup = Omit<StartFailure, 'error' | 'fileNames'>;
 
 async function lookUpBusyRun(error: unknown): Promise<BusyLookup> {
   if (!(error instanceof ApiError && error.status === 409)) return {};
