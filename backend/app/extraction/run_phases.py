@@ -223,11 +223,12 @@ class RunPhases(RunStore):
 
 
 async def _analysis_round(status: RunStatus, session: Awaitable[AnalysisResult]) -> AnalysisResult:
-    """The result of one analysis round. A round that ends without a result, or that is cancelled,
-    did not say what it cost, so the session's cost becomes unknown before the run ends."""
+    """The result of one analysis round. A round that raises, for any reason (no result, a
+    recording or event sink error, a cancel), did not say what it cost, so the session's cost
+    becomes unknown before the run ends (ADR 0015: the latest round reported no cost)."""
     try:
         return await session
-    except (SessionError, asyncio.CancelledError):
+    except BaseException:
         status.analysis_cost_usd = None
         raise
 
