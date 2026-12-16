@@ -159,6 +159,18 @@ def test_a_crash_of_the_sdk_raises_a_session_error(tmp_path):
         asyncio.run(session.run_session(tmp_path, "m", stream=crashed))
 
 
+def test_a_crash_from_outside_the_sdk_fails_the_run_with_an_unknown_cost(tmp_path):
+    async def disk_full(prompt, options):
+        yield READ_BRIEF
+        raise OSError(28, "No space left on device")
+
+    status = run_with_analysis(tmp_path, disk_full)
+
+    assert status.state == "failed"
+    assert status.error == "the session failed: OSError: [Errno 28] No space left on device"
+    assert status.analysis_cost_usd is None
+
+
 @pytest.mark.parametrize("stop_at_b", [True, False])
 def test_only_a_run_that_stops_at_b_tells_the_session_about_the_checkpoint(tmp_path, stop_at_b):
     told = []

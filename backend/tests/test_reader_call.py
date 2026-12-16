@@ -131,6 +131,21 @@ def test_a_call_that_fails_twice_answers_on_the_third_try_with_the_cost_of_every
     assert answer.cost_usd == pytest.approx(0.02)
 
 
+def test_a_crash_from_outside_the_sdk_uses_up_a_try():
+    stream = HandBuiltStream(OSError(28, "No space left on device"), ValueError("bad"), ANSWERED)
+
+    answer = ask(stream)
+
+    assert answer.output == {"x": 1}
+
+
+def test_a_call_that_crashed_outside_the_sdk_on_every_try_raises_a_session_error():
+    stream = HandBuiltStream(*[ValueError("bad recording")] * 3)
+
+    with pytest.raises(SessionError, match="reader call failed: ValueError: bad recording"):
+        ask(stream)
+
+
 def test_a_try_without_an_answer_in_time_uses_up_a_try():
     async def silent(prompt, options):
         await asyncio.sleep(10)

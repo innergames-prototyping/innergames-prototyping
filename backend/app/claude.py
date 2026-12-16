@@ -334,6 +334,11 @@ async def reader_call(
         except ClaudeSDKError as sdk_error:
             failures, error = failures + 1, str(sdk_error)
             continue
+        except Exception as crash:
+            # The stream is the module's seam: a crash from outside the SDK, such as a full disk or
+            # a recording that cannot be read, is a try without a result too.
+            failures, error = failures + 1, f"{type(crash).__name__}: {crash}"
+            continue
         cost += result.total_cost_usd or 0
         output = result.structured_output if schema else result.result
         if not result.is_error and output is not None:
@@ -507,6 +512,9 @@ async def _run_session(
         raise SessionError(f"the session failed: {error}") from error
     except TimeoutError as error:
         raise SessionError("the session failed: it timed out") from error
+    except Exception as error:
+        # As in `reader_call`: a crash from outside the SDK is a session without a result too.
+        raise SessionError(f"the session failed: {type(error).__name__}: {error}") from error
     if result is None:
         raise SessionError("the session ended without a result")
     return SessionOutcome(
