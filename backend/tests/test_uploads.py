@@ -98,6 +98,20 @@ def test_an_image_renders_at_300_dpi_with_its_own_pixels(size):
     assert rendered(page).tobytes() == noise.tobytes()
 
 
+def test_a_16_bit_grayscale_image_keeps_its_shades():
+    shades = Image.new("I;16", (2, 1))
+    shades.putpixel((0, 0), 0x1000)
+    shades.putpixel((1, 0), 0x8000)
+    upload = io.BytesIO()
+    shades.save(upload, "PNG")
+
+    (page,) = pages(as_pdf("board.png", upload.getvalue()))
+
+    image = rendered(page)
+    assert image.getpixel((0, 0)) == (16, 16, 16)
+    assert image.getpixel((1, 0)) == (128, 128, 128)
+
+
 def test_an_image_named_pdf_is_read_as_an_image():
     (page,) = pages(as_pdf("board.pdf", png(600, 300)))
 

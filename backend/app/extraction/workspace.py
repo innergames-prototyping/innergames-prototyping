@@ -128,7 +128,7 @@ def _image_pdf(data: bytes) -> bytes:
     try:
         with Image.open(io.BytesIO(data)) as image:
             # Phone photos are stored sideways with the turn in their EXIF data.
-            pixels = ImageOps.exif_transpose(image).convert("RGBA")
+            pixels = _eight_bit(ImageOps.exif_transpose(image)).convert("RGBA")
     except Image.DecompressionBombError as error:
         raise UnreadableFileError("the image is too large") from error
     except UnidentifiedImageError:
@@ -141,6 +141,14 @@ def _image_pdf(data: bytes) -> bytes:
     on_white = Image.new("RGB", pixels.size, "white")
     on_white.paste(pixels, mask=pixels.getchannel("A"))
     return _pixels_pdf(on_white)
+
+
+def _eight_bit(image: Image.Image) -> Image.Image:
+    """`image` with 16-bit grayscale scaled to 8 bits: converted as it is, every shade above 255
+    would come out white."""
+    if not image.mode.startswith("I;16"):
+        return image
+    return image.convert("I").point(lambda value: value / 256).convert("L")
 
 
 def _pixels_pdf(image: Image.Image) -> bytes:
