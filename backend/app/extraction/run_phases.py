@@ -13,6 +13,7 @@ from ..analysis.session import (
     Steering,
     analyse_results,
     resume_analysis,
+    validator_error,
 )
 from ..json_types import JsonObject
 from ..settings import Settings
@@ -57,7 +58,7 @@ class RunPhases(RunStore):
         self.analyse = analyse
         self.resume = resume
         self.repair = repair
-        self._task: asyncio.Task | None = None
+        self._task: asyncio.Task[None] | None = None
 
     def _wait(
         self, workspace: Workspace, status: RunStatus, checkpoint: Checkpoint, files: list[str]
@@ -173,7 +174,7 @@ class RunPhases(RunStore):
                 f"the output check still fails after {MAX_REPAIR_ROUNDS} repair rounds: {ids}"
             )
         if result.validator_exit != 0:
-            raise AnalysisError(f"the kit's validator gave exit {result.validator_exit}")
+            raise AnalysisError(validator_error(workspace.root / "analysis", result.validator_exit))
 
     async def _repair_round(
         self, workspace: Workspace, status: RunStatus, session_id: str, on_event: EventSink
@@ -199,7 +200,8 @@ class RunPhases(RunStore):
 def _record_session(status: RunStatus, result: AnalysisResult) -> None:
     status.reply = result.reply
     status.analysis_session_id = result.session_id
-    status.analysis_cost_usd += result.cost_usd
+    # cost_usd is the session's running total, so keep the largest value seen.
+    status.analysis_cost_usd = max(status.analysis_cost_usd, result.cost_usd)
     status.analysis_runlog = result.runlog
     status.analysis_validator = result.validator_exit
 

@@ -124,6 +124,8 @@ The last call is not `extract.py`'s: `propose_model` is one reader call through 
 
 The run fails when the session changed its copy of the skill. Cancelling a run stops `extract.py` and its calls too.
 
+The backend records the session in `work/session.jsonl`, outside `work/skill/`, so the session cannot change it (`backend/app/extraction/session_log.py`): one line per text block, tool call and tool result, with its time, the tool's input and its output. Texts longer than 20,000 characters are cut, pictures and thinking are left out. Lines of the handover subagent carry the id of the `Agent` call that started it (`parent`); the session gets `forward_subagent_text` so that the subagent's texts come too. They are only in the recording: not in `events.jsonl`, and never the session's reply. A message the backend cannot record, for example on a full disk, is left out with a warning; the run goes on. The first such message writes its time and error to `work/session.failed`, and from then on the activity's `log` part is `partial` with that reason.
+
 ## Analysis
 
 One Claude Agent SDK session runs the kit in `analysis-pipeline/`. It writes its own engine, simulates the game and writes the output files. The session starts from the isolated options in `backend/app/claude.py` (ADR 0013), with what the kit needs on top, as the earlier `claude -p` runner started it (#128).
@@ -154,7 +156,7 @@ flowchart LR
     out --> check["check_outputs.py<br/>analysis/check.json"]
 ```
 
-When the output check (`check_outputs.py`) gives exit 1, the run starts a repair round: it resumes the same session with the FAIL items of `analysis/check.json`, each with its `id`, `message` and `fix`, and runs the check again. The session fixes the engine, the runner or the code that writes the output and runs again what it produces, with other parameters if needed. It never edits per-game records, zips, ledger batches or computed numbers by hand, and it regenerates the summary files and `run_manifest.json` from the re-run. A repair reply without a RUNLOG line falls back to the earlier RUNLOG, so the check still runs L1 to L3 and `analysis_runlog` keeps its value. A run gets at most 2 repair rounds, also with `verify` on and after checkpoint B. Exit 2, a session error or a stop at checkpoint B never start one, and neither do WARN items. When items still fail after the second round, the run fails with their ids. `analysis_repair_rounds` in the status counts the rounds, and `analysis_cost_usd` includes their cost.
+When the output check (`check_outputs.py`) gives exit 1, the run starts a repair round: it resumes the same session with the FAIL items of `analysis/check.json`, each with its `id`, `message` and `fix`, and runs the check again. The session fixes the engine, the runner or the code that writes the output and runs again what it produces, with other parameters if needed. It never edits per-game records, zips, ledger batches or computed numbers by hand, and it regenerates the summary files and `run_manifest.json` from the re-run. A repair reply without a RUNLOG line falls back to the earlier RUNLOG, so the check still runs L1 to L3 and `analysis_runlog` keeps its value. A run gets at most 2 repair rounds, also with `verify` on and after checkpoint B. Exit 2, a session error or a stop at checkpoint B never start one, and neither do WARN items. When items still fail after the second round, the run fails with their ids. The check writes its stderr to `analysis/check.log`; when it gives exit 2, the run fails with the last line of that log, such as the error of a check that crashed. `analysis_repair_rounds` in the status counts the rounds, and `analysis_cost_usd` includes their cost.
 
 `game_model_v1.json` and the original uploads do not go to the analysis. The target play time and player counts are fixed in `00a`.
 
@@ -193,6 +195,7 @@ The run API is under `/api/v1`. `/openapi.json` describes every call and respons
 | `POST /api/v1/runs/{id}/continue` | Approves or steers a waiting run |
 | `POST /api/v1/runs/{id}/cancel` | Cancels a running or waiting run |
 | `GET /api/v1/runs/{id}/replay?elapsed_s=n` | Returns a finished run as it was `n` seconds after its start |
+| `GET /api/v1/runs/{id}/activity` | Returns everything the extraction produced; with `?elapsed_s=n`, as it was `n` seconds after the start |
 | `GET /api/v1/runs/{id}/headline` | Returns `analysis/out/headline.json` |
 | `GET /api/v1/runs/{id}/components` | Returns `results/components.json` |
 | `GET /api/v1/runs/{id}/designer-questions` | Returns the D10 designer questions from `headline.json` |
@@ -211,7 +214,7 @@ Every event has `index`, `at`, `kind` and `text`. `kind` is one of the kinds bel
 | `checkpoint_reached` | The run waits at a checkpoint | The checkpoint | `checkpoint`: `A` or `B` |
 | `checkpoint_continued` | A person approved or steered the run | The checkpoint | `checkpoint`: `A` or `B` |
 | `extraction_reused` | The run uses the extraction of a source run instead of its own | The id of the source run | |
-| `tool_call` | A session calls a tool | The tool and its input | |
+| `tool_call` | A session calls a tool | The tool and what it does, see below | |
 | `text` | A session writes a text block | The text | |
 | `repair_started` | A repair round starts after a failed output check | `repair <n>/2: <failed ids>`, e.g. `repair 1/2: M7, H7` | |
 | `run_finished` | The run is done | `done` | |
@@ -220,13 +223,105 @@ Every event has `index`, `at`, `kind` and `text`. `kind` is one of the kinds bel
 
 A run that the backend stopped by a restart has no end event; its status is `interrupted`.
 
+The `text` of a `tool_call` is the same in both phases. `describe_tool_call` in `backend/app/claude.py` writes it:
+
+- A call with a file: `<Tool> <file name>`, without the folder, e.g. `Write notes.md`.
+- A `Bash` call with a description: `Bash <description>`. Without one: `Bash $ <first line of the command>`, cut at 120 characters, so a reader can tell the shell text from the words. `Bash` alone when the command is empty.
+- Another call with a description: `<Tool> <description>`.
+- Any other call: the tool name only.
+
+The input itself is not in the event. In an analysis recorded before this format, the text is the tool and the first 300 characters of its input as JSON.
+
 Runs recorded before the kinds were fixed have free-string kinds. The backend reads them as the kinds above: `tool` as `tool_call`, `step` as `step_started`, `phase` as `phase_started`, `phase` with `analysis continues` as `checkpoint_continued` B, `checkpoint` as `checkpoint_reached`, `error` as `run_failed`, `end` as `run_cancelled`, and `warning` as `text`.
 
 `analysis/events.jsonl` is the log of the analysis session only, with `tool_call` and `text` lines. The API does not serve it.
 
 ## Replay
 
-A finished run is its own recording: `run.json`, `events.jsonl` and the output files. The client keeps the clock and asks for frames at any speed. Replay calls no model and runs nothing again.
+A finished run is its own recording: `run.json`, `events.jsonl` and the output files. The client keeps the clock and asks for frames at any speed. Replay calls no model and runs nothing again. `activity?elapsed_s=n` gives the files of the extraction at the same moment (see Activity).
+
+## Activity
+
+`GET /api/v1/runs/{id}/activity` gives what the extraction of a run produced, in one typed response: the Logbook of the run screens. The client polls it every few seconds while the run works. Code: `backend/app/extraction/activity/`.
+
+The response (`ActivityFeed` in `/openapi.json`) has a `schema_version` (now 1), the `skill_version` and `agent_model` from `run.json`, the `source_run` and the game's `title`, and:
+
+| Field | What it holds |
+| --- | --- |
+| `moment` | The moment shown: `started`, `shown`, `elapsed_s`, `duration_s` (`null` while the run has not ended), `ended` |
+| `parts` | Per part whether it could be read: `ok`, `partial`, `missing` or `unreadable`, with the reason |
+| `rounds` | The five rounds of SKILL.md with their state, start and end |
+| `time_left` | A range in minutes, the times it will be ready, and where the range comes from; `null` when the extraction has ended |
+| `counts` | Pages, pieces, designs, designs read, rules regions, regions read, open flags; `null` when their part could not be read |
+| `log` | The Logbook, oldest first: the session's texts and tool calls with command, output and their result in plain words, one line per design and rules region the readers read, and pictures |
+| `documents` | Per uploaded PDF its pages (page, preview, outlines of the pieces and of the rules regions) and survey sheets |
+| `items` | Every cut-out piece with its document, page, row, column, pictures and design |
+| `designs` | Identical pieces: copies, pictures, the settled or most-read kind, title, text and fields, every read with its result, the attributes all reads agree on, the votes where they differ, and a state: `unread`, `again`, `disagree` or `agree` |
+| `kinds` | The kinds of component, with the designs and pieces found so far and the number the rules give |
+| `regions` | Every rules region with its document, page, picture, text, reads and state |
+| `flags` | Every flag, open or resolved: what is in doubt, the readers' versions, and for a resolved one what settled it (`second_model`, `word_image` or `ai`), the value and the reason |
+| `check_output` | What the last `check` printed |
+| `cost` | Per step as `extract.py cost` counts it, the readers together and the session itself |
+| `results` | `results/components.json` with its number of pieces and `results/rules.md` with its number of characters |
+| `files` | Every file of the extraction, with its size and time |
+
+Every entry has its time (`at`). Every path is relative to the run folder: fetch it with `GET /api/v1/runs/{id}/files/{path}`, with each segment URL-encoded, since file names can hold spaces.
+
+A run that reused an extraction has no `work/skill/`: its parts are missing, part `extraction` names the source run, and the client asks for the activity of `source_run`.
+
+### Parts
+
+The skill and `extract.py` change, and while a run works a file can be half-written. So one small reader reads each source, and a source costs only its own part:
+
+| Part | Source in `work/skill/work/` | Fills |
+| --- | --- | --- |
+| `documents` | `pages/`, `preview/`, `survey/` | `documents` |
+| `groups` | `groups.json` | the pieces and copies of `designs` |
+| `items` | `items.json`, `items/` | `items` |
+| `reads` | `reads/<design>/<n>.json` | the reads, votes and states of `designs` |
+| `settled` | `components.json` | the final values of `designs` |
+| `open_flags` | `check.json`, `rules_conflicts.json`, `second.json`, `audit.json` | the open `flags` |
+| `decided_flags` | `calls/arbiter/`, `calls/opinion/`, `calls/rules_arbiter/` | the flags the second model settled |
+| `word_flags` | `spell/`, the `fixed` words of `rules_conflicts.json` | the flags a word read alone settled |
+| `ai_flags` | `overrides`, `rules_fixes` and `inventory_waive` in `config.json` | the flags the session settled itself |
+| `region_reads`, `regions` | `rules/reads/`, `rules/region_NN.png` and `.txt`, `rules_regions` in `config.json`, `rules/regions.json` | `regions` |
+| `title`, `kinds` | `config.json` | `title`, `kinds` |
+| `log` | `work/session.jsonl` of the run, and `work/session.failed` when the recording stopped; for a run recorded before it, the `tool_call` and `text` events of the extraction, without output | `log`, `rounds`, `check_output` |
+| `cost` | the files `extract.py cost` counts | `cost` |
+| `results` | `results/` of the run | `results` |
+
+- A source that is not there: its part is `missing` and empty. The other parts still come.
+- A file that is half-written, not UTF-8 JSON, or in a shape this version does not know: its part is `unreadable` and empty, or, when only some entries or files are wrong, `partial` without them. The reason names the first three. The response is never a 500 because of a file of the run.
+- A list in `check.json` this version does not know still gives flags, with the list's name as their type. A folder in `calls/` it does not know is a cost step of its own. Files no reader knows are in `files`.
+- When `groups.json` is missing, the reads still name the designs (`copies` is `null`), and the folders in `items/` still give the pieces.
+
+The response lists only plain files in `work/` and `results/`: no symlinks, no folders whose name starts with a dot (the copy of the skill), no copies of the uploaded PDFs. A path that the session wrote (such as the pictures in `check.json`) is only given when it is such a file. The files endpoint is unchanged.
+
+### Votes and states
+
+The readers' votes are counted, not settled again: the activity does not repeat `extract.py`'s rules (text layer, spelling, second model). A read counts when it is of the piece's present cut (the script's hash of its pictures) and of the present description of its kind (the newest `kind_def` for that kind). For each attribute (`kind`, `title`, `text`, `back_text`, `fields.<name>`) the reads give the same value (`agreed`, spaces ignored) or `votes` lists the versions, most first, with `has_majority` when one has 2 or more reads and the most. A design's state: `unread` without reads; `agree` once `components.json` has it; after a check that came after its last read, `disagree` when the check still lists it (`conflicts`, `text_uncertain`) and `agree` when not; before that, `agree` when every attribute has a majority and `again` when not. A rules region is `agree` when its merged text (`region_NN.txt`) is newer than its last read, when 2 reads have the same words, or when one read has the words of Tesseract or of the PDF's text layer.
+
+### Times
+
+| Source | `at` |
+| --- | --- |
+| The recording and the events | Their own time |
+| A read or call file: written once | When it was written |
+| `items.json`, `groups.json`, `config.json`, `items/`, `contact/`, `preview/`, `rules/regions.json`, the region pictures: written again as the session goes on | The earlier of their last write and the first read: every read needs them |
+| `check.json`, `rules_conflicts.json`, `second.json`, `audit.json`, the decisions in `config.json` | Their last write: their flags show from the last check on |
+| Every file | Kept between the run's start and the end of the extraction: a copied run folder has the times of the copy |
+
+### Replay
+
+`elapsed_s` uses the clock of `replay`: 409 while the run has not ended, and the whole activity once `elapsed_s` reaches the run's duration. Before that, entries whose `at` is later are left out, and the counts, rounds, votes, states and cost come from what is left. The time left is the estimate at that moment. Files that are written again hold their last version, which a replay cannot rewind: the kinds and the session's decisions in `config.json`, the merged rules text, and the pictures the files endpoint serves. A read of an earlier cut counts as long as no read of the present cut is there.
+
+### Time left
+
+From how long the rounds took in 31 earlier runs of the skill: the median and spread of the first two rounds, and for reading and what follows a fit on the number of designs and rules regions. While the readers read and have done at least 15% of the reads (2 per design, 1 per region), the reading pace so far gives the rest of the round. `is_over` says the round takes longer than the earlier runs did.
+
+### Speed
+
+Each call lists the folder once. A file that is parsed is kept, by its time and size, for the next call; so are the hashes of the piece pictures. On copies of finished runs of the skill, a call takes about 100 to 120 ms the first time and 50 ms after that, for 450 to 600 KiB of JSON. The recording changes at every poll, so it is read again each time: with a recording of 1 MiB that grows between calls, a call takes about 90 ms. The files are read in a thread, so other calls go on meanwhile.
 
 ## Run folder
 
@@ -237,6 +332,8 @@ A finished run is its own recording: `run.json`, `events.jsonl` and the output f
   analysis_request.json  timings and focus from the start
   input/                 uploaded files; empty when the run reuses an extraction
   work/skill/            the skill session: PDFs, skill copy, its work/ and results/; not when the run reuses
+  work/session.jsonl     the recording of the skill session; not when the run reuses
+  work/session.failed    when a message could not be recorded: its time and error
   work/proposal.json     cost of the game model proposal; not when the run reuses
   results/               rules.md, components.json, game_model_v1.json; no game_model_v1.json when the run reuses
   analysis/
@@ -244,4 +341,5 @@ A finished run is its own recording: `run.json`, `events.jsonl` and the output f
     events.jsonl         events of the analysis session
     out/                 analysis output
     check.json           validator result
+    check.log            validator stderr
 ```

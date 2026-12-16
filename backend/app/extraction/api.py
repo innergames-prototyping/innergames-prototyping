@@ -3,19 +3,23 @@
 The `RunManager` lives in `request.app.state.runs` (set in `app/main.py`).
 """
 
+import asyncio
 import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from starlette.datastructures import UploadFile as FormFile
 
 from ..analysis.kit import AnalysisError
 from ..analysis.session import Steering
 from ..json_types import JsonObject
+from .activity.clock import read_clock
+from .activity.feed import activity
+from .activity.models import ActivityFeed
 from .replay import ReplayFrame, frame
 from .run_models import (
     AnalysisRequest,
@@ -47,7 +51,10 @@ runs_router = APIRouter(prefix="/api/v1/runs", tags=["runs"])
 
 
 def _runs(request: Request) -> RunManager:
-    return request.app.state.runs
+    runs = request.app.state.runs
+    if not isinstance(runs, RunManager):
+        raise TypeError("app.state.runs is not a RunManager")
+    return runs
 
 
 def _not_found(run_id: str) -> HTTPException:
@@ -225,6 +232,27 @@ async def replay_run(
         raise _not_found(run_id) from error
     except ValueError as error:
         raise HTTPException(409, str(error)) from error
+
+
+@runs_router.get("/{run_id}/activity", response_model=ActivityFeed)
+async def get_activity(
+    request: Request, run_id: str, elapsed_s: Annotated[float | None, Query(ge=0)] = None
+) -> Response:
+    """Everything the run's extraction produced, now or `elapsed_s` seconds after its start."""
+    runs = _runs(request)
+    try:
+        status, events, workspace = runs.get(run_id), runs.events(run_id), runs.workspace(run_id)
+    except RunNotFoundError as error:
+        raise _not_found(run_id) from error
+    try:
+        clock = read_clock(status, events, elapsed_s)
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from error
+    # The files are read in a thread: a large run folder must not hold up the other calls.
+    body = await asyncio.to_thread(
+        lambda: activity(workspace, status, events, clock).model_dump_json()
+    )
+    return Response(body, media_type="application/json")
 
 
 def _result[T](request: Request, run_id: str, read: Callable[[str, Path], T]) -> T:

@@ -25,7 +25,7 @@ from functools import partial
 from pathlib import Path
 
 from ..analysis.kit import UPSTREAM, AnalysisError, check_designer_numbers, kit_version
-from ..analysis.session import Steering
+from ..analysis.session import Steering, check_steering
 from .reuse import REUSED_FILES, extraction_key, find_source_run, run_key
 from .run_models import (
     AnalysisRequest,
@@ -210,7 +210,7 @@ class RunManager(RunPhases):
             if isinstance(steering, CheckpointASteering):
                 raise AnalysisError("checkpoint B takes numbers, answers or a note, not files")
             steering = steering or Steering()
-            check_designer_numbers(steering.timings, steering.focus)
+            check_steering(workspace.root / "analysis", steering)
             resume = partial(self._resume_analysis, workspace, status, steering)
         # After a restart the settings can differ from those the run started with.
         status.analysis_model = self.settings.analysis_model
