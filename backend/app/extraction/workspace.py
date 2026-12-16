@@ -114,7 +114,8 @@ def _image_pdf(data: bytes) -> bytes:
     except UnidentifiedImageError:
         # Also an OSError, but it means the upload is no image: `as_pdf` tries it as text.
         raise
-    except OSError as error:
+    except (OSError, ValueError) as error:
+        # Pillow raises ValueError too for some damaged headers, such as a PPM with maxval 0.
         raise UnreadableFileError("the image is damaged") from error
     # Transparent parts would come out black.
     on_white = Image.new("RGB", pixels.size, "white")
