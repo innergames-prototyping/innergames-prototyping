@@ -15,7 +15,7 @@ from ..reader import ClaudeReader
 from ..settings import Settings, load_settings
 from .proposal import propose_model
 from .skill import run_skill
-from .workspace import ExtractionError, Workspace, refused_files
+from .workspace import ExtractionError, Workspace, refusal_message, refused_files
 
 
 def main() -> None:
@@ -52,7 +52,7 @@ def _reader(settings: Settings, workspace: Workspace) -> ClaudeReader:
 
 async def run_all(args: argparse.Namespace, settings: Settings) -> None:
     if refused := refused_files([(file.name, file.read_bytes()) for file in args.files]):
-        raise ExtractionError(f"Only PDF files (real PDFs) are accepted. Refused: {refused}")
+        raise ExtractionError(refusal_message(refused))
     run_dir = args.run_dir or settings.runs_dir / f"{datetime.now(UTC):%Y%m%d-%H%M%S}"
     workspace = _workspace(run_dir)
     for file in args.files:

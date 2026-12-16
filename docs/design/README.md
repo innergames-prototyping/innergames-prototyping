@@ -41,7 +41,7 @@ The type is Manrope, read from the shapes of the letters in the image. The front
 
 #### Saved games, empty
 
-`screens/saved-games-empty.html` · no issue · Base. File type text: PDF only.
+`screens/saved-games-empty.html` · no issue · Base. File type text: PDFs, images and text files.
 
 ![Saved games, empty](./screens/saved-games-empty.png)
 
@@ -53,7 +53,7 @@ The type is Manrope, read from the shapes of the letters in the image. The front
 
 #### Import a game
 
-`screens/import.html` · issue #138 · Base. PDF only; adds "Stop for me to check" (checkpoints A and B).
+`screens/import.html` · issue #138 · Base. PDFs, images and text files; adds "Stop for me to check" (checkpoints A and B).
 
 ![Import a game](./screens/import.png)
 
@@ -236,7 +236,7 @@ The type is Manrope, read from the shapes of the letters in the image. The front
 | Outcome tab, seat and role lines | Fed by `win_share_by_seat` and `win_share_by_role` with their `fair` share: the seat and the role that win most and least, with the `ci95` interval in brackets. The card names the `mode`. | Same as the base, plus the interval the headline has. A slot that does not apply to the mode shows n/a. |
 | What to try next | Each of the ranked `designer_questions` as two lines: `question`, and `measured_difference` under it. | The base had placeholder slots. Both are strings the analysis writes; the recorded data has placeholder text in them, so the mockup shows a realistic pair. |
 | Details behind this | Opens the limitations and the data that would help (D09 and D11, Markdown through the files call). | The base did not say what the items are. |
-| Saved games, empty, and Import | "PDF, PNG, JPG or plain text. File types need confirming" became "PDF files only". | The API refuses everything but real PDFs (400). |
+| Saved games, empty, and Import | "PDF, PNG, JPG or plain text. File types need confirming" became "PDFs, images and text files". | The API takes readable PDFs, images and UTF-8 text files, and refuses any other file with a 400 that names it. |
 | Import | File rows show the name and size. Adds "Stop for me to check" with two choices. | A page count needs a PDF parser in the browser. `verify` on `POST /api/v1/runs` takes `A` and `B`; #93 and #11 need a way to turn them on. |
 | Preparing the review | Replaced by the run progress screens. | The stub had no data; the Logbook was chosen for the run. |
 | Saved games, filled | Each game lists its runs with their state. | #74. |

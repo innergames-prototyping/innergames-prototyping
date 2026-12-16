@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from claude_agent_sdk import AssistantMessage, ResultError, ResultMessage, TextBlock, ToolUseBlock
 from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
+from pdfs import pdf_bytes
 
 from app.claude import (
     SessionError,
@@ -39,8 +40,8 @@ SETTINGS = Settings(data_dir=Path("/unused"), agent_model="opus", reader_model="
 
 @pytest.fixture
 def uploaded(ws: Workspace) -> Workspace:
-    (ws.input / "rules.pdf").write_bytes(b"%PDF-rules")
-    (ws.input / "cards.pdf").write_bytes(b"%PDF-cards")
+    (ws.input / "rules.pdf").write_bytes(pdf_bytes(1))
+    (ws.input / "cards.pdf").write_bytes(pdf_bytes(2))
     return ws
 
 
@@ -458,7 +459,7 @@ def test_an_extraction_session_without_a_result_fails_the_run(tmp_path):
     )
 
     async def scenario():
-        run_id = runs.start({"rules.pdf": b"%PDF-1.4"}).id
+        run_id = runs.start({"rules.pdf": pdf_bytes()}).id
         await runs.wait()
         return runs.get(run_id)
 

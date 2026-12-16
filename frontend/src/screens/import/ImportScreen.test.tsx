@@ -107,20 +107,18 @@ describe('Import a game', () => {
 
     await addFiles(
       pdf('Rulebook.pdf'),
-      new File(['jpeg'], 'Room cards photo.jpg'),
+      new File(['x'], 'Room cards.docx'),
       new File(['<html>'], 'Round cards.pdf'),
     );
 
     expect(screen.getByRole('alert')).toHaveTextContent("2 files can't be used");
-    expect(
-      screen.getByText('A photo, not a PDF. Save it as PDF and add it again.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('A Word file. Save it as PDF and add it again.')).toBeInTheDocument();
     expect(
       screen.getByText('Named .pdf, but it is not a PDF inside. Export it as PDF again.'),
     ).toBeInTheDocument();
     expect(startButton()).toBeDisabled();
 
-    await user().click(screen.getByRole('button', { name: 'Remove Room cards photo.jpg' }));
+    await user().click(screen.getByRole('button', { name: 'Remove Room cards.docx' }));
     await user().click(screen.getByRole('button', { name: 'Remove Round cards.pdf' }));
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();

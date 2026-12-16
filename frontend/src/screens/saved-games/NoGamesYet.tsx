@@ -3,6 +3,7 @@ import { paths } from '../../app/paths';
 import { ButtonLink } from '../../components/ButtonLink';
 import { Card } from '../../components/Card';
 import { Steps } from '../../components/Steps';
+import { ACCEPTED_LONG, ACCEPTED_SHORT } from '../import/acceptedFiles';
 
 const STEPS = [
   { label: 'Add the game files' },
@@ -26,7 +27,7 @@ export function NoGamesYet() {
         <Link to={paths.importGame} className="dropzone saved-games-start" tabIndex={-1}>
           <span className="thumb" aria-hidden="true" />
           <span className="dropzone-title">Add your first game</span>
-          <span className="muted">PDF files only.</span>
+          <span className="muted">{ACCEPTED_SHORT}</span>
         </Link>
         <div className="row">
           <ButtonLink variant="primary" to={paths.importGame}>
@@ -36,7 +37,7 @@ export function NoGamesYet() {
         </div>
         <Card isCompact>
           <p className="strong">What you can import</p>
-          <p className="muted">A rulebook, a board and a card sheet, as PDF files.</p>
+          <p className="muted">{ACCEPTED_LONG}</p>
         </Card>
       </div>
       <div className="stack">

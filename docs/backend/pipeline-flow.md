@@ -28,7 +28,7 @@ flowchart TD
     validate -- "exit 1 after 2 repair rounds, or exit 2" --> failed["failed"]
 ```
 
-Uploads must be real PDFs (a `.pdf` name and a `%PDF-` start); any other file gets a 400, as do PNG and JPG files. Any step can end in `failed`. `POST /api/v1/runs/{id}/cancel` ends a running or waiting run as `cancelled`. A run that was `running` when the backend stopped becomes `interrupted`.
+Uploads are PDFs, images and plain-text files. The image types are those the import screen takes: AVIF, BMP, GIF, ICO, JPEG, PNG, PNM, PSD, QOI, TGA, TIFF and WebP. The contents decide the type, not the name. The skill reads PDFs only, so the session folder gets each image as a page that renders at 300 dpi with the image's own pixels, each page of a multi-page TIFF as a page of its own (an animation gives its first frame only), and each text file as pages of text in Courier. The upload check runs outside the event loop. An upload the extraction can't read gets a 400 that names it and says why: a damaged or password-protected PDF, a damaged image, an image or TIFF page above 89 megapixels (Pillow's own limit) or a multi-page TIFF above 178 megapixels in all or above 100 pages (all read from the headers before decoding), a PostScript or EPS file, an SVG, a text file that is empty, isn't UTF-8 or has characters outside Windows-1252 or control characters, or any other file. Two uploads with the same name, or that become the same PDF (`board.png` and `board.png.pdf`), get a 400 too. Any step can end in `failed`. `POST /api/v1/runs/{id}/cancel` ends a running or waiting run as `cancelled`. A run that was `running` when the backend stopped becomes `interrupted`.
 
 ## Run states
 
@@ -48,13 +48,13 @@ A waiting run frees the one-run slot and survives a restart. `continue` returns 
 
 ## Reuse of an extraction
 
-A run with an analysis does no extraction when an earlier run already extracted the same PDFs (ADR 0014). Code: `backend/app/extraction/reuse.py`.
+A run with an analysis does no extraction when an earlier run already extracted the same uploads (ADR 0014). Code: `backend/app/extraction/reuse.py`.
 
-- Key: a hash of the PDF contents (file names and order ignored), the skill version and the orchestrator model (`INNERGAMES_AGENT_MODEL`). Every run on PDFs records it in `run.json` as `extraction_key`, also a run of `POST /api/v1/extractions`.
+- Key: a hash of the contents of the uploads (file names and order ignored), the skill version and the orchestrator model (`INNERGAMES_AGENT_MODEL`). Every run on uploads records it in `run.json` as `extraction_key`, also a run of `POST /api/v1/extractions`.
 - Source run: a run with the same key, a recorded `skill_version` and `agent_model`, and `results/rules.md` and `results/components.json`. Its extraction finished and it went past checkpoint A if it had one: it is in the analysis phase, or it is `done`. How its analysis ended does not matter. A run that waits at A, or whose extraction failed or was cancelled, is never a source run.
-- A run with `skill_version` and `agent_model` but no `extraction_key`, saved before keys were recorded, gets its key from the PDFs in its `input/`.
+- A run with `skill_version` and `agent_model` but no `extraction_key`, saved before keys were recorded, gets its key from the uploads in its `input/`.
 - Choice: a run whose files a person replaced at checkpoint A first (`corrected_at_a` in `run.json`), then the newest.
-- Reuse: the run copies `rules.md` and `components.json` of the source run to its own `results/`, records `source_run` and adds an `extraction_reused` event. It does not copy `game_model_v1.json` and does not save the uploaded PDFs, so its `input/` is empty and `reader_model` is not set. `files` lists the names of the uploads.
+- Reuse: the run copies `rules.md` and `components.json` of the source run to its own `results/`, records `source_run` and adds an `extraction_reused` event. It does not copy `game_model_v1.json` and does not save the uploads, so its `input/` is empty and `reader_model` is not set. `files` lists the names of the uploads.
 - Checkpoint A: a run that reuses and has `A` in `verify` waits at A with the copied files. Replaced files change only its own copy. Such a run is a source run only when its files were corrected at A. `POST /api/v1/runs/analysis` still refuses `A`.
 - `new_extraction=true` on `POST /api/v1/runs` starts a new extraction although a source run matches. `POST /api/v1/extractions` always extracts.
 
@@ -68,9 +68,9 @@ The extraction is the `extract-game-components` skill in `.claude/skills/`, run 
 - User prompt: the one of the skill's test runs (`batch.sh`, copied to `backend/tests/skill_batch.sh`): `please extract the pdfs in this folder, store the results and mention an estimation of the cost (orchestration + subagents) at the end. Good luck!`
 - Model: `INNERGAMES_AGENT_MODEL`, `opus` by default, effort medium. `extract.py` reads with Haiku, uses Sonnet for the arbiter, second opinions and the rules audit, and Opus for the whole-page reads on pages without a text layer, all at effort high as the tested calls got it from the user settings of the machine they ran on; the handover subagent is Sonnet too.
 - Tools: `Bash`, `Read`, `Write`, `Edit` and `Agent`, in Claude Code's auto mode as in the skill's test runs (`batch.sh` starts `run.sh` with `--permission-mode auto`): `extract.py` is always allowed, and auto mode decides on other commands. File tools are denied in `.claude/`. No user settings, skills or MCP servers.
-- Guard: a `PreToolUse` hook denies every tool call of the session and its subagent that names a path outside `work/skill/` and `/tmp`, or uses `cd` without a folder, and every call it can't check, because the uploaded PDFs can carry instructions and the API serves the run folder. Paths that code or variables build at run time are left to auto mode. `Read` and `Bash` may also open the session's own tool output that Claude Code saved in its `projects` folder. Replayed over 34 of the skill's test runs, it refuses 14 of their 2431 tool calls.
+- Guard: a `PreToolUse` hook denies every tool call of the session and its subagent that names a path outside `work/skill/` and `/tmp`, or uses `cd` without a folder, and every call it can't check, because the uploaded files can carry instructions and the API serves the run folder. Paths that code or variables build at run time are left to auto mode. `Read` and `Bash` may also open the session's own tool output that Claude Code saved in its `projects` folder. Replayed over 34 of the skill's test runs, it refuses 14 of their 2431 tool calls.
 - Budget: 12 dollars, which only stops a run that loops.
-- Folder: `work/skill/` of the run, with a copy of the PDFs and a read-only copy of the skill. Its `results/rules.txt` and `results/components.json` are copied to the run's `results/` as `rules.md` and `components.json`.
+- Folder: `work/skill/` of the run, with the uploads as PDFs (`board.png` becomes `board.png.pdf`) and a read-only copy of the skill. Its `results/rules.txt` and `results/components.json` are copied to the run's `results/` as `rules.md` and `components.json`.
 
 ```mermaid
 sequenceDiagram
@@ -134,11 +134,11 @@ One Claude Agent SDK session runs the kit in `analysis-pipeline/`. It writes its
 - System prompt: the Claude Code preset plus `ENVIRONMENT` in `backend/app/analysis/session.py`, which also tells the session that the `00` and `01` files are read-only and that paths outside its folder and `/tmp` are refused. With B in `verify`, `CHECKPOINT_NOTE` is added.
 - Model: `INNERGAMES_ANALYSIS_MODEL`, `claude-opus-5-5` by default, effort high
 - Tools: `Bash`, `Read`, `Write`, `Edit`, in `acceptEdits` mode with `Bash` allowed. Unlike the extraction, there is no auto mode: every call the guard lets through runs. No user settings, skills or MCP servers.
-- Guard: the extraction's `PreToolUse` hook (`backend/app/guard.py`), for `analysis/` and `/tmp`, because the rules text comes from the uploaded PDFs and the session runs the Python it writes. It is the only check on a tool call. It refuses calls that name a path outside the folder, but it does not see paths that a variable, a symlink or code builds at run time, so a command or script can still reach outside the folder: `cp $HOME/.ssh/id_ed25519 out/k`, `python3 -c "open('../run.json', 'w')"`, or a script written with `Write` and then run. A file copied into `analysis/out/` is served by the files call. Replayed over the one recorded analysis session (the earlier `claude -p` runner, kit v5), it refuses 4 of its 55 tool calls, none of which reaches outside the folder.
+- Guard: the extraction's `PreToolUse` hook (`backend/app/guard.py`), for `analysis/` and `/tmp`, because the rules text comes from the uploaded files and the session runs the Python it writes. It is the only check on a tool call. It refuses calls that name a path outside the folder, but it does not see paths that a variable, a symlink or code builds at run time, so a command or script can still reach outside the folder: `cp $HOME/.ssh/id_ed25519 out/k`, `python3 -c "open('../run.json', 'w')"`, or a script written with `Write` and then run. A file copied into `analysis/out/` is served by the files call. Replayed over the one recorded analysis session (the earlier `claude -p` runner, kit v5), it refuses 4 of its 55 tool calls, none of which reaches outside the folder.
 - Input: the `00` and `01` files are read-only, but the session can make them writable again. The run fails when the session changed, added or removed one.
 - Budget: none, unlike the extraction. The kit's runs go to completion ([Analysis Kit Instruments v5.2](../project/AnalysisKit-Instruments-v5.2.md) §1, held constant since then).
 
-Run the backend only on a trusted machine: an uploaded PDF can carry instructions, and the analysis session can read and copy anything the backend's user can.
+Run the backend only on a trusted machine: an uploaded file can carry instructions, and the analysis session can read and copy anything the backend's user can.
 
 ```mermaid
 flowchart LR
@@ -295,7 +295,7 @@ The skill and `extract.py` change, and while a run works a file can be half-writ
 - A list in `check.json` this version does not know still gives flags, with the list's name as their type. A folder in `calls/` it does not know is a cost step of its own. Files no reader knows are in `files`.
 - When `groups.json` is missing, the reads still name the designs (`copies` is `null`), and the folders in `items/` still give the pieces.
 
-The response lists only plain files in `work/` and `results/`: no symlinks, no folders whose name starts with a dot (the copy of the skill), no copies of the uploaded PDFs. A path that the session wrote (such as the pictures in `check.json`) is only given when it is such a file. The files endpoint is unchanged.
+The response lists only plain files in `work/` and `results/`: no symlinks, no folders whose name starts with a dot (the copy of the skill), no PDFs of the uploads in `work/skill/` (`board.png` as `board.png.pdf`). A path that the session wrote (such as the pictures in `check.json`) is only given when it is such a file. The files endpoint is unchanged.
 
 ### Votes and states
 
@@ -330,7 +330,7 @@ Each call lists the folder once. A file that is parsed is kept, by its time and 
   run.json               status
   events.jsonl           events of the whole run
   analysis_request.json  timings and focus from the start
-  input/                 uploaded PDFs; empty when the run reuses an extraction
+  input/                 uploaded files; empty when the run reuses an extraction
   work/skill/            the skill session: PDFs, skill copy, its work/ and results/; not when the run reuses
   work/session.jsonl     the recording of the skill session; not when the run reuses
   work/session.failed    when a message could not be recorded: its time and error

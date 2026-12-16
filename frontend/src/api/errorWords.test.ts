@@ -104,7 +104,7 @@ describe('describeError', () => {
 
     const words = describeError(new ApiError(400, detail), { call: 'startRun' });
 
-    expect(words.text).toContain('InnerGames reads PDF files only.');
+    expect(words.text).toContain('InnerGames reads PDFs, images and plain-text files.');
     expect(words.items).toBeUndefined();
   });
 
