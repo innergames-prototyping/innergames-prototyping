@@ -166,8 +166,11 @@ def _write_recorded(file: TextIO, message: Message) -> None:
 
 
 RECORDED_INPUT_CHARACTERS = 500
-"""A recording cuts each text in a tool call's input to this length, unless the cut changes the
-short description the module makes of the call."""
+"""A recording cuts each text in a tool call's input to this length, except a field whose cut
+would change the short description the module makes of the call."""
+
+DESCRIBED_FIELDS = ("description", "command", "file_path")
+"""The fields of a tool input that `describe_tool_call` reads."""
 
 RESULT_FIELDS = (
     # The SDK needs these to build the message again.
@@ -217,11 +220,16 @@ def _recorded_block(block: object) -> JsonObject | None:
 
 
 def _recorded_input(block: ToolUseBlock) -> dict[str, object]:
-    """The tool input with its texts cut, or the whole input when the cut would change what the
-    module reads of it, such as a command after 500 spaces or a long description."""
+    """The tool input with its texts cut. A field the description reads stays whole when its cut
+    would change the description, such as a command after 500 spaces or a long description."""
     cut = {key: _cut_texts(value) for key, value in block.input.items()}
-    if describe_tool_call(replace(block, input=cut)) != describe_tool_call(block):
-        return block.input
+    description = describe_tool_call(block)
+    for key in DESCRIBED_FIELDS:
+        if key not in block.input:
+            continue
+        with_this_field_cut = replace(block, input={**block.input, key: cut[key]})
+        if describe_tool_call(with_this_field_cut) != description:
+            cut[key] = block.input[key]
     return cut
 
 

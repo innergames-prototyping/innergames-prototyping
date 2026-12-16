@@ -211,6 +211,22 @@ def test_a_recording_replays_the_same_tool_call_description_after_a_long_text(
     assert events_of(replay_stream(recording)) == live
 
 
+def test_a_recording_keeps_whole_only_the_long_field_the_description_reads(tmp_path):
+    long_path = "/" + "d" * 600 + "/engine.py"
+    write = ToolUseBlock("t1", "Write", {"file_path": long_path, "content": "x" * 100_000})
+    done = ResultMessage("success", 1, 1, False, 1, "sid", result="Done.")
+
+    async def inner(prompt, options):
+        yield AssistantMessage(content=[write], model="opus")
+        yield done
+
+    asyncio.run(_read(recording_stream(tmp_path, "analysis", inner)))
+    [recording] = tmp_path.glob("analysis-*.jsonl")
+    [replayed, _] = asyncio.run(_read(replay_stream(recording)))
+
+    assert replayed.content[0].input == {"file_path": long_path, "content": "x" * 500}
+
+
 def test_a_recording_keeps_a_long_reader_answer_whole(tmp_path):
     answer = {"variables": [{"name": "x" * 2000}]}
     messages = [

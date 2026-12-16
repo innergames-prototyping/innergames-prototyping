@@ -56,7 +56,7 @@ Choices for this story (1, 2 and 4 change ADR 0015, which this branch updates):
 4. `Answer` and `SessionError` live in `claude.py`. `reader.py` imports them; `claude.py` does not import `reader.py`.
 5. The allowed `extract.py` command is a constant in `claude.py`.
 6. The module has its own `tool_call` or `text` event kind.
-7. A recorded stream is a JSON Lines file, one message per line with its type, holding only what the module reads. Tool inputs are cut at 500 characters, unless the cut changes the short description of the tool call; that input stays whole. The recording keeps each assistant message's `parent_tool_use_id` and the whole reader answer. The analysis recording has a new and a resumed session. The setting is `INNERGAMES_RECORD_SESSIONS_DIR`, off when unset. Real recorded streams go in `backend/tests/recorded/sessions/` (ADR 0015); hand-built streams in the same format stay in `backend/tests/streams/`.
+7. A recorded stream is a JSON Lines file, one message per line with its type, holding only what the module reads. Tool inputs are cut at 500 characters. Only a field that the short description of the tool call reads (`description`, `command`, `file_path`) stays whole, and only when its cut would change that description. The recording keeps each assistant message's `parent_tool_use_id` and the whole reader answer. The analysis recording has a new and a resumed session. The setting is `INNERGAMES_RECORD_SESSIONS_DIR`, off when unset. Real recorded streams go in `backend/tests/recorded/sessions/` (ADR 0015); hand-built streams in the same format stay in `backend/tests/streams/`.
 8. youridegraef records the streams with `haiku` for every model setting, on a small game, for at most 5 USD.
 
 ## Tasks
