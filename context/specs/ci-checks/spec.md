@@ -6,10 +6,10 @@ Status: done
 
 ## Spec
 
-Every pull request runs the repository checks automatically in GitHub Actions so reviewers never have to check formatting, linting, types, tests, docs builds, or commit format by hand.
+GitHub Actions runs the repository checks (formatting, linting, types, tests, docs build) on every pull request into `main` and after each push to `staging` and `main`, and checks the commit format on every pull request except the release pull request from `staging` into `main`. To save Actions minutes, a pull request into `staging` relies on the checks people run locally.
 
 - Behaviour:
-  - A pull request workflow runs `./scripts/check.sh` (lock file, Ruff lint and format, strict mypy, pytest), builds `docs-site/`, and validates every non-merge commit message against the Conventional Commits rules in `AGENTS.md`.
+  - A CI workflow runs `./scripts/check.sh` (lock file, Ruff lint and format, strict mypy, pytest) and builds `docs-site/` on pull requests into `main` and after each push to `staging` and `main`. On pull requests, except `staging` into `main`, it validates every non-merge commit message against the Conventional Commits rules in `AGENTS.md`.
   - A CodeQL workflow runs static analysis on Python and JavaScript/TypeScript on pull requests, pushes to `staging` and `main`, and a weekly schedule.
 - Out of scope:
   - Changing the `protect-main-and-staging` ruleset to require the new checks (user's call once CI is green).
@@ -20,7 +20,7 @@ Success criteria:
 
 - [x] `scripts/check_commits.py` accepts valid Conventional Commits from `AGENTS.md` and rejects invalid types, uppercase descriptions, trailing periods, subjects of 72 or more characters, `!` without a `BREAKING CHANGE:` footer, and AI attribution trailers.
 - [x] Unit tests in `backend/tests/test_check_commits.py` cover valid and invalid commit messages and pass under `./scripts/check.sh`.
-- [x] `.github/workflows/ci.yml` runs `backend`, `docs-site`, and `commits` jobs on pull requests.
+- [x] `.github/workflows/ci.yml` runs the `backend` and `docs-site` jobs on pull requests into `main` and on pushes to `staging` and `main`, and the `commits` job on pull requests.
 - [x] `.github/workflows/codeql.yml` runs CodeQL on Python and JavaScript/TypeScript.
 - [x] CI and CodeQL are green on this pull request.
 - [x] A temporary test pull request proves a bad commit message and a Ruff error each fail CI.
@@ -30,7 +30,7 @@ Success criteria:
 - Stack and architecture:
   - `scripts/check_commits.py`: standard-library Python 3 script validating commit messages from a git revision range (`base..head`, skipping merge commits) or `--message`.
   - `backend/tests/test_check_commits.py`: pytest suite covering `scripts/check_commits.py`, stripping inherited `GIT_*` variables so running through `.githooks/pre-commit` inside a linked worktree stays isolated in `tmp_path`.
-  - `.github/workflows/ci.yml`: GitHub Actions workflow with `backend` (`./scripts/check.sh`), `docs-site` (`npm ci` when `package-lock.json` is present else `npm install`, then `npm run build`), both on pull requests only into `main`, and `commits` (`python3 scripts/check_commits.py` on `pull_request`, skipped on `staging` into `main` release PRs).
+  - `.github/workflows/ci.yml`: GitHub Actions workflow with `backend` (`./scripts/check.sh`), `docs-site` (`npm ci` when `package-lock.json` is present else `npm install`, then `npm run build`), both on pull requests into `main` and on pushes to `staging` and `main`, and `commits` (`python3 scripts/check_commits.py` on `pull_request`, skipped on `staging` into `main` release PRs).
   - `.github/workflows/codeql.yml`: GitHub Actions CodeQL workflow (`python`, `javascript-typescript`, `build-mode: none`).
 - Constraints:
   - Stacked on `chore/local-checks` (#204) because CI invokes `./scripts/check.sh`.
