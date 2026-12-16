@@ -9,6 +9,7 @@
 import ctypes
 import io
 import json
+import re
 import textwrap
 from pathlib import Path
 
@@ -44,6 +45,12 @@ TEXT_LINE_HEIGHT = 12
 TEXT_LINE_LENGTH = 80
 """Characters per line: Courier is 0.6 of its size wide, so 80 fit inside the margins of A4."""
 TEXT_LINES_PER_PAGE = 61
+TEXT_REPLACEMENTS = str.maketrans({"\u00a0": " ", "\u00ad": None})
+"""Characters in Windows-1252 that the standard font draws as `ÿ`: a non-breaking space becomes a
+space, and a soft hyphen goes, as neither shows in running text."""
+CONTROL_CHARACTERS = re.compile("[\x01-\x08\x0e-\x1b\x1f\x7f]")
+"""Control characters in Windows-1252 that the standard font draws as `ÿ`. Tabs and line breaks
+are not here: the text is split into lines on them first."""
 A4 = (595, 842)
 MARGIN = 50
 
@@ -186,15 +193,21 @@ def _plain_text(data: bytes) -> str:
         raise _NotTextError("not a PDF, an image or a UTF-8 text file")
     if not text.strip():
         raise UnreadableFileError("the text file is empty")
+    text = text.translate(TEXT_REPLACEMENTS)
     try:
         text.encode("cp1252")
     except UnicodeEncodeError as error:
         # The PDF's standard font has only these characters; the others would come out wrong.
-        raise UnreadableFileError(
-            f"the text has a character the PDF font lacks ({text[error.start]!r}); upload it as "
-            "a PDF"
-        ) from error
+        raise _lacking_character(text[error.start]) from error
+    if control := CONTROL_CHARACTERS.search(text):
+        raise _lacking_character(control.group())
     return text
+
+
+def _lacking_character(character: str) -> UnreadableFileError:
+    return UnreadableFileError(
+        f"the text has a character the PDF font lacks ({character!r}); upload it as a PDF"
+    )
 
 
 def _text_pdf(text: str) -> bytes:

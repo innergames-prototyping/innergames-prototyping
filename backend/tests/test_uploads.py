@@ -43,6 +43,8 @@ def test_a_readable_pdf_is_kept_as_it_is():
         ("rules.txt", b"\xff\xfe broken", "not a PDF, an image or a UTF-8 text file"),
         ("rules.txt", b" \n\t\n", "the text file is empty"),
         ("rules.txt", "Zasady gry: łódź".encode(), "a character the PDF font lacks ('ł')"),
+        ("rules.txt", b"Roll\x7f twice.", "a character the PDF font lacks ('\\x7f')"),
+        ("rules.txt", b"Roll\x1b twice.", "a character the PDF font lacks ('\\x1b')"),
     ],
 )
 def test_an_unreadable_upload_is_refused_with_the_reason(name, data, reason):
@@ -134,6 +136,14 @@ def test_a_text_file_becomes_pages_with_its_text():
     assert lines[0] == "Spelregels: één kaart per beurt — €5"
     assert lines[-1] == "last line"
     assert all(len(line) <= 80 for line in lines)
+
+
+def test_a_non_breaking_space_and_a_soft_hyphen_become_what_they_show():
+    text = "Pay 2\u00a0coins for a draw\u00adback."
+
+    (page,) = pages(as_pdf("rules.txt", text.encode()))
+
+    assert page_text(page).strip() == "Pay 2 coins for a drawback."
 
 
 def test_a_long_text_file_goes_on_to_the_next_page():
