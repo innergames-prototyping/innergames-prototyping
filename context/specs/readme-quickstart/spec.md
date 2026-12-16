@@ -2,14 +2,14 @@
 
 Story: #86 (task #87)
 
-Status: draft
+Status: done
 
 ## Spec
 
 - Behaviour: a new student opens the README and gets from a fresh clone to a first analysis: the
   tools to install, the install, the API key set once, the server, one run, where the report is,
   and how to run the tests.
-- Out of scope: the frontend (it has its own README when it lands), pinning dependencies (#90).
+- Out of scope: pinning dependencies (#90). The web UI has its own README in `frontend/`.
 
 Success criteria:
 
@@ -25,4 +25,4 @@ Success criteria:
 ## Done
 
 - [x] Every task and its check passes.
-- [ ] Status at the top is `done`.
+- [x] Status at the top is `done`.

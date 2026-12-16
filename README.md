@@ -14,7 +14,7 @@ it and writes a report. Both phases are Claude sessions started by the backend.
 
 - [Git](https://git-scm.com)
 - Python 3.13 or newer, and [uv](https://docs.astral.sh/uv/)
-- [Claude Code](https://docs.claude.com/en/docs/claude-code), logged in, or an Anthropic API key
+- [Claude Code](https://docs.claude.com/en/docs/claude-code) (the `claude` command), logged in or with an Anthropic API key
 - [Nix](https://nixos.org/download/): the extraction's `extract.py` starts its own `nix-shell` with
   poppler and Tesseract
 
@@ -23,7 +23,7 @@ On Windows, work inside WSL 2: Nix doesn't run on Windows itself.
 ### 2. Install the backend
 
 ```
-git clone https://github.com/innergames-prototyping/innergames-prototyping.git
+git clone --branch staging https://github.com/innergames-prototyping/innergames-prototyping.git
 cd innergames-prototyping/backend
 uv sync
 ```
@@ -57,8 +57,9 @@ The answer has the run's `id`. Follow the run with:
 curl http://127.0.0.1:8000/api/v1/runs/<id>
 ```
 
-A run uses Claude and takes a while: the extraction about 10 to 15 minutes and a few dollars, the
-analysis longer and more (one measured analysis cost $14, #191). Try a small game first. When the state is `done`, the report is at
+A run uses Claude and takes a while. Measured extractions took 6 to 35 minutes and cost $0.60 to
+$3.61. Measured analyses cost $5.53 to $13.98 per run. Two analysis runs took 48 and 74 minutes.
+Try a small game first. When the state is `done`, the report is at
 `~/.innergames/runs/<id>/analysis/out/REPORT.md`.
 
 The API, the checkpoints where a run waits for you, and the settings are in the
@@ -66,18 +67,33 @@ The API, the checkpoints where a run waits for you, and the settings are in the
 
 ### 5. Run the tests
 
+From `backend/`:
+
 ```
-cd backend
 uv run pytest
 ```
 
 The tests never call a model.
+
+### Web UI
+
+The web UI needs Node 22.22, 24.15 or later. From `frontend/`:
+
+```
+npm ci
+npm run dev:fixtures
+```
+
+Open the address that Vite prints. The fixtures mode starts the backend with made-up runs and
+never calls a model. See [frontend/README.md](frontend/README.md) for `npm run dev` with your
+own runs.
 
 ## Repository
 
 | Folder | What it holds |
 | --- | --- |
 | `backend/` | The Python backend (FastAPI) that runs the extraction and the analysis |
+| `frontend/` | The web UI (React and Vite) |
 | `.claude/skills/extract-game-components/` | The extraction skill the backend runs |
 | `analysis-pipeline/` | The analysis kit the analysis session works from |
 | `docs/` | Documentation for people, published by `docs-site/` |
@@ -89,12 +105,13 @@ Read the [Development Workflow](docs/project/DevelopmentWorkflow.md) and [AGENTS
 Branch from `staging` and open pull requests into `staging`.
 
 With Nix, `nix develop` (or [direnv](https://direnv.net) with the `.envrc`) gives the dev shell and
-turns on the git hook that keeps game PDFs and env files out of git. Without it, turn the hook on
+turns on the git hook. The hook keeps game PDFs and env files out of git. It also runs
+`./scripts/check.sh`, which runs the backend and frontend checks. Without Nix, turn the hook on
 once per clone:
 
 ```
 git config core.hooksPath .githooks
 ```
 
-The documentation site: `cd docs-site && npm install && npm run dev` (see
+The documentation site: `cd docs-site && npm ci && npm run dev` (see
 [docs-site/README.md](docs-site/README.md)).
