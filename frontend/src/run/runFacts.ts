@@ -1,6 +1,7 @@
 /** What the screens read from a run's status. */
 import { RUN_FILES } from '../api/runs';
 import type { Checkpoint, RunEvent, RunStatus } from '../api/types';
+import { formatCost } from '../format/format';
 
 /** The two files of a reading. With both, the game can be simulated again without reading it. */
 const READING = [RUN_FILES.rules, RUN_FILES.components];
@@ -54,9 +55,15 @@ export function readingCost(run: RunStatus): number | null {
   return sumKnown(run.reads_cost_usd, run.agent_cost_usd);
 }
 
-/** What the whole run cost so far. The analysis cost is 0 until its session ends. */
-export function runCost(run: RunStatus): number | null {
-  return sumKnown(run.reads_cost_usd, run.agent_cost_usd, run.analysis_cost_usd || null);
+/** The cost so far. An unknown analysis cost makes a known reading cost a lower bound. */
+export function runCost(run: RunStatus): string | null {
+  if (run.analysis_cost_usd === null) {
+    const reading = run.source_run ? null : readingCost(run);
+    return reading === null ? null : `at least ${formatCost(reading)}`;
+  }
+
+  const total = sumKnown(readingCost(run), run.analysis_cost_usd || null);
+  return total === null ? null : formatCost(total);
 }
 
 /** When the run last reached `checkpoint`. */

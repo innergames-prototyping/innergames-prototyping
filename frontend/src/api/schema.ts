@@ -1480,7 +1480,7 @@ export interface components {
              * Analysis Cost Usd
              * @default 0
              */
-            analysis_cost_usd: number;
+            analysis_cost_usd: number | null;
             /** Analysis Runlog */
             analysis_runlog?: string | null;
             /** Analysis Validator */

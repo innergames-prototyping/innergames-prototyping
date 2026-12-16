@@ -40,6 +40,6 @@ function endingLine(run: RunStatus): string {
 
 /** The cost of the run; a running run's cost is the cost so far. */
 export function runCostWords(run: RunStatus): string {
-  const cost = formatCost(runCost(run));
+  const cost = runCost(run) ?? formatCost(null);
   return run.state === 'running' ? `${cost} so far` : cost;
 }

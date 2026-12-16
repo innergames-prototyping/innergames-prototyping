@@ -6,9 +6,9 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from app.extraction.reader import RecordedReader
 from app.extraction.runs import RunManager
 from app.main import create_app
+from app.reader import RecordedReader
 from app.settings import Settings
 from tests.fixture_runs import make, server
 

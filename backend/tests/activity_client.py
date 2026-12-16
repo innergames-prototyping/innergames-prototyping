@@ -5,9 +5,9 @@ from activity_run import finished_run
 from fake_results import PROPOSAL
 from fastapi.testclient import TestClient
 
-from app.extraction.reader import RecordedReader
 from app.extraction.runs import RunManager
 from app.main import create_app
+from app.reader import RecordedReader
 from app.settings import Settings
 
 

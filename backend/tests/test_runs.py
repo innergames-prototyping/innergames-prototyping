@@ -4,10 +4,10 @@ import json
 import pytest
 from fake_results import PROPOSAL, write_results
 
-from app.extraction.reader import RecordedReader
 from app.extraction.run_models import RunBusyError, RunNotFoundError, RunStatus
 from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult, skill_version
+from app.reader import RecordedReader
 from app.settings import Settings
 
 

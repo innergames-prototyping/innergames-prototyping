@@ -10,9 +10,10 @@ import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ..claude import SessionError
+from ..reader import ClaudeReader
 from ..settings import Settings, load_settings
 from .proposal import propose_model
-from .reader import ClaudeReader
 from .skill import run_skill
 from .workspace import ExtractionError, Workspace, refused_files
 
@@ -22,7 +23,7 @@ def main() -> None:
     args = parser.parse_args()
     try:
         asyncio.run(args.handler(args, load_settings()))
-    except ExtractionError as error:
+    except (ExtractionError, SessionError) as error:
         raise SystemExit(f"error: {error}") from error
 
 

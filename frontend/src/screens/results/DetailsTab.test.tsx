@@ -86,6 +86,26 @@ describe('the details tab', () => {
     expect(fact(behind, 'Cost')).toHaveTextContent('at least $4.52');
   });
 
+  it('shows the reading cost as a lower bound when the analysis cost is unknown', async () => {
+    showDetails(sampleHeadline, sampleRun({ analysis_cost_usd: null }));
+
+    expect(fact(await card('Behind this result'), 'Cost')).toHaveTextContent('at least $2.31');
+  });
+
+  it('shows a dash when the reading was reused and the analysis cost is unknown', async () => {
+    showDetails(
+      sampleHeadline,
+      sampleRun({
+        source_run: '20261210-090000-aaaa',
+        agent_cost_usd: null,
+        reads_cost_usd: 0,
+        analysis_cost_usd: null,
+      }),
+    );
+
+    expect(fact(await card('Behind this result'), 'Cost')).toHaveTextContent('–');
+  });
+
   it('says the reading was reused when the cost has no reading', async () => {
     showDetails(
       sampleHeadline,

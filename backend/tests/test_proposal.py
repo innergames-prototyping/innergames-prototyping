@@ -6,8 +6,8 @@ from fake_results import PROPOSAL, write_results
 
 from app.extraction.models import GameModel
 from app.extraction.proposal import propose_model
-from app.extraction.reader import RecordedReader
 from app.extraction.workspace import ExtractionError, load_json
+from app.reader import RecordedReader
 
 
 def test_proposal_is_validated_and_saved(ws):

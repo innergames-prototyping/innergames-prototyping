@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sampleEvent, sampleRun } from '../test/samples';
-import { gameName, hasReading, isEnded } from './runFacts';
+import { gameName, hasReading, isEnded, runCost } from './runFacts';
 import { runSteps } from './runSteps';
 
 describe('gameName', () => {
@@ -31,6 +31,25 @@ describe('the state of a run', () => {
   it('keeps its reading only when both files of the reading are there', () => {
     expect(hasReading(sampleRun())).toBe(true);
     expect(hasReading(sampleRun({ results: ['results/rules.md'] }))).toBe(false);
+  });
+});
+
+describe('run cost', () => {
+  it('shows the reading cost as a lower bound when the analysis cost is unknown', () => {
+    expect(runCost(sampleRun({ analysis_cost_usd: null }))).toBe('at least $2.31');
+  });
+
+  it('has no known cost when the reading was reused and the analysis cost is unknown', () => {
+    expect(
+      runCost(
+        sampleRun({
+          source_run: '20261210-090000-aaaa',
+          agent_cost_usd: null,
+          reads_cost_usd: 0,
+          analysis_cost_usd: null,
+        }),
+      ),
+    ).toBeNull();
   });
 });
 
