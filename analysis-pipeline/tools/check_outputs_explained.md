@@ -1,6 +1,6 @@
 # The output check (00i_check_outputs.py): what it does and how to use it
 Project Pipeline / InnerGames. Output check version 1.5 (2026-12-08), for output contract v2.4
-(`00b_output_contract.md`) and brief v5.3. Kit v5.3.
+(`00b_output_contract.md`) and brief v5.4. Kit v5.4.
 
 **Where it lives.** The check is one file, `system/00i_check_outputs.py`. It is the ninth instruction
 file: the backend copies it into the run's folder with the other `00` files, hash-checked and
@@ -27,9 +27,9 @@ source, and the run is held to the same check it ran itself.
   written as a bare `null`, pass the check and still break the backend (review of #199). When H0
   fails, the later headline checks report what they can instead of crashing the check.
 - **P3:** a seed of 0 is inside its ledger batch (from #215).
-- **M1b:** the check for operator files (RUN-END, RESEND) among the game material is gone: kit v5.3
+- **M1b:** the check for operator files (RUN-END, RESEND) among the game material is gone: kit v5.4
   runs through the API only.
-- From kit v5.3's player counts and targets (PR #161): D4 and D7 at the largest player count in
+- From kit v5.4's player counts and targets (PR #161): D4 and D7 at the largest player count in
   `config.player_counts`; `p_play_exceeds_target` needs only a target; the tolerance shares and the
   verdict need a tolerance too; without a target all of them are `null`.
 

@@ -225,7 +225,7 @@ def test_kit_version_is_the_one_its_hash_list_names(tmp_path):
     (tmp_path / "tools" / "kit_hashes.json").write_text('{"kit": "v9.1", "system": {}}')
 
     assert kit_version(tmp_path) == "v9.1"
-    assert kit_version() == "v5.3-draft"
+    assert kit_version() == "v5.4-draft"
 
 
 def test_a_tool_call_is_logged_in_the_words_of_the_extraction(tmp_path, monkeypatch):
