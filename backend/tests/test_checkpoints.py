@@ -121,6 +121,38 @@ def test_waiting_run_frees_the_slot_and_survives_a_restart(tmp_path):
     assert asyncio.run(scenario()).state == "done"
 
 
+def _make_unreadable(events):
+    # A folder in place of the file fails the read for every user, root included.
+    events.unlink()
+    events.mkdir()
+
+
+def _make_not_utf8(events):
+    events.write_bytes(b"\xff\xfe not utf-8\n")
+
+
+@pytest.mark.parametrize("break_events", [_make_unreadable, _make_not_utf8])
+def test_continued_run_with_a_broken_event_log_fails_and_frees_the_slot(tmp_path, break_events):
+    runs = manager(tmp_path, FakeAnalysis())
+
+    async def scenario():
+        waiting = runs.start({"a.png": b"x"}, AnalysisRequest(), ["A"]).id
+        await runs.wait()
+        break_events(tmp_path / "data" / "runs" / waiting / "events.jsonl")
+        runs.continue_run(waiting)
+        await runs.wait()
+        other = runs.start({"b.png": b"x"}).id
+        await runs.wait()
+        return runs.get(waiting), runs.get(other)
+
+    broken, other = asyncio.run(scenario())
+
+    assert broken.state == "failed"
+    assert broken.error.startswith("the event log cannot be read: ")
+    assert broken.finished is not None
+    assert other.state == "done"
+
+
 def test_waiting_run_can_be_cancelled_and_not_continued(tmp_path):
     runs = manager(tmp_path, FakeAnalysis())
 
