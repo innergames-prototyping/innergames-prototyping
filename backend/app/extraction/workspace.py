@@ -91,6 +91,10 @@ class _NotTextError(UnreadableFileError):
     """The upload is no UTF-8 text at all, as opposed to a text the extraction cannot use."""
 
 
+class _DamagedImageError(UnreadableFileError):
+    """The upload has a whole image header but its pixels fail: an image, not a text."""
+
+
 def as_pdf(name: str, data: bytes) -> bytes:
     """The upload as a PDF the skill can read: a PDF as it is, an image as a page of its own, a
     plain-text file as pages of text. Raises `UnreadableFileError` with the reason.
@@ -107,6 +111,8 @@ def as_pdf(name: str, data: bytes) -> bytes:
         return _image_pdf(data)
     except UnidentifiedImageError:
         pass
+    except _DamagedImageError:
+        raise
     except UnreadableFileError as error:
         image_error = error
     if Path(name).suffix.lower() == ".pdf":
@@ -196,8 +202,7 @@ def _load_every_page(document: pdfium.PdfDocument) -> None:
 
 def _image_pdf(data: bytes) -> bytes:
     try:
-        with Image.open(io.BytesIO(data), formats=IMAGE_FORMATS) as image:
-            pages = [_on_white(frame) for frame in _frames(image)]
+        image = Image.open(io.BytesIO(data), formats=IMAGE_FORMATS)
     except Image.DecompressionBombError as error:
         raise _too_large() from error
     except UnidentifiedImageError:
@@ -206,6 +211,15 @@ def _image_pdf(data: bytes) -> bytes:
     except (OSError, ValueError) as error:
         # Pillow raises ValueError too for some damaged headers, such as a PPM with maxval 0.
         raise UnreadableFileError("the image is damaged") from error
+    with image:
+        try:
+            pages = [_on_white(frame) for frame in _frames(image)]
+        except Image.DecompressionBombError as error:
+            # A GIF checks the size of a frame again when it loads it.
+            raise _too_large() from error
+        except (OSError, ValueError) as error:
+            # A plain PPM is text, but a cut one is an image, not text to read.
+            raise _DamagedImageError("the image is damaged") from error
     return _pixels_pdf(pages)
 
 

@@ -42,6 +42,7 @@ def test_a_readable_pdf_is_kept_as_it_is():
         ("rules.pdf", b"Shuffle the deck.", "the PDF is damaged or not a PDF"),
         ("board.png", png()[:100], "the image is damaged"),
         ("board.ppm", b"P6 1 1 0\n\x00\x00\x00", "the image is damaged"),
+        ("board.ppm", b"P3\n2 2\n255\n255 0 0\n", "the image is damaged"),
         ("data.bin", b"\x00\x01\x02", "not a PDF, an image or a UTF-8 text file"),
         ("rules.txt", b"\xff\xfe broken", "not a PDF, an image or a UTF-8 text file"),
         ("rules.txt", b" \n\t\n", "the text file is empty"),
