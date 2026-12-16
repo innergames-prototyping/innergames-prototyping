@@ -26,7 +26,7 @@ export function NoGamesYet() {
         <Link to={paths.importGame} className="dropzone saved-games-start" tabIndex={-1}>
           <span className="thumb" aria-hidden="true" />
           <span className="dropzone-title">Add your first game</span>
-          <span className="muted">PDF files only.</span>
+          <span className="muted">PDFs, images and text files.</span>
         </Link>
         <div className="row">
           <ButtonLink variant="primary" to={paths.importGame}>
