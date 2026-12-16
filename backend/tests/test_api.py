@@ -3,6 +3,7 @@ import time
 import pytest
 from fake_results import PROPOSAL, write_results
 from fastapi.testclient import TestClient
+from reuse_fakes import Fakes, manager
 
 from app.extraction.reader import RecordedReader
 from app.extraction.runs import RunManager
@@ -131,3 +132,37 @@ def test_run_saved_before_versions_were_recorded_is_served(client, tmp_path):
     assert response.json()["state"] == "done"
     assert response.json()["skill_version"] is None
     assert response.json()["analysis_model"] is None
+
+
+def test_readonly_running_run_json_is_returned_interrupted_and_allows_new_runs(tmp_path, caplog):
+    runs = manager(tmp_path, Fakes())
+    run_id = "20261101-120000-abcd"
+    run_file = runs.settings.runs_dir / run_id / "run.json"
+    run_file.parent.mkdir(parents=True)
+    run_file.write_text(
+        f'{{"id": "{run_id}", "state": "running", "files": ["rules.pdf"],'
+        ' "started": "2026-11-01T12:00:00Z"}'
+    )
+    run_file.chmod(0o444)
+    try:
+        with TestClient(create_app(runs.settings, runs)) as client:
+            single = client.get(f"/api/v1/extractions/{run_id}")
+            listed = client.get("/api/v1/extractions")
+            extraction = client.post(
+                "/api/v1/extractions", files=[("files", ("rules.pdf", pdf_bytes()))]
+            )
+            if extraction.status_code == 201:
+                wait_until_ended(client, extraction.json()["id"])
+            full_run = client.post("/api/v1/runs", files=[("files", ("rules.pdf", pdf_bytes()))])
+            if full_run.status_code == 201:
+                wait_until_ended(client, full_run.json()["id"])
+    finally:
+        run_file.chmod(0o644)
+
+    assert single.status_code == 200
+    assert single.json()["state"] == "interrupted"
+    assert listed.status_code == 200
+    assert any(item["id"] == run_id and item["state"] == "interrupted" for item in listed.json())
+    assert extraction.status_code == 201
+    assert full_run.status_code == 201
+    assert any(run_id in record.message for record in caplog.records)
