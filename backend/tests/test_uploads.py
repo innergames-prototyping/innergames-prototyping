@@ -223,19 +223,22 @@ def test_two_uploads_that_become_the_same_pdf_are_refused():
         (".", "it has no file name; give it one"),
         ("..", "it has no file name; give it one"),
         ("x" * 251 + ".txt", "its name is too long; give it a shorter name"),
-        ("é" * 126 + ".txt", "its name is too long; give it a shorter name"),
+        ("x" * 221 + ".txt", "its name is too long; give it a shorter name"),
+        ("é" * 112 + ".txt", "its name is too long; give it a shorter name"),
     ],
 )
 def test_an_upload_whose_name_is_no_file_name_is_refused(name, reason):
     assert refused_files([(name, b"Roll the dice.")]) == {name: reason}
 
 
-def test_the_longest_name_that_fits_reaches_the_skill_folder(ws: Workspace):
-    name = "x" * 247 + ".txt"
+def test_the_longest_name_that_fits_leaves_room_for_every_file_of_the_skill(ws: Workspace):
+    name = "x" * (workspace.MAX_STEM_BYTES - 4) + ".txt"
     (ws.input / name).write_bytes(b"Roll the dice.")
 
     assert refused_files([(name, b"Roll the dice.")]) == {}
-    assert (prepare(ws) / f"{name}.pdf").exists()
+    folder = prepare(ws)
+    assert (folder / f"{name}.pdf").exists()
+    (folder / f"{name}{workspace.SKILL_LONGEST_SUFFIX}").write_text("{}")
 
 
 def test_the_skill_folder_refuses_two_uploads_that_become_the_same_pdf(ws: Workspace):

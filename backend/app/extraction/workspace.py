@@ -82,8 +82,12 @@ are not here: the text is split into lines on them first."""
 A4 = (595, 842)
 MARGIN = 50
 MAX_NAME_BYTES = 255
-"""The longest file name Linux and macOS store, in bytes of UTF-8, not in characters. The skill's
-folder adds `.pdf` to the name of an image or a text file (`skill_file_name`)."""
+"""The longest file name Linux and macOS store, in bytes of UTF-8, not in characters."""
+SKILL_LONGEST_SUFFIX = "_p9999_r999_c999.proof1_99.json"
+"""The longest name the skill makes from the stem of a PDF in its folder (`board.png` for
+`board.png.pdf`): the proofreading of one item, `{item_key}.proof{h}_{n}.json` in `extract.py`,
+with room for a page number of 4 digits, a row and a column of 3 and 99 reads."""
+MAX_STEM_BYTES = MAX_NAME_BYTES - len(SKILL_LONGEST_SUFFIX)
 
 
 class UnreadableFileError(ExtractionError):
@@ -158,7 +162,7 @@ def _name_problem(name: str) -> str | None:
     """Why `name` cannot be a file in `input/` and in the skill's folder, or None when it can."""
     if name in ("", ".", ".."):
         return "it has no file name; give it one"
-    if len(skill_file_name(name).encode()) > MAX_NAME_BYTES:
+    if len(Path(skill_file_name(name)).stem.encode()) > MAX_STEM_BYTES:
         return "its name is too long; give it a shorter name"
     return None
 
