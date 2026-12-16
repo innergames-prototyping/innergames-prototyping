@@ -16,7 +16,7 @@
   },
   "config": {
     "target_min": {},
-    "target_basis": "<play|session>",
+    "target_basis": "play",
     "tolerance_pct": null,
     "player_counts": [],
     "headline_clock": "typical"

@@ -6,6 +6,7 @@ Player counts and targets from the rules: D4 and D7 at the largest player count,
 tolerance, no target.
 v1.5 (contract v2.4): B0 and names starting with a digit, arm-form ids for test and debug games,
 superseded batches, games without scores, and the headline's shape (H0).
+Kit v5.4: target shapes, manifest values of the wrong type, and the play-time-only target (H0, S1, H2).
 usage: python mutation_tests.py <good_competitive_out> <check_outputs.py> <good_cooperative_out>
        <good_no_tolerance_out> <good_no_target_out>"""
 import hashlib, json, os, shutil, subprocess, sys, tempfile, zipfile
@@ -453,6 +454,43 @@ case("D8 arm_id written as null (the check reports, never crashes)", "H0", "--sk
     headline_edit(lambda d: d["d8_arms"][0].__setitem__("arm_id", None)))
 case("interval ci95 written as null", None, "--skip-events")(
     headline_edit(lambda d: d["outcome"][0].__setitem__("team_success_share", {"share": None, "ci95": None})))
+
+# #161 review, round 3: target shapes the backend can't read, and manifest values the check stopped on
+case("headline targets written as null", "H0", "--skip-events")(
+    headline_edit(lambda d: d.__setitem__("targets", None)))
+case("headline targets.basis written as null", "H0", "--skip-events")(
+    headline_edit(lambda d: d["targets"].__setitem__("basis", None)))
+case("headline min_by_player_count left out", "H0", "--skip-events")(
+    headline_edit(lambda d: d["targets"].pop("min_by_player_count")))
+case("headline verdict key left out", "H0", "--skip-events")(
+    headline_edit(lambda d: d["playtime"][0].pop("verdict")))
+case("headline p_play_below_tolerance key left out", "H0", "--skip-events")(
+    headline_edit(lambda d: d["playtime"][0].pop("p_play_below_tolerance")))
+
+def first_pc_as_text(o):
+    def f(d, pcs):
+        pcs[0] = str(pcs[0])
+    edit_json(MAN(o), lambda d: f(d, d["config"]["player_counts"]))
+    headline_edit(lambda d: f(d, d["player_counts"]))(o)
+
+@case("player count written as text (the check reports, never crashes)", "S1", "--skip-events")
+def _(o): first_pc_as_text(o)
+
+def target_as_range(o):
+    def f(tm):
+        k = sorted(tm)[-1]; tm[k] = "30-60"
+    edit_json(MAN(o), lambda d: f(d["config"]["target_min"]))
+    headline_edit(lambda d: f(d["targets"]["min_by_player_count"]))(o)
+
+@case("target written as a range, no tolerance (the check reports, never crashes)", "H2", "--skip-events", base="no_tolerance")
+def _(o): target_as_range(o)
+
+def session_basis(o):
+    edit_json(MAN(o), lambda d: d["config"].__setitem__("target_basis", "session"))
+    headline_edit(lambda d: d["targets"].__setitem__("basis", "session"))(o)
+
+@case("target compared with session time", "H2", "--skip-events")
+def _(o): session_basis(o)
 
 
 tmp = tempfile.mkdtemp()

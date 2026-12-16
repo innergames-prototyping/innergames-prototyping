@@ -868,13 +868,54 @@ def drop_superseded(games, R):
     return keep
 
 
+def is_number(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+
+def manifest_config(man):
+    """The manifest's player counts, targets and tolerance as the checks use them, and what is wrong
+    with them. A value of the wrong type is reported (S1, H2) and left out, so no check stops on it."""
+    cfg = man.get("config") if isinstance(man, dict) else None
+    probs = []
+    if cfg is not None and not isinstance(cfg, dict):
+        probs.append(f"config is {cfg!r}, not an object")
+    cfg = cfg if isinstance(cfg, dict) else {}
+    raw = cfg.get("player_counts")
+    raw = [] if raw is None else raw
+    if not isinstance(raw, list):
+        probs.append(f"config.player_counts is {raw!r}, not a list")
+        raw = []
+    pcs = [p for p in raw if isinstance(p, int) and not isinstance(p, bool) and p >= 1]
+    bad = [p for p in raw if not (isinstance(p, int) and not isinstance(p, bool) and p >= 1)]
+    if bad:
+        probs.append(f"config.player_counts has {bad}: each must be a whole number of players")
+    tm = cfg.get("target_min")
+    tm = {} if tm is None else tm
+    if not isinstance(tm, dict):
+        probs.append(f"config.target_min is {tm!r}, not an object")
+        tm = {}
+    tmins = {str(k): v for k, v in tm.items() if is_number(v) and v > 0}
+    badt = {k: v for k, v in tm.items() if str(k) not in tmins}
+    if badt:
+        probs.append(f"config.target_min has {badt}: one number of minutes per player count "
+                     "(a range in the rules is recorded as its upper end, brief CONTEXT)")
+    tol = cfg.get("tolerance_pct")
+    if tol is not None and not (is_number(tol) and tol >= 0):
+        probs.append(f"config.tolerance_pct is {tol!r}: a number of percent or null")
+        tol = None
+    basis = cfg.get("target_basis")
+    if basis != "play":
+        probs.append(f"config.target_basis is {basis!r}: targets are compared with play time, so it is 'play' (brief CONTEXT)")
+    return pcs, tmins, tol, probs
+
+
 def check_sample_sizes(games, man, R):
     S = "6 Sample sizes"
-    pcs = dig(man, "config", "player_counts") or []
+    pcs, _, _, probs = manifest_config(man)
     cnt = collections.Counter()
     for g in games.values():
         cnt[(g["purpose"], g["pc"], g["arm"])] += 1
-    msgs = []
+    msgs = [p for p in probs if p.startswith(("config is", "config.player_counts"))]
     top = max(pcs) if pcs else None
     if cnt[("D4_logged", top, None)] != 1:
         msgs.append(f"D4_logged at {top}p: {cnt[('D4_logged', top, None)]} (want 1)")
@@ -1103,16 +1144,27 @@ def check_headline(H, man, summ, games, arms, R):
     if H.get("schema") != "headline_v2":
         R.fail(S, "H1b", f"schema is '{H.get('schema')}', want 'headline_v2'")
 
-    cfg = (man or {}).get("config") or {}
-    pcs = cfg.get("player_counts") or []
-    tmins = cfg.get("target_min") or {}
-    tol = cfg.get("tolerance_pct")
-    if H.get("player_counts") != pcs:
-        R.fail(S, "H2", f"player_counts {H.get('player_counts')} vs manifest {pcs}")
+    cfg = (man or {}).get("config") if isinstance(man, dict) else None
+    cfg = cfg if isinstance(cfg, dict) else {}
+    pcs, tmins, tol, probs = manifest_config(man)
+    raw_pcs, raw_tm = cfg.get("player_counts") or [], cfg.get("target_min") or {}
+    h2 = list(probs)
+    if H.get("player_counts") != raw_pcs:
+        h2.append(f"player_counts {H.get('player_counts')} vs manifest {raw_pcs}")
     hm = dig(H, "targets", "min_by_player_count") or {}
-    if {str(k): v for k, v in hm.items()} != {str(k): v for k, v in tmins.items()} or dig(H, "targets", "tolerance_pct") != tol:
-        R.fail(S, "H2", f"targets {H.get('targets')} differ from manifest config (target_min {tmins}, tolerance {tol})")
-    elif H.get("player_counts") == pcs:
+    hm = hm if isinstance(hm, dict) else {}
+    raw_tm = raw_tm if isinstance(raw_tm, dict) else {}
+    if {str(k): v for k, v in hm.items()} != {str(k): v for k, v in raw_tm.items()} \
+            or dig(H, "targets", "tolerance_pct") != cfg.get("tolerance_pct"):
+        h2.append(f"targets {H.get('targets')} differ from manifest config "
+                  f"(target_min {raw_tm}, tolerance {cfg.get('tolerance_pct')})")
+    if dig(H, "targets", "basis") != cfg.get("target_basis"):
+        h2.append(f"targets.basis {dig(H, 'targets', 'basis')!r} vs manifest target_basis {cfg.get('target_basis')!r}")
+    if h2:
+        R.fail(S, "H2", f"{len(h2)} problem(s) with player counts and targets: {h2[:6]}",
+               "Player counts are whole numbers, each target one number of minutes of play, "
+               "and headline.json copies them from run_manifest.json → config.")
+    else:
         R.ok(S, "H2", "player counts and targets match the manifest")
     if man and H.get("games_executed") != dig(man, "totals", "games_executed"):
         R.fail(S, "H3", f"games_executed {H.get('games_executed')} vs manifest {dig(man, 'totals', 'games_executed')}")
@@ -1127,7 +1179,7 @@ def check_headline(H, man, summ, games, arms, R):
     sgroups = {(g.get("purpose"), g.get("player_count")): g for g in (summ or {}).get("groups") or [] if isinstance(g, dict)}
     bad, checked = [], 0
     for pc in pcs:
-        tgt = tmins.get(str(pc), tmins.get(pc))
+        tgt = tmins.get(str(pc))
         rc = recompute_d5(games, pc, tgt, tol)
         P, O = pt.get(pc), oc.get(pc)
         if P is None or O is None:
