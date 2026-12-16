@@ -30,7 +30,7 @@ Success criteria:
 - Stack and architecture:
   - `scripts/check_commits.py`: standard-library Python 3 script validating commit messages from a git revision range (`base..head`, skipping merge commits) or `--message`.
   - `backend/tests/test_check_commits.py`: pytest suite covering `scripts/check_commits.py`, stripping inherited `GIT_*` variables so running through `.githooks/pre-commit` inside a linked worktree stays isolated in `tmp_path`.
-  - `.github/workflows/ci.yml`: GitHub Actions workflow with `backend` (`./scripts/check.sh`), `docs-site` (`npm ci` when `package-lock.json` is present else `npm install`, then `npm run build`), and `commits` (`python3 scripts/check_commits.py` on `pull_request`, skipped on `staging` into `main` release PRs).
+  - `.github/workflows/ci.yml`: GitHub Actions workflow with `backend` (`./scripts/check.sh`), `docs-site` (`npm ci` when `package-lock.json` is present else `npm install`, then `npm run build`), both on pull requests only into `main`, and `commits` (`python3 scripts/check_commits.py` on `pull_request`, skipped on `staging` into `main` release PRs).
   - `.github/workflows/codeql.yml`: GitHub Actions CodeQL workflow (`python`, `javascript-typescript`, `build-mode: none`).
 - Constraints:
   - Stacked on `chore/local-checks` (#204) because CI invokes `./scripts/check.sh`.
