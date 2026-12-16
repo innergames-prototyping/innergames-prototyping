@@ -35,7 +35,8 @@ Success criteria:
 - [x] PostScript, EPS and SVG are refused on both sides, by their contents.
 - [x] A UTF-8 text file is accepted and reaches the skill as pages with a text layer. A word
   longer than a line (80 characters) stays whole, also at its hyphens, on a line of its own,
-  made narrower to fit.
+  made narrower to fit. A word longer than 1,000 characters is split over lines of 1,000, as
+  PDFium's text layer keeps at most 32,767 characters of one line.
 - [x] The skill copy is unchanged, and the reuse key still ignores file names and order.
 
 ## Plan
@@ -79,7 +80,8 @@ Success criteria:
    `errorWords.test.ts`, `ImportScreen.test.tsx`.
 9. [x] Task: fix the review of task 8: a cut PBM, PGM or PPM refused only when it is named so,
    as their plain form is text; room in a name for the longest file name the skill makes; a
-   null character in a name refused; a long word kept whole at its hyphens.
+   null character in a name refused; a long word kept whole at its hyphens;
+   a word above 1,000 characters split, so no text is lost.
    Check: `tests/test_uploads.py`, `tests/test_api.py`.
 
 ## Done

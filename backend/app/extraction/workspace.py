@@ -72,6 +72,9 @@ TEXT_FONT_SIZE = 10
 TEXT_LINE_HEIGHT = 12
 TEXT_LINE_LENGTH = 80
 """Characters per line: Courier is 0.6 of its size wide, so 80 fit inside the margins of A4."""
+TEXT_LONGEST_WORD = 1_000
+"""A word longer than this is split over lines: PDFium's text layer keeps at most 32,767 characters
+of one text object, and a line of more is narrowed too far to read."""
 TEXT_LINES_PER_PAGE = 61
 TEXT_REPLACEMENTS = str.maketrans({"\u00a0": " ", "\u00ad": None})
 """Characters in Windows-1252 that the standard font draws as `ÿ`: a non-breaking space becomes a
@@ -400,7 +403,12 @@ def _text_pdf(text: str) -> bytes:
 
 
 def _wrap(line: str) -> list[str]:
-    return textwrap.wrap(line, TEXT_LINE_LENGTH, break_long_words=False, break_on_hyphens=False)
+    wrapped = textwrap.wrap(line, TEXT_LINE_LENGTH, break_long_words=False, break_on_hyphens=False)
+    return [
+        part[start : start + TEXT_LONGEST_WORD]
+        for part in wrapped
+        for start in range(0, len(part), TEXT_LONGEST_WORD)
+    ]
 
 
 def _text_page(document: pdfium.PdfDocument, font: pdfium_c.FPDF_FONT, lines: list[str]) -> None:

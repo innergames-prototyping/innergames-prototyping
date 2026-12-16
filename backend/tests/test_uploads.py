@@ -1,6 +1,7 @@
 import io
 import random
 import re
+import string
 import time
 
 import pypdfium2 as pdfium
@@ -365,6 +366,15 @@ def test_a_word_longer_than_a_line_stays_whole_inside_the_margins(word):
     textpage = page.get_textpage()
     right_edges = [textpage.get_charbox(i)[2] for i in range(textpage.count_chars())]
     assert max(right_edges) <= workspace.A4[0] - workspace.MARGIN
+
+
+def test_a_word_longer_than_the_text_layer_holds_is_split_without_losing_text():
+    word = "".join(random.Random(2).choice(string.ascii_letters) for _ in range(40_000))
+
+    text = "".join(page_text(page) for page in pages(as_pdf("rules.txt", word.encode())))
+
+    assert "".join(text.split()) == word
+    assert max(len(part) for part in text.split()) == workspace.TEXT_LONGEST_WORD
 
 
 def test_a_non_breaking_space_and_a_soft_hyphen_become_what_they_show():
