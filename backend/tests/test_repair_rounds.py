@@ -12,10 +12,10 @@ from app.analysis import session
 from app.analysis.kit import AnalysisError
 from app.analysis.repair import CheckItem, failed_check_items, repair_analysis, repair_prompt
 from app.analysis.session import AnalysisResult
-from app.extraction.reader import RecordedReader
 from app.extraction.run_models import AnalysisRequest
 from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult
+from app.reader import RecordedReader
 from app.settings import Settings
 
 RECORDED_CHECK = Path(__file__).parent / "recorded" / "check_failed.json"
@@ -105,11 +105,12 @@ def test_repair_resumes_the_same_session_and_checks_the_output_again(tmp_path, m
     async def fake_validate(folder, runlog):
         return 0
 
-    monkeypatch.setattr(session, "query", fake_query)
     monkeypatch.setattr(session, "validate", fake_validate)
     failed = [CheckItem("M7", "not snake_case", None)]
 
-    result = asyncio.run(repair_analysis(tmp_path, "m", "sid", failed, lambda *_: None))
+    result = asyncio.run(
+        repair_analysis(tmp_path, "m", "sid", failed, lambda *_: None, stream=fake_query)
+    )
 
     assert calls == [(repair_prompt(failed), "sid")]
     assert (result.validator_exit, result.cost_usd, result.runlog) == (0, 0.4, "RUNLOG: phases=9")
@@ -135,12 +136,11 @@ def test_repair_reply_without_runlog_checks_with_the_earlier_runlog(tmp_path, mo
         checked.append(runlog)
         return 0
 
-    monkeypatch.setattr(session, "query", fake_query)
     monkeypatch.setattr(session, "validate", fake_validate)
     failed = [CheckItem("L1", "games_simulated differs", None)]
 
     result = asyncio.run(
-        repair_analysis(tmp_path, "m", "sid", failed, lambda *_: None, "RUNLOG: first")
+        repair_analysis(tmp_path, "m", "sid", failed, lambda *_: None, "RUNLOG: first", fake_query)
     )
 
     assert checked == ["RUNLOG: first"]
@@ -167,11 +167,12 @@ def test_repair_reply_with_a_runlog_uses_its_own(tmp_path, monkeypatch):
         checked.append(runlog)
         return 0
 
-    monkeypatch.setattr(session, "query", fake_query)
     monkeypatch.setattr(session, "validate", fake_validate)
 
     asyncio.run(
-        repair_analysis(tmp_path, "m", "sid", [CheckItem("L1", "x")], print, "RUNLOG: first")
+        repair_analysis(
+            tmp_path, "m", "sid", [CheckItem("L1", "x")], print, "RUNLOG: first", fake_query
+        )
     )
 
     assert checked == ["RUNLOG: second"]

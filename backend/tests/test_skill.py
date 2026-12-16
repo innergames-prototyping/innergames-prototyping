@@ -5,25 +5,33 @@ import shutil
 import stat
 import subprocess
 from dataclasses import fields, replace
+from functools import partial
 from pathlib import Path
 
 import pytest
 from claude_agent_sdk import AssistantMessage, ResultError, ResultMessage, TextBlock, ToolUseBlock
 from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
 
-from app.claude import SessionExtras, describe_tool_call, isolated_options
-from app.extraction import skill
+from app.claude import (
+    SessionError,
+    SessionExtras,
+    describe_tool_call,
+    extraction_options,
+    isolated_options,
+)
+from app.extraction.runs import RunManager
 from app.extraction.skill import (
     PROMPT,
     SKILL,
     SKILL_LINK,
     prepare,
     run_skill,
-    session_options,
     skill_version,
+    system_prompt,
 )
 from app.extraction.workspace import ExtractionError, Workspace
 from app.guard import claude_projects, reaches_outside
+from app.reader import RecordedReader
 from app.settings import Settings
 
 SETTINGS = Settings(data_dir=Path("/unused"), agent_model="opus", reader_model="r")
@@ -98,11 +106,16 @@ def result_message(
     )
 
 
-def fake_session(monkeypatch, write_results: bool = True, is_error: bool = False):
-    """Replaces the SDK session with one that does what a finished skill run leaves behind."""
+def session_options(folder: Path, model: str):
+    """The options of the extraction session in `folder`."""
+    return extraction_options(system_prompt(folder), folder, model)
+
+
+def fake_session(write_results: bool = True, is_error: bool = False):
+    """A stream that does what a finished skill run leaves behind, and what it was given."""
     seen = {}
 
-    async def fake_query(prompt, options):
+    async def stream(prompt, options):
         seen["prompt"], seen["options"] = prompt, options
         yield AssistantMessage(
             content=[
@@ -122,18 +135,17 @@ def fake_session(monkeypatch, write_results: bool = True, is_error: bool = False
             (results / "components.json").write_text(json.dumps({"components": []}))
         yield result_message(is_error=is_error)
 
-    monkeypatch.setattr(skill, "query", fake_query)
-    return seen
+    return stream, seen
 
 
-def run(ws: Workspace, events: list | None = None):
+def run(ws: Workspace, events: list | None = None, stream=None):
     import asyncio
 
     def on_event(kind, text):
         if events is not None:
             events.append((kind, text))
 
-    return asyncio.run(run_skill(ws, SETTINGS, on_event))
+    return asyncio.run(run_skill(ws, SETTINGS, on_event, stream))
 
 
 BATCH_SH = Path(__file__).parent / "skill_batch.sh"
@@ -210,6 +222,8 @@ def test_the_session_starts_from_the_isolated_options(tmp_path):
         ("Read", {"file_path": "/runs/r1/work/skill/work/crops/d001/front.png"}, "Read front.png"),
         ("Agent", {"description": "Finish Rounds 4-5", "prompt": "..."}, "Agent Finish Rounds 4-5"),
         ("TodoWrite", {"todos": []}, "TodoWrite"),
+        ("Read", {"file_path": None}, "Read"),
+        ("Write", {"file_path": 7, "description": "Save"}, "Write Save"),
     ],
 )
 def test_a_tool_call_is_described_in_a_few_words(name, args, text):
@@ -362,10 +376,10 @@ def test_prepare_refuses_a_run_folder_that_already_has_a_session(uploaded: Works
         prepare(uploaded)
 
 
-def test_a_finished_session_puts_its_results_in_the_run(uploaded: Workspace, monkeypatch):
-    seen = fake_session(monkeypatch)
+def test_a_finished_session_puts_its_results_in_the_run(uploaded: Workspace):
+    stream, seen = fake_session()
     events = []
-    result = run(uploaded, events)
+    result = run(uploaded, events, stream)
     assert not result.is_error
     assert result.reply == "Done."
     assert result.cost_usd == 2.5
@@ -376,30 +390,29 @@ def test_a_finished_session_puts_its_results_in_the_run(uploaded: Workspace, mon
     assert events == [("tool_call", "Bash x"), ("text", "Round 1 done.")]
 
 
-def test_a_session_without_results_fails(uploaded: Workspace, monkeypatch):
-    fake_session(monkeypatch, write_results=False)
-    result = run(uploaded)
+def test_a_session_without_results_fails(uploaded: Workspace):
+    stream, _ = fake_session(write_results=False)
+    result = run(uploaded, stream=stream)
     assert result.is_error
     assert result.reply.startswith("no results/rules.txt, results/components.json")
     assert not (uploaded.results / "rules.md").exists()
 
 
-def test_a_failed_session_fails_even_with_results(uploaded: Workspace, monkeypatch):
-    fake_session(monkeypatch, is_error=True)
-    result = run(uploaded)
+def test_a_failed_session_fails_even_with_results(uploaded: Workspace):
+    stream, _ = fake_session(is_error=True)
+    result = run(uploaded, stream=stream)
     assert result.is_error
     assert not (uploaded.results / "components.json").exists()
 
 
-def test_a_session_stopped_by_the_usage_limit_keeps_its_cost(uploaded: Workspace, monkeypatch):
+def test_a_session_stopped_by_the_usage_limit_keeps_its_cost(uploaded: Workspace):
     limit = "You've hit your monthly spend limit"
 
     async def stopped_query(prompt, options):
         yield result_message(is_error=True, result=limit)
         raise ResultError(f"Claude Code returned an error result: {limit}", exit_code=1)
 
-    monkeypatch.setattr(skill, "query", stopped_query)
-    result = run(uploaded)
+    result = run(uploaded, stream=stopped_query)
     assert result.is_error
     assert result.cost_usd == 2.5
     assert result.reply == f"the session failed\n\n{limit}"
@@ -416,30 +429,48 @@ def test_a_session_stopped_by_the_usage_limit_keeps_its_cost(uploaded: Workspace
         ({"api_error_status": 529}, "the session failed (API status 529)"),
     ],
 )
-def test_a_failed_session_says_why(uploaded: Workspace, monkeypatch, ending, reason):
+def test_a_failed_session_says_why(uploaded: Workspace, ending, reason):
     async def failed_query(prompt, options):
         yield result_message(is_error=True, result="", **ending)
 
-    monkeypatch.setattr(skill, "query", failed_query)
-    result = run(uploaded)
+    result = run(uploaded, stream=failed_query)
     assert result.is_error
     assert result.reply == reason
 
 
-def test_a_session_that_ends_without_a_result_fails(uploaded: Workspace, monkeypatch):
+def test_a_session_that_ends_without_a_result_raises_a_session_error(uploaded: Workspace):
     async def cut_off_query(prompt, options):
         yield AssistantMessage(content=[TextBlock(text="Round 1 done.")], model="opus")
 
-    monkeypatch.setattr(skill, "query", cut_off_query)
-    result = run(uploaded)
-    assert result.is_error
-    assert result.cost_usd is None
-    assert result.reply == "Round 1 done."
+    with pytest.raises(SessionError, match="the session ended without a result"):
+        run(uploaded, stream=cut_off_query)
 
 
-def test_a_session_that_patched_its_copy_of_the_skill_fails(uploaded: Workspace, monkeypatch):
-    fake_session(monkeypatch)
-    original = skill.query
+def test_an_extraction_session_without_a_result_fails_the_run(tmp_path):
+    import asyncio
+
+    async def cut_off_query(prompt, options):
+        yield AssistantMessage(content=[TextBlock(text="Round 1 done.")], model="opus")
+
+    settings = Settings(data_dir=tmp_path / "data", agent_model="opus", reader_model="r")
+    runs = RunManager(
+        settings, RecordedReader(lambda *_: {}), partial(run_skill, stream=cut_off_query)
+    )
+
+    async def scenario():
+        run_id = runs.start({"rules.pdf": b"%PDF-1.4"}).id
+        await runs.wait()
+        return runs.get(run_id)
+
+    status = asyncio.run(scenario())
+
+    assert status.state == "failed"
+    assert status.error == "the session ended without a result"
+    assert status.agent_cost_usd is None
+
+
+def test_a_session_that_patched_its_copy_of_the_skill_fails(uploaded: Workspace):
+    original, _ = fake_session()
 
     async def patching_query(prompt, options):
         script = Path(options.cwd) / SKILL_LINK / "extract.py"
@@ -448,8 +479,7 @@ def test_a_session_that_patched_its_copy_of_the_skill_fails(uploaded: Workspace,
         async for message in original(prompt, options):
             yield message
 
-    monkeypatch.setattr(skill, "query", patching_query)
-    result = run(uploaded)
+    result = run(uploaded, stream=patching_query)
     assert result.is_error
     assert result.reply.startswith("the session changed its copy of the skill: extract.py")
     assert not (uploaded.results / "components.json").exists()
@@ -466,18 +496,18 @@ def test_skill_version_changes_with_any_file_of_the_skill(tmp_path):
     assert skill_version(copy) != skill_version()
 
 
-def test_the_session_is_recorded_outside_the_folder_it_works_in(uploaded, monkeypatch):
-    fake_session(monkeypatch)
+def test_the_session_is_recorded_outside_the_folder_it_works_in(uploaded):
+    stream, _ = fake_session()
 
-    run(uploaded)
+    run(uploaded, stream=stream)
 
     recorded = [json.loads(line) for line in (uploaded.work / "session.jsonl").open()]
     assert [line["type"] for line in recorded] == ["tool_call", "text"]
     assert not (uploaded.skill / "session.jsonl").exists()
 
 
-def test_what_the_subagent_says_is_recorded_but_is_not_the_reply(uploaded, monkeypatch):
-    async def fake_query(prompt, options):
+def test_what_the_subagent_says_is_recorded_but_is_not_the_reply(uploaded):
+    async def stream(prompt, options):
         results = Path(options.cwd) / "results"
         results.mkdir()
         for name in ("rules.txt", "components.json"):
@@ -488,10 +518,9 @@ def test_what_the_subagent_says_is_recorded_but_is_not_the_reply(uploaded, monke
         )
         yield result_message(result=None)
 
-    monkeypatch.setattr(skill, "query", fake_query)
     events: list[tuple[str, str]] = []
 
-    done = run(uploaded, events)
+    done = run(uploaded, events, stream)
 
     assert session_options(uploaded.skill, "opus").forward_subagent_text
     assert done.reply == "All read."

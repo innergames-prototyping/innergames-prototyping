@@ -2,7 +2,7 @@
 
 The session runs in `work/skill/` of the run, laid out as the skill's own test runs have it: a copy
 of the uploaded PDFs and a read-only copy of the skill at `.claude/skills/extract-game-components`.
-It starts from the isolated options of `claude.py` with the setup of the skill's test runs on top
+It starts as the extraction session of `claude.py`, the setup of the skill's test runs on top
 (`run.sh`, started by `batch.sh` in auto mode): Opus at medium effort as the orchestrator, SKILL.md
 as the whole system prompt, the prompt of the test runs. The bulk reading is done by `extract.py`,
 whose reader calls go through the Agent SDK instead of `claude -p`.
@@ -14,39 +14,25 @@ to the run's `results/` as `rules.md` and `components.json`.
 import filecmp
 import hashlib
 import shutil
-from collections.abc import Callable
-from dataclasses import dataclass, replace
+from collections.abc import AsyncIterator, Callable
+from dataclasses import dataclass
 from pathlib import Path
 
-from claude_agent_sdk import (
-    AssistantMessage,
-    ClaudeAgentOptions,
-    ResultError,
-    ResultMessage,
-    TextBlock,
-    ToolUseBlock,
-    query,
-)
+from claude_agent_sdk import ClaudeAgentOptions, Message
 
-from ..claude import SessionExtras, describe_tool_call, isolated_options
-from ..guard import guard
+from ..claude import SKILL_LINK, MessageStream, SessionOutcome, default_stream, extraction_session
 from ..settings import Settings
 from .run_models import EventKind
 from .session_log import SessionLog
 from .workspace import ExtractionError, Workspace
 
 SKILL = Path(__file__).resolve().parents[3] / ".claude" / "skills" / "extract-game-components"
-# The session runs the script through this relative path, as the test runs did: with an absolute
-# path the model starts aliasing it, and the aliased command no longer matches the allowed tool.
-SKILL_LINK = ".claude/skills/extract-game-components"
 PROMPT = (
     "please extract the pdfs in this folder, store the results and mention an estimation of the "
     "cost (orchestration + subagents) at the end. Good luck!"
 )
 """The prompt of the skill's test runs, as its `batch.sh` gives it."""
 RESULTS = {"rules.txt": "rules.md", "components.json": "components.json"}
-MAX_BUDGET_USD = 12.0
-"""Only stops a run that loops; a normal run's orchestrator costs a few dollars."""
 
 EventSink = Callable[[EventKind, str], None]
 """`on_event(kind, text)`: the session sends `tool_call` and `text` events."""
@@ -74,33 +60,6 @@ def system_prompt(workdir: Path) -> str:
         f"{SKILL_LINK}: if the script fails, say where in your final reply instead of patching it. "
         "The instructions below are all of SKILL.md, so don't read that file yourself (the "
         "subagent of the handover does).\n\n" + "\n".join(lines[body_start:]).rstrip("\n")
-    )
-
-
-def session_options(workdir: Path, model: str) -> ClaudeAgentOptions:
-    """The isolated options of `claude.py` with the setup of the skill's `run.sh` on top."""
-    options = isolated_options(
-        system_prompt=system_prompt(workdir),
-        model=model,
-        cwd=workdir,
-        extras=SessionExtras(allowed_tools=[f"Bash({SKILL_LINK}/extract.py *)"]),
-    )
-    return replace(
-        options,
-        effort="medium",
-        tools=["Bash", "Read", "Write", "Edit", "Agent"],
-        # Edit rules cover every file tool.
-        disallowed_tools=["Edit(.claude/**)"],
-        # The skill's test runs ran in auto mode: batch.sh overrides the acceptEdits of run.sh.
-        permission_mode="auto",
-        hooks={"PreToolUse": [guard(workdir.resolve())]},
-        max_budget_usd=MAX_BUDGET_USD,
-        # The subagent of the handover runs in the background and is cut off unless background
-        # tasks are disabled.
-        env={**options.env, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"},
-        extra_args={"safe-mode": None, "no-chrome": None},
-        # Only for the recording: without it the subagent's tool calls come, but not its texts.
-        forward_subagent_text=True,
     )
 
 
@@ -149,79 +108,52 @@ def skill_changes(workdir: Path) -> list[str]:
     return sorted(walk(filecmp.dircmp(SKILL, workdir / SKILL_LINK, ignore=["__pycache__"])))
 
 
-async def run_skill(workspace: Workspace, settings: Settings, on_event: EventSink) -> SkillResult:
+def _record_session(stream: MessageStream, log: SessionLog) -> MessageStream:
+    """Records the full messages for the Logbook as they reach the session."""
+
+    async def recorded(prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[Message]:
+        async for message in stream(prompt, options):
+            log.add(message)
+            yield message
+
+    return recorded
+
+
+async def run_skill(
+    workspace: Workspace,
+    settings: Settings,
+    on_event: EventSink,
+    stream: MessageStream | None = None,
+) -> SkillResult:
     """Runs the skill session until its final reply and copies its results to the run's
-    `results/`. Raises `ExtractionError` when the run folder already has a session."""
+    `results/`. Raises `ExtractionError` when the run folder already has a session, and
+    `SessionError` when the session ends without a result."""
     workdir = prepare(workspace)
-    reply, result = await _session(workspace, settings.agent_model, on_event)
-    if result is None:
-        return SkillResult(reply or "the session ended without a result", None, is_error=True)
-    reply = result.result or reply
-    cost = result.total_cost_usd
-    why = _failure(workdir, result)
+    outcome = await extraction_session(
+        PROMPT,
+        system_prompt=system_prompt(workdir),
+        folder=workdir,
+        model=settings.agent_model,
+        on_event=on_event,
+        stream=_record_session(
+            stream or default_stream("extraction"), SessionLog(workspace.session_log)
+        ),
+    )
+    why = _failure(workdir, outcome)
     if why is not None:
-        return SkillResult(f"{why}\n\n{reply}".strip(), cost, is_error=True)
+        return SkillResult(f"{why}\n\n{outcome.reply}".strip(), outcome.cost_usd, is_error=True)
     for name, target in RESULTS.items():
         shutil.copy(workdir / "results" / name, workspace.results / target)
-    return SkillResult(reply, cost, is_error=False)
+    return SkillResult(outcome.reply, outcome.cost_usd, is_error=False)
 
 
-async def _session(
-    workspace: Workspace, model: str, on_event: EventSink
-) -> tuple[str, ResultMessage | None]:
-    """The session's last text block and its result, which is None when it ended without one.
-    Records the session in `work/session.jsonl`."""
-    reply, result = "", None
-    log = SessionLog(workspace.session_log)
-    options = session_options(workspace.skill, model)
-    try:
-        async for message in query(prompt=PROMPT, options=options):
-            log.add(message)
-            if isinstance(message, AssistantMessage):
-                reply = _show(message, on_event) or reply
-            elif isinstance(message, ResultMessage):
-                result = message
-    except ResultError:
-        # The SDK raises this after the error result it has already yielded, such as at the usage
-        # limit; that result has what the session cost.
-        if result is None:
-            raise
-    return reply, result
-
-
-def _show(message: AssistantMessage, on_event: EventSink) -> str:
-    """Sends the message's tool calls and text blocks as events; returns its last text. What the
-    subagent says is not an event: it is only in the recording."""
-    text = ""
-    is_subagent = message.parent_tool_use_id is not None
-    for block in message.content:
-        if isinstance(block, ToolUseBlock):
-            on_event("tool_call", describe_tool_call(block))
-        elif isinstance(block, TextBlock) and block.text.strip() and not is_subagent:
-            text = block.text.strip()
-            on_event("text", text)
-    return text
-
-
-def _failure(workdir: Path, result: ResultMessage) -> str | None:
+def _failure(workdir: Path, outcome: SessionOutcome) -> str | None:
     """Why a session that ended with a result failed, or None when it succeeded."""
-    if result.is_error:
-        return _error_reason(result)
+    if outcome.error is not None:
+        return outcome.error
     if changed := skill_changes(workdir):
         return f"the session changed its copy of the skill: {', '.join(changed)}"
     missing = [name for name in RESULTS if not (workdir / "results" / name).is_file()]
     if missing:
         return f"no results/{', results/'.join(missing)}"
     return None
-
-
-def _error_reason(result: ResultMessage) -> str:
-    """Why an error result ended the session: how it ended, the API status and the errors."""
-    # A failed API call ends as subtype "success" with its status instead.
-    how = [result.subtype] if result.subtype != "success" else []
-    if result.api_error_status is not None:
-        how.append(f"API status {result.api_error_status}")
-    reason = "the session failed" + (f" ({', '.join(how)})" if how else "")
-    if result.errors:
-        reason += ": " + "; ".join(result.errors)
-    return reason

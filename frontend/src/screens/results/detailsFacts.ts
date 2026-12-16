@@ -82,6 +82,8 @@ function checks(run: RunStatus): string | null {
  * the analysis. Otherwise an unknown part makes the sum a lower bound.
  */
 function cost(run: RunStatus): string | null {
+  if (run.source_run && run.analysis_cost_usd === null) return null;
+
   const parts = [run.agent_cost_usd, run.reads_cost_usd, run.analysis_cost_usd];
   const known = parts.filter((part): part is number => part !== null && part !== undefined);
   if (known.length === 0) return null;

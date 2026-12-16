@@ -8,6 +8,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..claude import MessageStream
 from .kit import AnalysisError
 from .session import AnalysisResult, EventSink, SessionStart, run_session
 
@@ -70,10 +71,11 @@ async def repair_analysis(
     failed: list[CheckItem],
     on_event: EventSink,
     runlog: str | None = None,
+    stream: MessageStream | None = None,
 ) -> AnalysisResult:
     """Resumes the session with the failed items. Checks the output again when it ends.
 
     `runlog` is the earlier RUNLOG. A reply without a RUNLOG line falls back to it, so the check
     still runs L1 to L3."""
     start = SessionStart(repair_prompt(failed), resume=session_id, earlier_runlog=runlog)
-    return await run_session(folder, model, on_event, start)
+    return await run_session(folder, model, on_event, start, stream)

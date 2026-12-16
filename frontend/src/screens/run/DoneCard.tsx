@@ -2,17 +2,14 @@ import type { RunStatus } from '../../api/types';
 import { paths } from '../../app/paths';
 import { ButtonLink } from '../../components/ButtonLink';
 import { Card } from '../../components/Card';
-import { formatCost, formatDuration } from '../../format/format';
+import { formatDuration } from '../../format/format';
 import { runCost } from '../../run/runFacts';
 
 /** The run is done: its review, and its replay. */
 export function DoneCard({ run }: { run: RunStatus }) {
   const seconds = run.finished ? (Date.parse(run.finished) - Date.parse(run.started)) / 1000 : null;
   const cost = runCost(run);
-  const facts = [
-    `Done in ${formatDuration(seconds)}`,
-    ...(cost === null ? [] : [formatCost(cost)]),
-  ];
+  const facts = [`Done in ${formatDuration(seconds)}`, ...(cost === null ? [] : [cost])];
   return (
     <Card
       title="The review is ready"
