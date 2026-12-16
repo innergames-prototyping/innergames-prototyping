@@ -8,7 +8,14 @@ import pytest
 from claude_agent_sdk import ClaudeSDKError, ResultError, ResultMessage
 from fake_results import write_results
 
-from app.claude import READER_RETRY, RetryRules, SessionError, reader_call
+from app.claude import (
+    READER_RETRY,
+    RecordingError,
+    RetryRules,
+    SessionError,
+    reader_call,
+    recording_stream,
+)
 from app.extraction.proposal import propose_model
 from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult
@@ -115,11 +122,48 @@ def test_a_call_is_tried_three_times():
     assert stream.endings == []
 
 
+def test_a_call_that_used_up_its_tries_names_the_errors_of_the_last_result():
+    denied = replace(
+        result(is_error=True), subtype="error_during_execution", errors=["model access denied"]
+    )
+
+    with pytest.raises(SessionError, match="reader call failed: model access denied"):
+        ask(HandBuiltStream(denied, denied, denied))
+
+
 def test_a_call_that_fails_twice_answers_on_the_third_try_with_the_cost_of_every_result():
     answer = ask(HandBuiltStream(ClaudeSDKError("crash"), FAILED, ANSWERED))
 
     assert answer.output == {"x": 1}
     assert answer.cost_usd == pytest.approx(0.02)
+
+
+def test_a_crash_from_outside_the_sdk_uses_up_a_try():
+    stream = HandBuiltStream(OSError(28, "No space left on device"), ValueError("bad"), ANSWERED)
+
+    answer = ask(stream)
+
+    assert answer.output == {"x": 1}
+
+
+def test_a_call_that_crashed_outside_the_sdk_on_every_try_raises_a_session_error():
+    stream = HandBuiltStream(*[ValueError("bad recording")] * 3)
+
+    with pytest.raises(SessionError, match="reader call failed: ValueError: bad recording"):
+        ask(stream)
+
+
+def test_an_error_of_the_recording_comes_up_after_one_call(tmp_path):
+    calls = []
+
+    async def answers_a_set(prompt, options):
+        calls.append(prompt)
+        yield result(structured_output={"x": {1, 2}})
+
+    with pytest.raises(RecordingError, match="not JSON serializable"):
+        ask(recording_stream(tmp_path, "reader", answers_a_set))
+
+    assert len(calls) == 1
 
 
 def test_a_try_without_an_answer_in_time_uses_up_a_try():

@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 
 from app.analysis import session
 from app.analysis.session import CHECKPOINT_NOTE, AnalysisResult, SessionStart, analyse_results
-from app.claude import SessionError
+from app.claude import SessionError, analysis_session
 from app.extraction.run_models import AnalysisRequest
 from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult
@@ -157,6 +157,35 @@ def test_a_crash_of_the_sdk_raises_a_session_error(tmp_path):
 
     with pytest.raises(SessionError, match="the session failed: the CLI went away"):
         asyncio.run(session.run_session(tmp_path, "m", stream=crashed))
+
+
+def test_an_error_of_the_event_sink_is_not_a_session_error(tmp_path):
+    def broken_sink(kind, text):
+        raise IsADirectoryError(21, "Is a directory", "events.jsonl")
+
+    with pytest.raises(IsADirectoryError):
+        asyncio.run(
+            analysis_session(
+                "go",
+                system_prompt="env",
+                folder=tmp_path,
+                model="m",
+                on_event=broken_sink,
+                stream=stream_of(READ_BRIEF, result_message()),
+            )
+        )
+
+
+def test_a_crash_from_outside_the_sdk_fails_the_run_with_an_unknown_cost(tmp_path):
+    async def disk_full(prompt, options):
+        yield READ_BRIEF
+        raise OSError(28, "No space left on device")
+
+    status = run_with_analysis(tmp_path, disk_full)
+
+    assert status.state == "failed"
+    assert status.error == "the session failed: OSError: [Errno 28] No space left on device"
+    assert status.analysis_cost_usd is None
 
 
 @pytest.mark.parametrize("stop_at_b", [True, False])
@@ -300,3 +329,17 @@ def test_a_round_that_reports_less_keeps_the_largest_total(tmp_path):
     status = run_rounds(tmp_path, RoundCosts([3.0, 0.5], exits=[1, 0]), None)
 
     assert status.analysis_cost_usd == 3.0
+
+
+def test_a_round_that_reports_less_after_an_unknown_cost_keeps_the_largest_total(tmp_path):
+    status = run_rounds(tmp_path, RoundCosts([7.0, None, 4.0], exits=[1, 1, 0]), None)
+
+    assert (status.state, status.analysis_repair_rounds) == ("done", 2)
+    assert status.analysis_cost_usd == 7.0
+
+
+def test_the_largest_total_before_checkpoint_b_outlasts_an_unknown_cost_after_it(tmp_path):
+    status = run_rounds(tmp_path, RoundCosts([7.0, None, 4.0], exits=[1, 0]), ["B"])
+
+    assert (status.state, status.analysis_repair_rounds) == ("done", 1)
+    assert status.analysis_cost_usd == 7.0

@@ -36,7 +36,7 @@ Only reader calls are tried again (3 tries, 600 s per try, and a rate limit wait
 
 A sum with an unknown cost is unknown. Until the reader cost can be unknown in `work/proposal.json`, a reader try or result without a cost counts as 0.
 
-A resumed analysis session reports a running total for the whole session. When a round reports a cost, keep the larger of that cost and the previously stored total, if known. When the latest round reports no cost, the total is unknown.
+A resumed analysis session reports a running total for the whole session. When a round reports a cost, keep the largest cost that any round of the session reported, also when a round in between reported none. When the latest round reports no cost, the total is unknown.
 
 The reader moves from `extraction/` to the shared modules as `reader.py`. This changes the parts of ADR 0011.
 

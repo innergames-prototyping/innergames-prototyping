@@ -13,7 +13,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Literal, TextIO
 
 from claude_agent_sdk import (
     AssistantMessage,
@@ -132,22 +132,45 @@ def recording_stream(
     message whole."""
 
     async def stream(prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[Message]:
-        record_dir.mkdir(parents=True, exist_ok=True)
-        started = datetime.now(UTC).strftime("%Y%m%d-%H%M%S-%f")
-        path = record_dir / f"{kind}-{started}.jsonl"
-        with path.open("a") as file:
+        with _open_recording(record_dir, kind) as file:
             async for message in inner(prompt, options):
-                recorded = _recorded(message)
-                if recorded is not None:
-                    file.write(json.dumps(recorded, ensure_ascii=False) + "\n")
-                    file.flush()
+                _write_recorded(file, message)
                 yield message
 
     return stream
 
 
+class RecordingError(Exception):
+    """The app could not record a stream. Not a session without a result: a reader call is not
+    tried again, and a session does not turn it into a `SessionError`."""
+
+
+def _open_recording(record_dir: Path, kind: SessionKind) -> TextIO:
+    try:
+        record_dir.mkdir(parents=True, exist_ok=True)
+        started = datetime.now(UTC).strftime("%Y%m%d-%H%M%S-%f")
+        return (record_dir / f"{kind}-{started}.jsonl").open("a")
+    except OSError as error:
+        raise RecordingError(f"the recording cannot start: {error}") from error
+
+
+def _write_recorded(file: TextIO, message: Message) -> None:
+    try:
+        recorded = _recorded(message)
+        if recorded is not None:
+            file.write(json.dumps(recorded, ensure_ascii=False) + "\n")
+            file.flush()
+    except Exception as error:
+        # Every error here is the app's own, such as a full disk or an answer JSON cannot hold.
+        raise RecordingError(f"the recording failed: {type(error).__name__}: {error}") from error
+
+
 RECORDED_INPUT_CHARACTERS = 500
-"""A recording cuts each text in a tool call's input to this length."""
+"""A recording cuts each text in a tool call's input to this length, except a field whose cut
+would change the short description the module makes of the call."""
+
+DESCRIBED_FIELDS = ("description", "command", "file_path")
+"""The fields of a tool input that `describe_tool_call` reads."""
 
 RESULT_FIELDS = (
     # The SDK needs these to build the message again.
@@ -191,9 +214,23 @@ def _recorded_block(block: object) -> JsonObject | None:
     if isinstance(block, TextBlock):
         return _encoded_object(block, {"text": block.text})
     if isinstance(block, ToolUseBlock):
-        tool_input = _encode(_cut_texts(block.input))
+        tool_input = _encode(_recorded_input(block))
         return _encoded_object(block, {"id": block.id, "name": block.name, "input": tool_input})
     return None
+
+
+def _recorded_input(block: ToolUseBlock) -> dict[str, object]:
+    """The tool input with its texts cut. A field the description reads stays whole when its cut
+    would change the description, such as a command after 500 spaces or a long description."""
+    cut = {key: _cut_texts(value) for key, value in block.input.items()}
+    description = describe_tool_call(block)
+    for key in DESCRIBED_FIELDS:
+        if key not in block.input:
+            continue
+        with_this_field_cut = replace(block, input={**block.input, key: cut[key]})
+        if describe_tool_call(with_this_field_cut) != description:
+            cut[key] = block.input[key]
+    return cut
 
 
 def _cut_texts(value: object) -> object:
@@ -334,11 +371,19 @@ async def reader_call(
         except ClaudeSDKError as sdk_error:
             failures, error = failures + 1, str(sdk_error)
             continue
+        except RecordingError:
+            raise
+        except Exception as crash:
+            # The stream is the module's seam: a crash from outside the SDK, such as a full disk or
+            # a recording that cannot be read, is a try without a result too.
+            failures, error = failures + 1, f"{type(crash).__name__}: {crash}"
+            continue
         cost += result.total_cost_usd or 0
         output = result.structured_output if schema else result.result
         if not result.is_error and output is not None:
             return Answer(output, cost)
-        error = result.result or result.subtype
+        # An error result often has no text; its `errors` hold the SDK's reason.
+        error = result.result or "; ".join(result.errors or []) or result.subtype
         if result.api_error_status == 429 and rate_limit_wait <= retry.last_rate_limit_wait_seconds:
             # Rate limited even after Claude Code's own retries: wait without using up a try.
             await sleep(rate_limit_wait)
@@ -491,21 +536,14 @@ async def _run_session(
 ) -> SessionOutcome:
     """Reads the session's messages, sends its events, and returns how it ended."""
     reply, result = "", None
-    try:
-        async for message in stream(prompt, options):
-            if isinstance(message, AssistantMessage):
-                reply = _send_blocks(message, on_event) or reply
-            elif isinstance(message, ResultMessage):
-                result = message
-    except ResultError as error:
-        # The SDK raises this after the error result it has already yielded, such as at the usage
-        # limit; that result has what the session cost.
-        if result is None:
-            raise SessionError(f"the session failed: {error}") from error
-    except ClaudeSDKError as error:
-        raise SessionError(f"the session failed: {error}") from error
-    except TimeoutError as error:
-        raise SessionError("the session failed: it timed out") from error
+    messages = stream(prompt, options)
+    # Only the stream's own errors become a SessionError: an error of the app's code, such as the
+    # event sink, keeps its type and traceback for the run that logs it.
+    while (message := await _next_message(messages, result is not None)) is not None:
+        if isinstance(message, AssistantMessage):
+            reply = _send_blocks(message, on_event) or reply
+        elif isinstance(message, ResultMessage):
+            result = message
     if result is None:
         raise SessionError("the session ended without a result")
     return SessionOutcome(
@@ -514,6 +552,30 @@ async def _run_session(
         cost_usd=result.total_cost_usd,
         error=_error_reason(result) if result.is_error else None,
     )
+
+
+async def _next_message(messages: AsyncIterator[Message], has_result: bool) -> Message | None:
+    """The stream's next message, None at its end. Raises `SessionError` when the stream fails
+    before it gave a result."""
+    try:
+        return await anext(messages)
+    except StopAsyncIteration:
+        return None
+    except ResultError as error:
+        # The SDK raises this after the error result it has already yielded, such as at the usage
+        # limit; that result has what the session cost.
+        if has_result:
+            return None
+        raise SessionError(f"the session failed: {error}") from error
+    except ClaudeSDKError as error:
+        raise SessionError(f"the session failed: {error}") from error
+    except TimeoutError as error:
+        raise SessionError("the session failed: it timed out") from error
+    except RecordingError:
+        raise
+    except Exception as error:
+        # As in `reader_call`: a crash from outside the SDK is a session without a result too.
+        raise SessionError(f"the session failed: {type(error).__name__}: {error}") from error
 
 
 def _send_blocks(message: AssistantMessage, on_event: SessionEventSink | None) -> str:
