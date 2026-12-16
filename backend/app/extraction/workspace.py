@@ -52,17 +52,37 @@ class UnreadableFileError(ExtractionError):
     """An upload the extraction cannot read; the message says why."""
 
 
+class _NotTextError(UnreadableFileError):
+    """The upload is no UTF-8 text at all, as opposed to a text the extraction cannot use."""
+
+
 def as_pdf(name: str, data: bytes) -> bytes:
     """The upload as a PDF the skill can read: a PDF as it is, an image as a page of its own, a
-    plain-text file as pages of text. Raises `UnreadableFileError` with the reason."""
-    if Path(name).suffix.lower() == ".pdf" or data.startswith(b"%PDF-"):
+    plain-text file as pages of text. Raises `UnreadableFileError` with the reason.
+
+    The contents decide, not the name: a PNG named `board.pdf` is an image. A text can start
+    like an image ("BMW" as a BMP, "P1" as a PBM), so a failed image is tried as text too."""
+    if data.startswith(b"%PDF-"):
         _check_pdf(data)
         return data
+    image_error = None
     try:
         return _image_pdf(data)
     except UnidentifiedImageError:
         pass
-    return _text_pdf(_plain_text(data))
+    except UnreadableFileError as error:
+        image_error = error
+    if Path(name).suffix.lower() == ".pdf":
+        # PDFium also reads a PDF with bytes before its header; anything else gets the PDF reason.
+        _check_pdf(data)
+        return data
+    try:
+        text = _plain_text(data)
+    except _NotTextError:
+        if image_error:
+            raise image_error from None
+        raise
+    return _text_pdf(text)
 
 
 def refused_files(uploads: list[tuple[str, bytes]]) -> dict[str, str]:
@@ -153,9 +173,9 @@ def _plain_text(data: bytes) -> str:
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError as error:
-        raise UnreadableFileError("not a PDF, an image or a UTF-8 text file") from error
+        raise _NotTextError("not a PDF, an image or a UTF-8 text file") from error
     if "\0" in text:
-        raise UnreadableFileError("not a PDF, an image or a UTF-8 text file")
+        raise _NotTextError("not a PDF, an image or a UTF-8 text file")
     if not text.strip():
         raise UnreadableFileError("the text file is empty")
     try:

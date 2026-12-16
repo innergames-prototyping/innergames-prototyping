@@ -98,6 +98,19 @@ def test_an_image_renders_at_300_dpi_with_its_own_pixels(size):
     assert rendered(page).tobytes() == noise.tobytes()
 
 
+def test_an_image_named_pdf_is_read_as_an_image():
+    (page,) = pages(as_pdf("board.pdf", png(600, 300)))
+
+    assert rendered(page).size == (600, 300)
+
+
+@pytest.mark.parametrize("text", ["BMW cards are red.", "P1 starts the game."])
+def test_a_text_that_starts_like_an_image_is_read_as_text(text):
+    (page,) = pages(as_pdf("rules.txt", text.encode()))
+
+    assert page_text(page).strip() == text
+
+
 def test_a_text_file_becomes_pages_with_its_text():
     text = "Spelregels: één kaart per beurt — €5\n\n" + "word " * 30 + "\nlast line"
 
