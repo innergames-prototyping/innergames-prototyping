@@ -507,24 +507,14 @@ async def _run_session(
 ) -> SessionOutcome:
     """Reads the session's messages, sends its events, and returns how it ended."""
     reply, result = "", None
-    try:
-        async for message in stream(prompt, options):
-            if isinstance(message, AssistantMessage):
-                reply = _send_blocks(message, on_event) or reply
-            elif isinstance(message, ResultMessage):
-                result = message
-    except ResultError as error:
-        # The SDK raises this after the error result it has already yielded, such as at the usage
-        # limit; that result has what the session cost.
-        if result is None:
-            raise SessionError(f"the session failed: {error}") from error
-    except ClaudeSDKError as error:
-        raise SessionError(f"the session failed: {error}") from error
-    except TimeoutError as error:
-        raise SessionError("the session failed: it timed out") from error
-    except Exception as error:
-        # As in `reader_call`: a crash from outside the SDK is a session without a result too.
-        raise SessionError(f"the session failed: {type(error).__name__}: {error}") from error
+    messages = stream(prompt, options)
+    # Only the stream's own errors become a SessionError: an error of the app's code, such as the
+    # event sink, keeps its type and traceback for the run that logs it.
+    while (message := await _next_message(messages, result is not None)) is not None:
+        if isinstance(message, AssistantMessage):
+            reply = _send_blocks(message, on_event) or reply
+        elif isinstance(message, ResultMessage):
+            result = message
     if result is None:
         raise SessionError("the session ended without a result")
     return SessionOutcome(
@@ -533,6 +523,28 @@ async def _run_session(
         cost_usd=result.total_cost_usd,
         error=_error_reason(result) if result.is_error else None,
     )
+
+
+async def _next_message(messages: AsyncIterator[Message], has_result: bool) -> Message | None:
+    """The stream's next message, None at its end. Raises `SessionError` when the stream fails
+    before it gave a result."""
+    try:
+        return await anext(messages)
+    except StopAsyncIteration:
+        return None
+    except ResultError as error:
+        # The SDK raises this after the error result it has already yielded, such as at the usage
+        # limit; that result has what the session cost.
+        if has_result:
+            return None
+        raise SessionError(f"the session failed: {error}") from error
+    except ClaudeSDKError as error:
+        raise SessionError(f"the session failed: {error}") from error
+    except TimeoutError as error:
+        raise SessionError("the session failed: it timed out") from error
+    except Exception as error:
+        # As in `reader_call`: a crash from outside the SDK is a session without a result too.
+        raise SessionError(f"the session failed: {type(error).__name__}: {error}") from error
 
 
 def _send_blocks(message: AssistantMessage, on_event: SessionEventSink | None) -> str:

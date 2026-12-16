@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 
 from app.analysis import session
 from app.analysis.session import CHECKPOINT_NOTE, AnalysisResult, SessionStart, analyse_results
-from app.claude import SessionError
+from app.claude import SessionError, analysis_session
 from app.extraction.run_models import AnalysisRequest
 from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult
@@ -157,6 +157,23 @@ def test_a_crash_of_the_sdk_raises_a_session_error(tmp_path):
 
     with pytest.raises(SessionError, match="the session failed: the CLI went away"):
         asyncio.run(session.run_session(tmp_path, "m", stream=crashed))
+
+
+def test_an_error_of_the_event_sink_is_not_a_session_error(tmp_path):
+    def broken_sink(kind, text):
+        raise IsADirectoryError(21, "Is a directory", "events.jsonl")
+
+    with pytest.raises(IsADirectoryError):
+        asyncio.run(
+            analysis_session(
+                "go",
+                system_prompt="env",
+                folder=tmp_path,
+                model="m",
+                on_event=broken_sink,
+                stream=stream_of(READ_BRIEF, result_message()),
+            )
+        )
 
 
 def test_a_crash_from_outside_the_sdk_fails_the_run_with_an_unknown_cost(tmp_path):
