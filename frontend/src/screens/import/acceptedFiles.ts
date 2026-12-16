@@ -66,9 +66,6 @@ const POSTSCRIPT_STARTS = [
   [...'%!PS'].map((character) => character.charCodeAt(0)),
   [0xc5, 0xd0, 0xd3, 0xc6],
 ];
-/** An SVG is XML text: read as text, the extraction would read its markup instead of the
- * picture. `SVG_START` in `workspace.py` is the same. */
-const SVG_START = /^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s/>]/i;
 const UNREADABLE_PHOTO = new Set(['heic', 'heif']);
 const WORD = new Set(['doc', 'docx']);
 /** Enough of a file to tell text from other data, without reading a large file whole. */
@@ -83,7 +80,7 @@ export async function whyRefused(file: File): Promise<string | undefined> {
     return 'An EPS or PostScript file. Save it as PDF and add it again.';
   }
   const text = utf8Text(sample);
-  if (text !== undefined && SVG_START.test(text)) {
+  if (text !== undefined && isSvg(text)) {
     return 'An SVG image. Save it as PNG or PDF and add it again.';
   }
   if (isImage(sample, extension)) return undefined;
@@ -100,6 +97,44 @@ export async function whyRefused(file: File): Promise<string | undefined> {
     return 'An empty text file. Add the text to it and add it again.';
   }
   return undefined;
+}
+
+/**
+ * Whether `text` is an SVG: an `<svg` tag after only whitespace, an XML declaration, comments and
+ * a doctype. An SVG is XML text: read as text, the extraction would read its markup instead of the
+ * picture. `_is_svg` in `workspace.py` is the same.
+ *
+ * A scan, not a regular expression: one with a comment in a repeated group backtracks
+ * exponentially on a text of many comments, and a file could hang the check.
+ */
+function isSvg(text: string): boolean {
+  let position = skipSpace(text, 0);
+  if (text.slice(position, position + 5).toLowerCase() === '<?xml') {
+    position = skipSpace(text, after(text, '>', position));
+  }
+  while (position < text.length) {
+    if (text.startsWith('<!--', position)) {
+      position = skipSpace(text, after(text, '-->', position + 4));
+    } else if (text.slice(position, position + 9).toLowerCase() === '<!doctype') {
+      position = skipSpace(text, after(text, '>', position));
+    } else {
+      break;
+    }
+  }
+  if (text.slice(position, position + 4).toLowerCase() !== '<svg') return false;
+  return /^[\s/>]/.test(text.slice(position + 4, position + 5));
+}
+
+function skipSpace(text: string, position: number): number {
+  let next = position;
+  while (next < text.length && /\s/.test(text.charAt(next))) next += 1;
+  return next;
+}
+
+/** The position after the next `end`, or the end of `text` when there is none. */
+function after(text: string, end: string, position: number): number {
+  const found = text.indexOf(end, position);
+  return found === -1 ? text.length : found + end.length;
 }
 
 function isImage(sample: Uint8Array, extension: string): boolean {

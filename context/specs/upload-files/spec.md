@@ -9,8 +9,9 @@ Status: draft
 - Behaviour: a designer uploads PDFs, images and plain-text files in one go. The extraction reads
   each image as a page and each text file as pages of text. A file it can't read is refused before
   the run starts, with its name and the reason: a damaged or password-protected PDF, a damaged
-  image, an image above 89 megapixels, a PostScript or EPS file, an SVG, a text file that is
-  empty or isn't UTF-8, or any other kind of file. The contents decide
+  image, an image above 89 megapixels, a multi-page TIFF above 178 megapixels in all, a
+  PostScript or EPS file, an SVG, a text file that is empty or isn't UTF-8, or any other kind of
+  file. The contents decide
   the type, not the name. Two uploads with the same name, or that become the same PDF for the skill
   (`board.png` and `board.png.pdf`), are refused, so neither is lost.
 - Out of scope: other text encodings, and text in scripts outside Windows-1252 or with control
@@ -26,7 +27,10 @@ Success criteria:
   multi-page TIFF is a page of its own; an animation gives its first frame. Pillow opens no other
   type, so an EPS never reaches Ghostscript.
 - [x] An image or TIFF page above Pillow's own limit of 89 megapixels is refused from its header,
-  before it is decoded.
+  before it is decoded. So is a multi-page TIFF above twice that limit (178 megapixels) in all, as
+  every page is held in memory until the PDF is written; a 20-page A4 scan at 300 dpi (about 174
+  megapixels) passes.
+- [x] Whether a text file is an SVG is checked in time linear in its length, on both sides.
 - [x] PostScript, EPS and SVG are refused on both sides, by their contents.
 - [x] A UTF-8 text file is accepted and reaches the skill as pages with a text layer.
 - [x] The skill copy is unchanged, and the reuse key still ignores file names and order.
@@ -61,6 +65,9 @@ Success criteria:
    TIFF page, the upload check outside the event loop.
    Check: `tests/test_uploads.py`, `tests/test_api.py`, `tests/test_activity.py`,
    `acceptedFiles.test.ts`.
+7. [x] Task: fix the second review of #234: the SVG check without backtracking, a limit for all
+   pages of a TIFF together.
+   Check: `tests/test_uploads.py`, `acceptedFiles.test.ts`.
 
 ## Done
 

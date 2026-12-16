@@ -53,14 +53,11 @@ Pillow reads more, such as EPS through Ghostscript; those uploads are refused.""
 MAX_IMAGE_PIXELS = 89_478_485
 """Pillow's own limit (`Image.MAX_IMAGE_PIXELS`), where it only warns up to twice as many pixels:
 a larger image takes gigabytes to convert."""
+MAX_TIFF_PIXELS = 2 * MAX_IMAGE_PIXELS
+"""The limit for all pages of a multi-page TIFF together, as every page is held in memory until the
+PDF is written. A 20-page A4 scan at 300 dpi (about 174 megapixels) stays under it."""
 POSTSCRIPT_STARTS = (b"%!PS", b"\xc5\xd0\xd3\xc6")
 """PostScript and EPS, as text or with the binary header of a DOS EPS."""
-SVG_START = re.compile(
-    r"\A\s*(?:<\?xml[^>]*>\s*)?(?:<!--.*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s/>]",
-    re.IGNORECASE | re.DOTALL,
-)
-"""An SVG is XML text: read as text, the extraction would read its markup instead of the picture.
-`SVG_START` in `acceptedFiles.ts` is the same."""
 IMAGE_DPI = 300
 """The skill renders pages at 300 dpi, so an image becomes a page it renders at its own size."""
 IMAGE_PAGE_SHRINK_PX = 0.01
@@ -199,17 +196,30 @@ def _image_pdf(data: bytes) -> bytes:
 
 def _frames(image: Image.Image) -> Iterator[Image.Image]:
     """Each page of a multi-page TIFF, such as a scan, or else the first frame: the frames of an
-    animation are not pages. Each is checked for its size before it is decoded."""
+    animation are not pages. The sizes of all pages are checked before the first is decoded."""
     count = getattr(image, "n_frames", 1) if image.format == "TIFF" else 1
+    _check_pixels(image, count)
     for index in range(count):
         image.seek(index)
-        _check_pixels(image)
         yield image
 
 
-def _check_pixels(image: Image.Image) -> None:
-    if image.width * image.height > MAX_IMAGE_PIXELS:
-        raise _too_large()
+def _check_pixels(image: Image.Image, count: int) -> None:
+    """Refuses a page above the limit per image, or pages above the limit together, from the
+    headers only."""
+    total = 0
+    for index in range(count):
+        image.seek(index)
+        pixels = image.width * image.height
+        if pixels > MAX_IMAGE_PIXELS:
+            raise _too_large()
+        total += pixels
+    if total > MAX_TIFF_PIXELS:
+        limit = MAX_TIFF_PIXELS // 1_000_000
+        raise UnreadableFileError(
+            f"the pages of the image are too large together; split it into files of {limit}"
+            " megapixels or less"
+        )
 
 
 def _too_large() -> UnreadableFileError:
@@ -274,7 +284,7 @@ def _plain_text(data: bytes) -> str:
         raise _NotTextError("not a PDF, an image or a UTF-8 text file")
     if not text.strip():
         raise UnreadableFileError("the text file is empty")
-    if SVG_START.match(text):
+    if _is_svg(text):
         raise UnreadableFileError("an SVG image; save it as PNG or PDF")
     text = text.translate(TEXT_REPLACEMENTS)
     try:
@@ -285,6 +295,41 @@ def _plain_text(data: bytes) -> str:
     if control := CONTROL_CHARACTERS.search(text):
         raise _lacking_character(control.group())
     return text
+
+
+def _is_svg(text: str) -> bool:
+    """Whether `text` is an SVG: an `<svg` tag after only whitespace, an XML declaration, comments
+    and a doctype. An SVG is XML text: read as text, the extraction would read its markup instead
+    of the picture. `isSvg` in `acceptedFiles.ts` is the same.
+
+    A scan, not a regular expression: one with a comment in a repeated group backtracks
+    exponentially on a text of many comments, and an upload could hang the check."""
+    position = _skip_space(text, 0)
+    if text[position : position + 5].lower() == "<?xml":
+        position = _skip_space(text, _after(text, ">", position))
+    while position < len(text):
+        if text.startswith("<!--", position):
+            position = _skip_space(text, _after(text, "-->", position + 4))
+        elif text[position : position + 9].lower() == "<!doctype":
+            position = _skip_space(text, _after(text, ">", position))
+        else:
+            break
+    if text[position : position + 4].lower() != "<svg":
+        return False
+    following = text[position + 4 : position + 5]
+    return following in ("/", ">") or following.isspace()
+
+
+def _skip_space(text: str, position: int) -> int:
+    while position < len(text) and text[position].isspace():
+        position += 1
+    return position
+
+
+def _after(text: str, end: str, position: int) -> int:
+    """The position after the next `end`, or the end of `text` when there is none."""
+    found = text.find(end, position)
+    return len(text) if found == -1 else found + len(end)
 
 
 def _lacking_character(character: str) -> UnreadableFileError:
