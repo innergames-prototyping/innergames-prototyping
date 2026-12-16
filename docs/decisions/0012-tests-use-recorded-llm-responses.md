@@ -14,7 +14,7 @@ Tests use recorded LLM responses. They never call a real model or the network.
 - A hand-written fake answer is allowed when the test checks control flow: a session that fails, stops at the usage limit or ends without a result.
 - A test that depends on the content of a real answer uses a recorded answer.
 - A real Claude call is an end-to-end run by hand. It is never part of the test suite.
-- An Agent SDK session is replaced at the seam of `backend/app/claude.py` with a recorded or hand-built message stream, not by monkeypatching `query` (ADR 0015). Until #176 builds that seam, the tests still monkeypatch the module's `query`.
+- An Agent SDK session is replaced at the seam of `backend/app/claude.py` with a recorded or hand-built message stream, not by monkeypatching `query` (ADR 0015).
 
 The [Testing Strategy](../project/TestingStrategy.md) shows where the suite replaces Claude and gives an example of each way.
 
