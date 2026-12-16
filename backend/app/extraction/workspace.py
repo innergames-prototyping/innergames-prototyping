@@ -53,6 +53,9 @@ Pillow reads more, such as EPS through Ghostscript; those uploads are refused.""
 MAX_IMAGE_PIXELS = 89_478_485
 """Pillow's own limit (`Image.MAX_IMAGE_PIXELS`), where it only warns up to twice as many pixels:
 a larger image takes gigabytes to convert."""
+MAX_TIFF_PIXELS = 2 * MAX_IMAGE_PIXELS
+"""The limit for all pages of a multi-page TIFF together, as every page is held in memory until the
+PDF is written. A 20-page A4 scan at 300 dpi (about 174 megapixels) stays under it."""
 POSTSCRIPT_STARTS = (b"%!PS", b"\xc5\xd0\xd3\xc6")
 """PostScript and EPS, as text or with the binary header of a DOS EPS."""
 IMAGE_DPI = 300
@@ -193,17 +196,30 @@ def _image_pdf(data: bytes) -> bytes:
 
 def _frames(image: Image.Image) -> Iterator[Image.Image]:
     """Each page of a multi-page TIFF, such as a scan, or else the first frame: the frames of an
-    animation are not pages. Each is checked for its size before it is decoded."""
+    animation are not pages. The sizes of all pages are checked before the first is decoded."""
     count = getattr(image, "n_frames", 1) if image.format == "TIFF" else 1
+    _check_pixels(image, count)
     for index in range(count):
         image.seek(index)
-        _check_pixels(image)
         yield image
 
 
-def _check_pixels(image: Image.Image) -> None:
-    if image.width * image.height > MAX_IMAGE_PIXELS:
-        raise _too_large()
+def _check_pixels(image: Image.Image, count: int) -> None:
+    """Refuses a page above the limit per image, or pages above the limit together, from the
+    headers only."""
+    total = 0
+    for index in range(count):
+        image.seek(index)
+        pixels = image.width * image.height
+        if pixels > MAX_IMAGE_PIXELS:
+            raise _too_large()
+        total += pixels
+    if total > MAX_TIFF_PIXELS:
+        limit = MAX_TIFF_PIXELS // 1_000_000
+        raise UnreadableFileError(
+            f"the pages of the image are too large together; split it into files of {limit}"
+            " megapixels or less"
+        )
 
 
 def _too_large() -> UnreadableFileError:

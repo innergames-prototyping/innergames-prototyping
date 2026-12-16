@@ -152,6 +152,46 @@ def test_a_tiff_with_a_frame_above_the_pixel_limit_is_refused(monkeypatch):
         as_pdf("scan.tif", tiff((40, 40, 1), (60, 40, 1)))
 
 
+def test_a_tiff_whose_pages_are_too_large_together_is_refused_before_one_is_decoded(monkeypatch):
+    monkeypatch.setattr(workspace, "MAX_TIFF_PIXELS", 3_000)
+    monkeypatch.setattr(workspace, "_on_white", _never_decoded)
+
+    with pytest.raises(UnreadableFileError, match="the pages of the image are too large together"):
+        as_pdf("scan.tif", tiff((40, 40, 1), (40, 40, 1)))
+
+
+def _never_decoded(image):
+    raise AssertionError("a page was decoded before the size check")
+
+
+class _Scan:
+    """The header sizes of a multi-page scan, without any pixels."""
+
+    def __init__(self, pages: int, width: int, height: int):
+        self.n_frames = pages
+        self.width = width
+        self.height = height
+
+    def seek(self, index: int) -> None:
+        assert 0 <= index < self.n_frames
+
+
+A4_AT_300_DPI = (2480, 3508)
+
+
+def test_a_twenty_page_a4_scan_passes_the_size_check():
+    workspace._check_pixels(_Scan(20, *A4_AT_300_DPI), 20)
+
+
+def test_a_twenty_one_page_a4_scan_is_refused_by_the_size_check():
+    with pytest.raises(UnreadableFileError, match="split it into files of 178 megapixels or less"):
+        workspace._check_pixels(_Scan(21, *A4_AT_300_DPI), 21)
+
+
+def test_the_limit_for_all_tiff_pages_is_twice_the_one_per_page():
+    assert workspace.MAX_TIFF_PIXELS == 178_956_970
+
+
 def test_an_animated_gif_stays_one_page():
     frames = [Image.new("RGB", (30, 20), colour) for colour in ("red", "blue")]
     upload = io.BytesIO()
