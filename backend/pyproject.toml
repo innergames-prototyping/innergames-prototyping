@@ -46,3 +46,8 @@ exclude = ["^app/extraction/components_file\\.py$"]
 [[tool.mypy.overrides]]
 module = ["app.extraction.components_file"]
 ignore_errors = true
+
+# pypdfium2 ships no type information.
+[[tool.mypy.overrides]]
+module = ["pypdfium2.*"]
+ignore_missing_imports = true
