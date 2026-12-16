@@ -61,6 +61,16 @@ def test_two_uploads_with_the_same_name_are_refused_and_nothing_starts(client):
     assert client.get("/api/v1/runs").json() == []
 
 
+@pytest.mark.parametrize("name", ["..", ".", "/", "x" * 252 + ".txt"])
+def test_an_upload_without_a_usable_name_is_refused_and_nothing_starts(client, name):
+    response = client.post("/api/v1/runs", files=[("files", (name, b"Roll the dice."))])
+
+    assert response.status_code == 400
+    assert "Refused: " in response.json()["detail"]
+    assert "name" in response.json()["detail"].split("Refused: ")[1]
+    assert client.get("/api/v1/runs").json() == []
+
+
 def test_password_protected_pdf_is_refused(client):
     response = client.post(
         "/api/v1/extractions", files=[("files", ("rules.pdf", PASSWORD_PROTECTED))]

@@ -214,6 +214,28 @@ def test_two_uploads_that_become_the_same_pdf_are_refused():
     }
 
 
+@pytest.mark.parametrize(
+    ("name", "reason"),
+    [
+        ("", "it has no file name; give it one"),
+        (".", "it has no file name; give it one"),
+        ("..", "it has no file name; give it one"),
+        ("x" * 251 + ".txt", "its name is too long; give it a shorter name"),
+        ("é" * 126 + ".txt", "its name is too long; give it a shorter name"),
+    ],
+)
+def test_an_upload_whose_name_is_no_file_name_is_refused(name, reason):
+    assert refused_files([(name, b"Roll the dice.")]) == {name: reason}
+
+
+def test_the_longest_name_that_fits_reaches_the_skill_folder(ws: Workspace):
+    name = "x" * 247 + ".txt"
+    (ws.input / name).write_bytes(b"Roll the dice.")
+
+    assert refused_files([(name, b"Roll the dice.")]) == {}
+    assert (prepare(ws) / f"{name}.pdf").exists()
+
+
 def test_the_skill_folder_refuses_two_uploads_that_become_the_same_pdf(ws: Workspace):
     (ws.input / "board.png").write_bytes(png())
     (ws.input / "board.png.pdf").write_bytes(pdf_bytes())

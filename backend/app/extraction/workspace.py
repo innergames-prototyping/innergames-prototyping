@@ -78,6 +78,9 @@ CONTROL_CHARACTERS = re.compile("[\x01-\x08\x0e-\x1b\x1f\x7f]")
 are not here: the text is split into lines on them first."""
 A4 = (595, 842)
 MARGIN = 50
+MAX_NAME_BYTES = 255
+"""The longest file name Linux and macOS store, in bytes of UTF-8, not in characters. The skill's
+folder adds `.pdf` to the name of an image or a text file (`skill_file_name`)."""
 
 
 class UnreadableFileError(ExtractionError):
@@ -130,11 +133,23 @@ def refused_files(uploads: list[tuple[str, bytes]]) -> dict[str, str]:
     for name, data in uploads:
         if name in refused:
             continue
+        if name_problem := _name_problem(name):
+            refused[name] = name_problem
+            continue
         try:
             as_pdf(name, data)
         except UnreadableFileError as error:
             refused[name] = str(error)
     return refused
+
+
+def _name_problem(name: str) -> str | None:
+    """Why `name` cannot be a file in `input/` and in the skill's folder, or None when it can."""
+    if name in ("", ".", ".."):
+        return "it has no file name; give it one"
+    if len(skill_file_name(name).encode()) > MAX_NAME_BYTES:
+        return "its name is too long; give it a shorter name"
+    return None
 
 
 def _clashing_names(names: list[str]) -> dict[str, str]:
