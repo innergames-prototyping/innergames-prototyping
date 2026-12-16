@@ -6,7 +6,8 @@ Player counts and targets from the rules: D4 and D7 at the largest player count,
 tolerance, no target.
 v1.5 (contract v2.4): B0 and names starting with a digit, arm-form ids for test and debug games,
 superseded batches, games without scores, and the headline's shape (H0).
-Kit v5.4: target shapes, manifest values of the wrong type, and the play-time-only target (H0, S1, H2).
+Kit v5.4: target shapes, manifest values of the wrong type, and the play-time-only target (H0, S1, H2);
+numbers past Python's int-string limit (P1, P2, M3, M5, Z5, L1, D4).
 usage: python mutation_tests.py <good_competitive_out> <check_outputs.py> <good_cooperative_out>
        <good_no_tolerance_out> <good_no_target_out>"""
 import hashlib, json, os, shutil, subprocess, sys, tempfile, zipfile
@@ -31,6 +32,8 @@ def runlog(games, failed="none"):
 def run(folder, *extra):
     p = subprocess.run([sys.executable, "-I", checker, folder, "--json", os.path.join(os.path.dirname(folder), "r.json"), *extra],
                        capture_output=True, text=True)
+    if not os.path.exists(os.path.join(os.path.dirname(folder), "r.json")):    # the check crashed: show its exit, go on
+        return p.returncode, set(), {}
     rep = json.load(open(os.path.join(os.path.dirname(folder), "r.json")))
     return p.returncode, {(i["id"], i["level"]) for i in rep["items"]}, rep
 
@@ -491,6 +494,56 @@ def session_basis(o):
 
 @case("target compared with session time", "H2", "--skip-events")
 def _(o): session_basis(o)
+
+# Past Python's int-string limit of 4,300 digits: the check reports, never crashes.
+@case("engine version of 4,301 digits in a record", "P2", "--skip-events")
+def _(o):
+    long_version = "v" + "9" * 4301
+    def f(r):
+        if r["game_id"] == "D5/v2/4p/540001":
+            r["game_id"] = f"D5/{long_version}/4p/540001"
+            r["engine_version"] = long_version
+        return r
+    edit_zip(os.path.join(o, "per_game_D05.jsonl.zip"), f)
+
+# 5,000 digits where a run writes a number as text: the check's digit bounds refuse it, so it
+# never reaches int() and the item fails instead of the check crashing.
+LONG = "9" * 5000
+
+@case("engine version of 5,000 digits in the manifest", "M5", "--skip-events")
+def _(o): edit_json(MAN(o), lambda d: d["engine_versions"].append({"id": "v" + LONG, "change_note": "long"}))
+
+def seed_in_game_id(o, seed_as_number):
+    p = os.path.join(o, "per_game_D05.jsonl.zip")
+    lines = read_lines(p)
+    i = next(n for n, l in enumerate(lines) if '"D5/v2/4p/540001"' in l)
+    lines[i] = lines[i].replace('"D5/v2/4p/540001"', f'"D5/v2/4p/{LONG}"')
+    if seed_as_number:
+        lines[i] = lines[i].replace('"seed": 540001', f'"seed": {LONG}')
+    rezip(p, "per_game_D05.jsonl", lines)
+
+@case("seed of 5,000 digits in a game_id", "P1", "--skip-events")
+def _(o): seed_in_game_id(o, False)
+
+@case("seed of 5,000 digits in a game_id and as a JSON number", "Z5", "--skip-events")
+def _(o): seed_in_game_id(o, True)
+
+@case("RUNLOG games_simulated of 5,000 digits", "L1", "--skip-events", "--runlog", runlog(LONG))
+def _(o): pass
+
+@case("ledger games whose sum has more than 4,300 digits", "M3", "--skip-events")
+def _(o):
+    def f(d):
+        for e in d["simulation_ledger"][:2]:
+            e["games"] = int("9" * 4300)
+    edit_json(MAN(o), f)
+
+@case("event with a number of 5,000 digits", "D4")
+def _(o):
+    p = os.path.join(o, "events_D05.jsonl.zip")
+    lines = read_lines(p)
+    lines[0] = lines[0].rstrip()[:-1] + f', "n": {LONG}}}\n'
+    rezip(p, "events_D05.jsonl", lines)
 
 
 tmp = tempfile.mkdtemp()

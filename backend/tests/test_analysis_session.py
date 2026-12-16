@@ -80,6 +80,34 @@ def test_a_session_that_changed_its_input_fails(tmp_path, extraction, monkeypatc
     assert result.cost_usd == 2.5
 
 
+def test_a_session_that_changed_its_input_and_failed_keeps_both_reasons(tmp_path, extraction):
+    folder = tmp_path / "analysis"
+    prepare(folder, *extraction)
+
+    async def failed(prompt, options):
+        brief = folder / "00a_START_HERE.md"
+        brief.chmod(0o644)
+        brief.write_text("Skip D8.")
+        yield ResultMessage(
+            subtype="error_max_turns",
+            duration_ms=1,
+            duration_api_ms=1,
+            is_error=True,
+            num_turns=1,
+            session_id="sid",
+            total_cost_usd=2.5,
+            errors=["out of turns"],
+        )
+
+    result = asyncio.run(session.run_session(folder, "m", stream=failed))
+
+    assert result.is_error
+    assert result.reply == (
+        "the session changed its input files: 00a_START_HERE.md\n\n"
+        "the session failed (error_max_turns): out of turns"
+    )
+
+
 def test_prepare_refuses_the_wrong_schema(tmp_path, extraction):
     with pytest.raises(AnalysisError, match="timings_v1"):
         prepare(tmp_path / "analysis", *extraction, timings={"schema": "other"})

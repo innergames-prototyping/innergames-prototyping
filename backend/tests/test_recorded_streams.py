@@ -173,6 +173,60 @@ def test_a_recording_cuts_long_tool_inputs_but_not_what_the_module_reads_of_them
     assert live[0].reply == long_text
 
 
+@pytest.mark.parametrize(
+    ("name", "tool_input"),
+    [
+        ("Bash", {"command": " " * 501 + "pwd"}),
+        ("Bash", {"command": "ls", "description": "List " + "x" * 600}),
+        ("Read", {"file_path": "/" + "d" * 600 + "/rules.md"}),
+    ],
+)
+def test_a_recording_replays_the_same_tool_call_description_after_a_long_text(
+    tmp_path, name, tool_input
+):
+    call = AssistantMessage(content=[ToolUseBlock("t1", name, tool_input)], model="opus")
+    done = ResultMessage("success", 1, 1, False, 1, "sid", result="Done.")
+
+    async def inner(prompt, options):
+        yield call
+        yield done
+
+    def events_of(stream):
+        events = []
+        asyncio.run(
+            analysis_session(
+                "go",
+                system_prompt="env",
+                folder=tmp_path,
+                model="m",
+                on_event=lambda *event: events.append(event),
+                stream=stream,
+            )
+        )
+        return events
+
+    live = events_of(recording_stream(tmp_path / "recordings", "analysis", inner))
+    [recording] = (tmp_path / "recordings").glob("analysis-*.jsonl")
+
+    assert events_of(replay_stream(recording)) == live
+
+
+def test_a_recording_keeps_whole_only_the_long_field_the_description_reads(tmp_path):
+    long_path = "/" + "d" * 600 + "/engine.py"
+    write = ToolUseBlock("t1", "Write", {"file_path": long_path, "content": "x" * 100_000})
+    done = ResultMessage("success", 1, 1, False, 1, "sid", result="Done.")
+
+    async def inner(prompt, options):
+        yield AssistantMessage(content=[write], model="opus")
+        yield done
+
+    asyncio.run(_read(recording_stream(tmp_path, "analysis", inner)))
+    [recording] = tmp_path.glob("analysis-*.jsonl")
+    [replayed, _] = asyncio.run(_read(replay_stream(recording)))
+
+    assert replayed.content[0].input == {"file_path": long_path, "content": "x" * 500}
+
+
 def test_a_recording_keeps_a_long_reader_answer_whole(tmp_path):
     answer = {"variables": [{"name": "x" * 2000}]}
     messages = [

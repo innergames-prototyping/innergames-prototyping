@@ -177,10 +177,12 @@ class RunPhases(RunStore):
         self, workspace: Workspace, status: RunStatus, result: AnalysisResult, on_event: EventSink
     ) -> None:
         """Records the session, repairs a failed output check, and waits at B or ends the run."""
-        _record_session(status, result)
+        # Before this task the session had at most one round (it stops at B only in its first),
+        # so the stored cost is the largest total it reported, if any.
+        largest = _record_session(status, result, status.analysis_cost_usd)
         while _needs_repair(status, result):
             result = await self._repair_round(workspace, status, result.session_id, on_event)
-            _record_session(status, result)
+            largest = _record_session(status, result, largest)
         if result.at_checkpoint:
             self._wait(
                 workspace, status, "B", [f"analysis/out/{name}" for name in CHECKPOINT_FILES]
@@ -221,32 +223,39 @@ class RunPhases(RunStore):
 
 
 async def _analysis_round(status: RunStatus, session: Awaitable[AnalysisResult]) -> AnalysisResult:
-    """The result of one analysis round. A round that ends without a result, or that is cancelled,
-    did not say what it cost, so the session's cost becomes unknown before the run ends."""
+    """The result of one analysis round. A round that raises, for any reason (no result, a
+    recording or event sink error, a cancel), did not say what it cost, so the session's cost
+    becomes unknown before the run ends (ADR 0015: the latest round reported no cost)."""
     try:
         return await session
-    except (SessionError, asyncio.CancelledError):
+    except BaseException:
         status.analysis_cost_usd = None
         raise
 
 
-def _record_session(status: RunStatus, result: AnalysisResult) -> None:
+def _record_session(
+    status: RunStatus, result: AnalysisResult, largest: float | None
+) -> float | None:
+    """Records a round. `largest` is the largest running total an earlier round reported; returns
+    the largest one including this round."""
     status.reply = result.reply
     status.analysis_session_id = result.session_id
-    # cost_usd is the session's running total, so keep the largest value seen.
-    status.analysis_cost_usd = _running_total(status.analysis_cost_usd, result.cost_usd)
+    largest = _largest_total(largest, result.cost_usd)
+    # The cost is unknown when this round reports none (ADR 0015), but the largest total stays
+    # known for a later round that reports less.
+    status.analysis_cost_usd = None if result.cost_usd is None else largest
     status.analysis_runlog = result.runlog
     status.analysis_validator = result.validator_exit
+    return largest
 
 
-def _running_total(total: float | None, cost: float | None) -> float | None:
-    """The session's cost after a round: its latest reported running total, unknown when that
-    round reports none (ADR 0015)."""
+def _largest_total(largest: float | None, cost: float | None) -> float | None:
+    """cost_usd is the session's running total, so keep the largest value any round reported."""
     if cost is None:
-        return None
-    if total is None:
+        return largest
+    if largest is None:
         return cost
-    return max(total, cost)
+    return max(largest, cost)
 
 
 def _needs_repair(status: RunStatus, result: AnalysisResult) -> bool:

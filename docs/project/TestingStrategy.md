@@ -12,7 +12,7 @@ The rules for writing a test are in the [Code Guidelines](CodeGuidelines.md#test
 
 Proposed. The team has not agreed to it yet.
 
-`./scripts/check.sh` runs the tests on your own machine, and CI runs the same script on every pull request. Ruff and mypy check the Python code. `tsc`, ESLint and Prettier check the TypeScript code ([ADR 0016](../decisions/0016-frontend-tools.md)).
+`./scripts/check.sh` runs the tests on your own machine. GitHub runs the same script only on the pull request into `main` and after each push to `staging` and `main`, so run `./scripts/check.sh` before you open or update a pull request into `staging`. When `docs/` or `docs-site/` changed, also run `npm run build` in `docs-site/` (after `npm ci`): `check.sh` does not build the docs site. Ruff and mypy check the Python code. `tsc`, ESLint and Prettier check the TypeScript code ([ADR 0016](../decisions/0016-frontend-tools.md)).
 
 ## Kinds of test
 
@@ -82,7 +82,7 @@ Most fake answers are written by hand. That is enough for a test of the control 
 
 A test that depends on the content of a real answer uses a recorded answer: the output of a real run, stored next to the test. Today only `recorded/lethal-dungeon/results/components.json` comes from a real game. The numbers in `recorded/lethal-dungeon/analysis/out/` are placeholders from the kit's synthetic run.
 
-A message stream of a real session is recorded with `INNERGAMES_RECORD_SESSIONS_DIR` set to a folder: `claude.py` writes one `<kind>-<time>.jsonl` per session or reader call there, and `replay_stream` reads it back. The setting is off by default. A recording holds only what `claude.py` reads: the text and tool calls of the assistant messages, with each text in a tool input cut at 500 characters, and the result with the reader answer whole. A real stream goes in `backend/tests/recorded/sessions/` (ADR 0015); none is there yet. `backend/tests/streams/` has a hand-built file per kind in the same format.
+A message stream of a real session is recorded with `INNERGAMES_RECORD_SESSIONS_DIR` set to a folder: `claude.py` writes one `<kind>-<time>.jsonl` per session or reader call there, and `replay_stream` reads it back. The setting is off by default. A recording holds only what `claude.py` reads: the text and tool calls of the assistant messages, with each text in a tool input cut at 500 characters (a field that the short description of the tool call reads, `description`, `command` or `file_path`, stays whole when its cut would change that description), and the result with the reader answer whole. A real stream goes in `backend/tests/recorded/sessions/` (ADR 0015); none is there yet. `backend/tests/streams/` has a hand-built file per kind in the same format.
 
 When a prompt or a skill changes, a recorded answer can become out of date. Record a new one in the same pull request, and say in `backend/tests/recorded/README.md` which run it came from.
 

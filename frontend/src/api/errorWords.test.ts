@@ -90,13 +90,58 @@ describe('describeError', () => {
     const detail =
       'Only PDF files, images and text files are accepted. Refused: data.bin: not a PDF, an image or a UTF-8 text file; rules.pdf: the PDF is password-protected';
 
-    const words = describeError(new ApiError(400, detail), { call: 'startRun' });
+    const words = describeError(new ApiError(400, detail), {
+      call: 'startRun',
+      fileNames: ['data.bin', 'rules.pdf', 'board.png'],
+    });
 
     expect(words.title).toBe("Some files can't be used");
     expect(words.items).toEqual([
       'data.bin: not a PDF, an image or a UTF-8 text file',
       'rules.pdf: the PDF is password-protected',
     ]);
+  });
+
+  it('keeps the reason per file when a name or a reason holds "; "', () => {
+    const detail =
+      'Only readable PDFs, images and plain-text files are accepted. Refused: card.eps: a PostScript or EPS file; save it as PDF; Rules; v2.txt: the text file is empty';
+
+    const words = describeError(new ApiError(400, detail), {
+      call: 'startRun',
+      fileNames: ['card.eps', 'Rules; v2.txt'],
+    });
+
+    expect(words.items).toEqual([
+      'card.eps: a PostScript or EPS file; save it as PDF',
+      'Rules; v2.txt: the text file is empty',
+    ]);
+  });
+
+  it('finds a file whose name the browser sent with %22, %0D or %0A', () => {
+    const detail =
+      'Only readable PDFs, images and plain-text files are accepted. Refused: The %22big%22 rules.txt: the text file is empty; Two%0D%0Alines.txt: the text file is empty';
+
+    const words = describeError(new ApiError(400, detail), {
+      call: 'startRun',
+      fileNames: ['The "big" rules.txt', 'Two\r\nlines.txt'],
+    });
+
+    expect(words.items).toEqual([
+      'The "big" rules.txt: the text file is empty',
+      'Two\r\nlines.txt: the text file is empty',
+    ]);
+  });
+
+  it('keeps one sentence when the refusal names a file that was not sent', () => {
+    const detail = 'Only PDFs are accepted. Refused: other.pdf: the PDF is damaged or not a PDF';
+
+    const words = describeError(new ApiError(400, detail), {
+      call: 'startRun',
+      fileNames: ['rules.pdf'],
+    });
+
+    expect(words.items).toBeUndefined();
+    expect(words.detail).toBe(`400 ${detail}`);
   });
 
   it('keeps one sentence for a refused start without reasons per file', () => {

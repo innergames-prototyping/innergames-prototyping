@@ -1,6 +1,7 @@
 import io
 import random
 import re
+import string
 import time
 
 import pypdfium2 as pdfium
@@ -42,9 +43,11 @@ def test_a_readable_pdf_is_kept_as_it_is():
         ("rules.pdf", b"Shuffle the deck.", "the PDF is damaged or not a PDF"),
         ("board.png", png()[:100], "the image is damaged"),
         ("board.ppm", b"P6 1 1 0\n\x00\x00\x00", "the image is damaged"),
+        ("board.ppm", b"P3\n2 2\n255\n255 0 0\n", "the image is damaged"),
         ("data.bin", b"\x00\x01\x02", "not a PDF, an image or a UTF-8 text file"),
         ("rules.txt", b"\xff\xfe broken", "not a PDF, an image or a UTF-8 text file"),
         ("rules.txt", b" \n\t\n", "the text file is empty"),
+        ("rules.txt", "\u00ad\n\u00ad\u00a0".encode(), "the text file is empty"),
         ("rules.txt", "Zasady gry: łódź".encode(), "a character the PDF font lacks ('ł')"),
         ("rules.txt", b"Roll\x7f twice.", "a character the PDF font lacks ('\\x7f')"),
         ("rules.txt", b"Roll\x1b twice.", "a character the PDF font lacks ('\\x1b')"),
@@ -239,6 +242,32 @@ def test_two_uploads_that_become_the_same_pdf_are_refused():
     }
 
 
+@pytest.mark.parametrize(
+    ("name", "reason"),
+    [
+        ("", "it has no file name; give it one"),
+        (".", "it has no file name; give it one"),
+        ("..", "it has no file name; give it one"),
+        ("a\0b.txt", "its name has a null character; rename it"),
+        ("x" * 251 + ".txt", "its name is too long; give it a shorter name"),
+        ("x" * 221 + ".txt", "its name is too long; give it a shorter name"),
+        ("é" * 112 + ".txt", "its name is too long; give it a shorter name"),
+    ],
+)
+def test_an_upload_whose_name_is_no_file_name_is_refused(name, reason):
+    assert refused_files([(name, b"Roll the dice.")]) == {name: reason}
+
+
+def test_the_longest_name_that_fits_leaves_room_for_every_file_of_the_skill(ws: Workspace):
+    name = "x" * (workspace.MAX_STEM_BYTES - 4) + ".txt"
+    (ws.input / name).write_bytes(b"Roll the dice.")
+
+    assert refused_files([(name, b"Roll the dice.")]) == {}
+    folder = prepare(ws)
+    assert (folder / f"{name}.pdf").exists()
+    (folder / f"{name}{workspace.SKILL_LONGEST_SUFFIX}").write_text("{}")
+
+
 def test_the_skill_folder_refuses_two_uploads_that_become_the_same_pdf(ws: Workspace):
     (ws.input / "board.png").write_bytes(png())
     (ws.input / "board.png.pdf").write_bytes(pdf_bytes())
@@ -315,11 +344,28 @@ def test_an_image_named_pdf_is_read_as_an_image():
     assert rendered(page).size == (600, 300)
 
 
-@pytest.mark.parametrize("text", ["BMW cards are red.", "P1 starts the game."])
+@pytest.mark.parametrize("name", ["rules.docx", "board.heic"])
+def test_a_text_file_with_the_name_of_another_type_is_read_as_text(name):
+    """`whyRefused` in `acceptedFiles.ts` takes it too: the contents decide."""
+    (page,) = pages(as_pdf(name, b"Shuffle the deck."))
+
+    assert page_text(page).strip() == "Shuffle the deck."
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "BMW cards are red.",
+        "P1 starts the game.",
+        "P1 10 20 30\nP2 15 25 35",
+        "P1 2 1 Roll the dice.",
+        "P3\n2 2\n255\n255 0 0\n",
+    ],
+)
 def test_a_text_that_starts_like_an_image_is_read_as_text(text):
     (page,) = pages(as_pdf("rules.txt", text.encode()))
 
-    assert page_text(page).strip() == text
+    assert page_text(page).splitlines() == text.splitlines()
 
 
 def test_a_text_file_becomes_pages_with_its_text():
@@ -331,6 +377,29 @@ def test_a_text_file_becomes_pages_with_its_text():
     assert lines[0] == "Spelregels: één kaart per beurt — €5"
     assert lines[-1] == "last line"
     assert all(len(line) <= 80 for line in lines)
+
+
+@pytest.mark.parametrize(
+    "word", ["https://example.com/" + "a" * 100, "https://example.com/" + "-".join(["part"] * 30)]
+)
+def test_a_word_longer_than_a_line_stays_whole_inside_the_margins(word):
+    text = f"See {word} for the cards."
+
+    (page,) = pages(as_pdf("rules.txt", text.encode()))
+
+    assert page_text(page).split() == text.split()
+    textpage = page.get_textpage()
+    right_edges = [textpage.get_charbox(i)[2] for i in range(textpage.count_chars())]
+    assert max(right_edges) <= workspace.A4[0] - workspace.MARGIN
+
+
+def test_a_word_longer_than_the_text_layer_holds_is_split_without_losing_text():
+    word = "".join(random.Random(2).choice(string.ascii_letters) for _ in range(40_000))
+
+    text = "".join(page_text(page) for page in pages(as_pdf("rules.txt", word.encode())))
+
+    assert "".join(text.split()) == word
+    assert max(len(part) for part in text.split()) == workspace.TEXT_LONGEST_WORD
 
 
 def test_a_non_breaking_space_and_a_soft_hyphen_become_what_they_show():
