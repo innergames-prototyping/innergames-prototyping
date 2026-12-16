@@ -32,7 +32,7 @@ source, and the run is held to the same check it ran itself.
   is not a number, or a `target_basis` other than `play` fails H2 (player counts also S1) and is left
   out of the later checks. Before, such a value stopped the check with exit 2, which ends the
   run without a repair round (review of #161). Targets are compared with play time only; a range
-  in the rules is recorded as its upper end (brief CONTEXT).
+  in the rules is recorded as its middle (brief CONTEXT).
 - **M1b:** the check for operator files (RUN-END, RESEND) among the game material is gone: kit v5.4
   runs through the API only.
 - From kit v5.4's player counts and targets (PR #161): D4 and D7 at the largest player count in
