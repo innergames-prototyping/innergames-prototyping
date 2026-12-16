@@ -33,7 +33,8 @@ Success criteria:
   megapixels) passes.
 - [x] Whether a text file is an SVG is checked in time linear in its length, on both sides.
 - [x] PostScript, EPS and SVG are refused on both sides, by their contents.
-- [x] A UTF-8 text file is accepted and reaches the skill as pages with a text layer.
+- [x] A UTF-8 text file is accepted and reaches the skill as pages with a text layer. A word
+  longer than a line (80 characters) stays whole on a line of its own, made narrower to fit.
 - [x] The skill copy is unchanged, and the reuse key still ignores file names and order.
 
 ## Plan
@@ -70,7 +71,8 @@ Success criteria:
    pages of a TIFF together.
    Check: `tests/test_uploads.py`, `acceptedFiles.test.ts`.
 8. [x] Task: fix the third review of #234: names that are no file name or too long, a text of
-   only soft hyphens, a text file named `.docx` or `.heic` taken on both sides.
+   only soft hyphens, a text file named `.docx` or `.heic` taken on both sides,
+   long words kept whole.
    Check: `tests/test_uploads.py`, `tests/test_api.py`, `acceptedFiles.test.ts`,
    `ImportScreen.test.tsx`.
 

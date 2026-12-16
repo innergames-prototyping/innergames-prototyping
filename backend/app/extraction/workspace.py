@@ -358,7 +358,8 @@ def _text_pdf(text: str) -> bytes:
     lines = [
         wrapped
         for line in text.expandtabs(4).splitlines()
-        for wrapped in (textwrap.wrap(line, TEXT_LINE_LENGTH) or [""])
+        # A word longer than a line stays whole: split, its parts would be read as two words.
+        for wrapped in (textwrap.wrap(line, TEXT_LINE_LENGTH, break_long_words=False) or [""])
     ]
     document = pdfium.PdfDocument.new()
     font = pdfium_c.FPDFText_LoadStandardFont(document.raw, TEXT_FONT)
@@ -381,7 +382,9 @@ def _text_page(document: pdfium.PdfDocument, font: pdfium_c.FPDF_FONT, lines: li
         utf16 = ctypes.create_string_buffer(line.encode("utf-16-le") + b"\0\0")
         pdfium_c.FPDFText_SetText(text_object, ctypes.cast(utf16, pdfium_c.FPDF_WIDESTRING))
         top = height - MARGIN - TEXT_LINE_HEIGHT * number
-        pdfium_c.FPDFPageObj_Transform(text_object, 1, 0, 0, 1, MARGIN, top)
+        # A line with a word longer than a line is made narrower, so it stays inside the margins.
+        narrowing = min(1, TEXT_LINE_LENGTH / max(len(line), 1))
+        pdfium_c.FPDFPageObj_Transform(text_object, narrowing, 0, 0, 1, MARGIN, top)
         pdfium_c.FPDFPage_InsertObject(page.raw, text_object)
     pdfium_c.FPDFPage_GenerateContent(page.raw)
     page.close()

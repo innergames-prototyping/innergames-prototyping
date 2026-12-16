@@ -339,6 +339,18 @@ def test_a_text_file_becomes_pages_with_its_text():
     assert all(len(line) <= 80 for line in lines)
 
 
+def test_a_word_longer_than_a_line_stays_whole_inside_the_margins():
+    word = "https://example.com/" + "a" * 100
+    text = f"See {word} for the cards."
+
+    (page,) = pages(as_pdf("rules.txt", text.encode()))
+
+    assert page_text(page).split() == text.split()
+    textpage = page.get_textpage()
+    right_edges = [textpage.get_charbox(i)[2] for i in range(textpage.count_chars())]
+    assert max(right_edges) <= workspace.A4[0] - workspace.MARGIN
+
+
 def test_a_non_breaking_space_and_a_soft_hyphen_become_what_they_show():
     text = "Pay 2\u00a0coins for a draw\u00adback."
 
