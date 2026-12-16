@@ -226,4 +226,15 @@ describe('saved games', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Choose files' })).toHaveAttribute('href', '/import');
   });
+
+  it('names every file type that Import a game takes when there are no runs', async () => {
+    runsAt([]);
+
+    expect(
+      await screen.findByText(
+        'PDFs, images and plain-text files, several at once. Save Word files as PDF first.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/as PDF files\.$/)).not.toBeInTheDocument();
+  });
 });
