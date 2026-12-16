@@ -1,7 +1,8 @@
-# Kit v5.3: change list (draft, 2026-12-08, updated 2026-12-15)
+# Kit v5.4: change list (draft, 2026-12-08, updated 2026-12-16)
 
 Status: **draft, not frozen.** v5.2 is the current stable kit (its files are in git history).
-Labels in this draft: kit `v5.3-draft`, brief v5.3, output contract v2.4, output check 1.5.
+Labels in this draft: kit `v5.4-draft`, brief v5.4, output contract v2.4, output check 1.5.
+This draft was labelled `v5.3-draft` until 16 Dec; the content is the same kit, renamed v5.4.
 The kit is for API runs only (the backend); the chat-app procedure is gone.
 
 ## A. Suggested by others (PR #161, Oxey; review fixes by Yoeri)

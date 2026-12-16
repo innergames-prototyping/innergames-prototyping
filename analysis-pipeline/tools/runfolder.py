@@ -2,7 +2,7 @@
 
 Layout this assumes (the kit folder sits next to the runs folder, or you pass --runs):
     tokens/
-      v5.3/tools/<this file>
+      v5.4/tools/<this file>
       runs/<run>/...         <- one folder per run
 
 A run's outputs are found in <run>/analysis/out (a backend run folder), <run>/out, <run>/_check/out

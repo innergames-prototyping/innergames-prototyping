@@ -1,9 +1,9 @@
 {
-  "kit": "v5.3-draft",
+  "kit": "v5.4-draft",
   "system": {
     "00a_START_HERE.md": {
       "bytes": 9901,
-      "sha256": "64e1597ffdc1b1a434e5bc4958aa2cf10e3f4fe7ff0813b3eb7a62a69f10d9a1"
+      "sha256": "d1266c9209af55611b963c8a370f745070481085fbe9232d3034eb8523c13711"
     },
     "00b_output_contract.md": {
       "bytes": 21298,
@@ -35,8 +35,8 @@
     },
     "00i_check_outputs.py": {
       "bytes": 82817,
-      "sha256": "06f82186b9bd1a41d9c9db8304f80143ac98116d7de23f55fe8ac4ef5ea08b6b"
+      "sha256": "cd87838d3c5c033cdf725988986a976fffdf5c049a0aa388c23aa1930b32def4"
     }
   },
-  "note": "DRAFT, not frozen. Brief v5.3, contract v2.4, output check 1.5 (00i_check_outputs.py, the one source of the validator). Player counts and targets come from the rules; no names or examples from a specific game; the run runs the output check itself before it finishes."
+  "note": "DRAFT, not frozen. Brief v5.4, contract v2.4, output check 1.5 (00i_check_outputs.py, the one source of the validator). Player counts and targets come from the rules; no names or examples from a specific game; the run runs the output check itself before it finishes."
 }

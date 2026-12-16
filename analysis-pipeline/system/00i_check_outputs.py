@@ -13,7 +13,7 @@ Exit code: 0 = no failures (warnings allowed), 1 = at least one failure, 2 = cou
 The full explanation is in tools/check_outputs_explained.md.
 
 Project Pipeline / InnerGames. v1.3 2026-10-26 (brief v5); v1.4 2026-11-19 (brief v5.1); v1.4.1
-2026-11-19 (kit v5.2); v1.5 2026-12-08 (kit v5.3): player counts and targets from the manifest,
+2026-11-19 (kit v5.2); v1.5 2026-12-08 (kit v5.4): player counts and targets from the manifest,
 B0 and names starting with a digit allowed, arm-form ids for test and debug games, superseded
 batches left out of the figures, games without scores compared on win share, operator-file check
 removed; one file with the timings code, so a run can carry it as an instruction file.
@@ -31,7 +31,7 @@ import types
 import zipfile
 
 
-VERSION = "1.5 (contract v2.4, brief v5.3)"
+VERSION = "1.5 (contract v2.4, brief v5.4)"
 
 # ---------------------------------------------------------------- contract constants
 FIXED_FILES = [
