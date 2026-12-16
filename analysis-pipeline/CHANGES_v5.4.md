@@ -56,7 +56,7 @@ file listed in `kit_hashes.json`, so it picks up `00i` with no backend change [C
 |---|---|---|---|
 | E1 | Headlines without a target that passed the check but gave a 500 on `/headline`: a share written as a bare `null`, `targets` or `targets.basis` `null`, `min_by_player_count` `null` or left out, a `verdict` or `p_play_below_tolerance` key left out | Caught by H0 (B7); the brief says a share stays inside its object. Five mutation cases | `00a`, tests |
 | E2 | The check stopped with exit 2, so no repair round, on a player count written as text (`["2", 3, 4]`) or a target written as a range (`"30-60"`) | The manifest's `config` is read in one place; a value of the wrong type fails H2 (player counts also S1) and is left out of the later checks | check, tests |
-| E3 | With `target_basis` `session`, the check compared the target with play time, `playtime_recompute.py` with session time | Targets are play time only: `target_basis` is `play` in the brief and both templates, and H2 fails any other basis. A range in the rules is recorded as its upper end | `00a`, `00e`, `00g`, check, tests |
+| E3 | With `target_basis` `session`, the check compared the target with play time, `playtime_recompute.py` with session time | Targets are play time only: `target_basis` is `play` in the brief and both templates, and H2 fails any other basis. A range in the rules is recorded as its middle, per player count | `00a`, `00e`, `00g`, check, tests |
 
 ## D. Outside the kit, so the rest of the repository matches (ours, 15 Dec)
 | # | Change | Why |
@@ -89,5 +89,5 @@ files work in both places; `kit.py` gets `check`.
 - The five-check-run limit is a guess; set it after the first real run.
 - On hold: the playtime spread between runs (#190, #193), waiting for measured timings.
 - Player counts when the rules state none (#174).
-- E3 records a playing-time range as its upper end. The other choice is the midpoint with the
-  half-width as tolerance; that only works when every player count's range has the same relative width.
+- E3 records a playing-time range as its middle (16 Dec, decided by the kit's maintainer); a
+  tolerance comes only from the rules. Revisit when real rulebooks with ranges come in.

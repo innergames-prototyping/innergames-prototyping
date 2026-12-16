@@ -898,7 +898,7 @@ def manifest_config(man):
     badt = {k: v for k, v in tm.items() if str(k) not in tmins}
     if badt:
         probs.append(f"config.target_min has {badt}: one number of minutes per player count "
-                     "(a range in the rules is recorded as its upper end, brief CONTEXT)")
+                     "(a range in the rules is recorded as its middle, brief CONTEXT)")
     tol = cfg.get("tolerance_pct")
     if tol is not None and not (is_number(tol) and tol >= 0):
         probs.append(f"config.tolerance_pct is {tol!r}: a number of percent or null")
