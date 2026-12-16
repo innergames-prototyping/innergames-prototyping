@@ -357,7 +357,7 @@ def test_api_refuses_timings_that_do_not_merge_and_the_run_stays_at_b(tmp_path):
     with TestClient(create_app(runs.settings, runs)) as client:
         response = client.post(
             "/api/v1/runs",
-            files=[("files", ("a.pdf", b"%PDF-x"))],
+            files=[("files", ("a.pdf", pdf_bytes()))],
             data={"verify": ["B"], "timings": json.dumps(timings)},
         )
         run_id = response.json()["id"]
