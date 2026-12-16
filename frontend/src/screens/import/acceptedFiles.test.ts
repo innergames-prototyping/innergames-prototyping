@@ -3,6 +3,8 @@ import { whyRefused } from './acceptedFiles';
 
 const pdf = (name: string) => new File(['%PDF-1.7\n'], name);
 const PNG_START = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const EPS = '%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\n';
+const POSTSCRIPT_REFUSED = 'An EPS or PostScript file. Save it as PDF and add it again.';
 
 describe('whyRefused', () => {
   it('takes a real PDF, whatever its name', async () => {
@@ -50,5 +52,13 @@ describe('whyRefused', () => {
     expect(await whyRefused(new File([new Uint8Array([0xff, 0xfe, 0x41])], 'Rules.txt'))).toBe(
       'Not a PDF, an image or a text file. Save it as PDF and add it again.',
     );
+  });
+
+  it('refuses PostScript and EPS by their contents, whatever their name', async () => {
+    expect(await whyRefused(new File([EPS], 'Card.eps'))).toBe(POSTSCRIPT_REFUSED);
+    expect(await whyRefused(new File(['%!PS\n'], 'Rules.txt'))).toBe(POSTSCRIPT_REFUSED);
+    expect(await whyRefused(new File([EPS], 'Card.png'))).toBe(POSTSCRIPT_REFUSED);
+    const dosEps = new Uint8Array([0xc5, 0xd0, 0xd3, 0xc6, 0, 0, 0, 0]);
+    expect(await whyRefused(new File([dosEps], 'Card.eps'))).toBe(POSTSCRIPT_REFUSED);
   });
 });

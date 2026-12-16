@@ -33,6 +33,24 @@ def save_json(path: Path, data: object) -> None:
     path.write_text(json.dumps(data, indent=1, ensure_ascii=False))
 
 
+IMAGE_FORMATS = [
+    "AVIF",
+    "BMP",
+    "GIF",
+    "ICO",
+    "JPEG",
+    "PNG",
+    "PPM",
+    "PSD",
+    "QOI",
+    "TGA",
+    "TIFF",
+    "WEBP",
+]
+"""The image types the import screen takes (`IMAGE` in `acceptedFiles.ts` of the frontend).
+Pillow reads more, such as EPS through Ghostscript; those uploads are refused."""
+POSTSCRIPT_STARTS = (b"%!PS", b"\xc5\xd0\xd3\xc6")
+"""PostScript and EPS, as text or with the binary header of a DOS EPS."""
 IMAGE_DPI = 300
 """The skill renders pages at 300 dpi, so an image becomes a page it renders at its own size."""
 IMAGE_PAGE_SHRINK_PX = 0.01
@@ -72,6 +90,8 @@ def as_pdf(name: str, data: bytes) -> bytes:
     if data.startswith(b"%PDF-"):
         _check_pdf(data)
         return data
+    if data.startswith(POSTSCRIPT_STARTS):
+        raise UnreadableFileError("a PostScript or EPS file; save it as PDF")
     image_error = None
     try:
         return _image_pdf(data)
@@ -154,7 +174,7 @@ def _load_every_page(document: pdfium.PdfDocument) -> None:
 
 def _image_pdf(data: bytes) -> bytes:
     try:
-        with Image.open(io.BytesIO(data)) as image:
+        with Image.open(io.BytesIO(data), formats=IMAGE_FORMATS) as image:
             # Phone photos are stored sideways with the turn in their EXIF data.
             pixels = _eight_bit(ImageOps.exif_transpose(image)).convert("RGBA")
     except Image.DecompressionBombError as error:

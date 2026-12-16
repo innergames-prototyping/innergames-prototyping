@@ -5,7 +5,7 @@ import re
 import pypdfium2 as pdfium
 import pytest
 from pdfs import PASSWORD_PROTECTED, pdf_bytes, png
-from PIL import Image
+from PIL import EpsImagePlugin, Image
 
 from app.extraction.skill import prepare
 from app.extraction.workspace import (
@@ -51,6 +51,39 @@ def test_a_readable_pdf_is_kept_as_it_is():
 def test_an_unreadable_upload_is_refused_with_the_reason(name, data, reason):
     with pytest.raises(UnreadableFileError, match=re.escape(reason)):
         as_pdf(name, data)
+
+
+EPS = b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\n0 0 moveto 10 10 lineto stroke\n"
+
+
+def pcx() -> bytes:
+    output = io.BytesIO()
+    Image.new("RGB", (4, 4), "red").save(output, "PCX")
+    return output.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("name", "data"),
+    [
+        ("card.eps", EPS),
+        ("rules.ps", b"%!PS\n/Courier findfont 10 scalefont setfont\n"),
+        ("card.eps", b"\xc5\xd0\xd3\xc6" + bytes(26) + EPS),
+    ],
+)
+def test_postscript_is_refused_and_never_reaches_ghostscript(monkeypatch, name, data):
+    def ghostscript(*_: object, **__: object) -> None:
+        raise AssertionError("Ghostscript ran on an upload")
+
+    monkeypatch.setattr(EpsImagePlugin, "has_ghostscript", lambda: True)
+    monkeypatch.setattr(EpsImagePlugin, "Ghostscript", ghostscript)
+
+    with pytest.raises(UnreadableFileError, match="a PostScript or EPS file; save it as PDF"):
+        as_pdf(name, data)
+
+
+def test_an_image_type_the_import_screen_does_not_take_is_refused():
+    with pytest.raises(UnreadableFileError, match="not a PDF, an image or a UTF-8 text file"):
+        as_pdf("board.pcx", pcx())
 
 
 def test_two_uploads_with_the_same_name_are_refused():
