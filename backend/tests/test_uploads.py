@@ -4,9 +4,10 @@ import re
 
 import pypdfium2 as pdfium
 import pytest
-from pdfs import PASSWORD_PROTECTED, pdf_bytes, png
+from pdfs import PASSWORD_PROTECTED, image_header, pdf_bytes, png, tiff
 from PIL import EpsImagePlugin, Image
 
+from app.extraction import workspace
 from app.extraction.skill import prepare
 from app.extraction.workspace import (
     TEXT_LINES_PER_PAGE,
@@ -105,6 +106,44 @@ def test_a_text_that_mentions_svg_is_read_as_text():
     (page,) = pages(as_pdf("rules.txt", b"Draw each card as an <svg> file."))
 
     assert page_text(page).strip() == "Draw each card as an <svg> file."
+
+
+def test_an_image_above_the_pixel_limit_is_refused_before_it_is_decoded():
+    # Pillow only warns here; the upload check refuses.
+    with (
+        pytest.warns(Image.DecompressionBombWarning),
+        pytest.raises(
+            UnreadableFileError, match="the image is too large; save it at 89 megapixels or less"
+        ),
+    ):
+        as_pdf("board.png", image_header(10_000, 9_000))
+
+
+def test_the_pixel_limit_is_the_one_pillow_warns_at():
+    assert workspace.MAX_IMAGE_PIXELS == Image.MAX_IMAGE_PIXELS
+
+
+def test_each_frame_of_a_tiff_becomes_a_page_of_its_own_size_and_turn():
+    data = tiff((60, 30, 1), (40, 80, 1), (50, 20, 6))
+
+    sizes = [rendered(page).size for page in pages(as_pdf("scan.tif", data))]
+
+    assert sizes == [(60, 30), (40, 80), (20, 50)]
+
+
+def test_a_tiff_with_a_frame_above_the_pixel_limit_is_refused(monkeypatch):
+    monkeypatch.setattr(workspace, "MAX_IMAGE_PIXELS", 2_000)
+
+    with pytest.raises(UnreadableFileError, match="the image is too large"):
+        as_pdf("scan.tif", tiff((40, 40, 1), (60, 40, 1)))
+
+
+def test_an_animated_gif_stays_one_page():
+    frames = [Image.new("RGB", (30, 20), colour) for colour in ("red", "blue")]
+    upload = io.BytesIO()
+    frames[0].save(upload, "GIF", save_all=True, append_images=frames[1:])
+
+    assert len(pages(as_pdf("board.gif", upload.getvalue()))) == 1
 
 
 def test_two_uploads_with_the_same_name_are_refused():

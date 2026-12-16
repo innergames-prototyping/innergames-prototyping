@@ -2,6 +2,8 @@
 
 import base64
 import io
+import struct
+import zlib
 
 import pypdfium2 as pdfium
 from PIL import Image
@@ -50,4 +52,29 @@ def png(width: int = 600, height: int = 300, orientation: int = 1) -> bytes:
     exif[0x0112] = orientation
     output = io.BytesIO()
     image.save(output, "PNG", exif=exif)
+    return output.getvalue()
+
+
+def image_header(width: int, height: int) -> bytes:
+    """The start of a grayscale PNG of `width` by `height` pixels, without pixel data: enough for
+    Pillow to read the size, too little to decode."""
+    header = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
+    chunk = b"IHDR" + header
+    end = struct.pack(">I", 0) + b"IEND" + _crc(b"IEND")
+    return b"\x89PNG\r\n\x1a\n" + struct.pack(">I", len(header)) + chunk + _crc(chunk) + end
+
+
+def _crc(chunk: bytes) -> bytes:
+    return struct.pack(">I", zlib.crc32(chunk))
+
+
+def tiff(*frames: tuple[int, int, int]) -> bytes:
+    """A multi-page TIFF with one red frame per `(width, height, orientation)`."""
+    images = []
+    for width, height, orientation in frames:
+        image = Image.new("RGB", (width, height), "red")
+        image.encoderinfo = {"tiffinfo": {0x0112: orientation}}
+        images.append(image)
+    output = io.BytesIO()
+    images[0].save(output, "TIFF", save_all=True, append_images=images[1:])
     return output.getvalue()

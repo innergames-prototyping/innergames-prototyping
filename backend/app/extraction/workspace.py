@@ -11,6 +11,7 @@ import io
 import json
 import re
 import textwrap
+from collections.abc import Iterator
 from pathlib import Path
 
 import pypdfium2 as pdfium
@@ -49,6 +50,9 @@ IMAGE_FORMATS = [
 ]
 """The image types the import screen takes (`IMAGE` in `acceptedFiles.ts` of the frontend).
 Pillow reads more, such as EPS through Ghostscript; those uploads are refused."""
+MAX_IMAGE_PIXELS = 89_478_485
+"""Pillow's own limit (`Image.MAX_IMAGE_PIXELS`), where it only warns up to twice as many pixels:
+a larger image takes gigabytes to convert."""
 POSTSCRIPT_STARTS = (b"%!PS", b"\xc5\xd0\xd3\xc6")
 """PostScript and EPS, as text or with the binary header of a DOS EPS."""
 SVG_START = re.compile(
@@ -181,20 +185,45 @@ def _load_every_page(document: pdfium.PdfDocument) -> None:
 def _image_pdf(data: bytes) -> bytes:
     try:
         with Image.open(io.BytesIO(data), formats=IMAGE_FORMATS) as image:
-            # Phone photos are stored sideways with the turn in their EXIF data.
-            pixels = _eight_bit(ImageOps.exif_transpose(image)).convert("RGBA")
+            pages = [_on_white(frame) for frame in _frames(image)]
     except Image.DecompressionBombError as error:
-        raise UnreadableFileError("the image is too large") from error
+        raise _too_large() from error
     except UnidentifiedImageError:
         # Also an OSError, but it means the upload is no image: `as_pdf` tries it as text.
         raise
     except (OSError, ValueError) as error:
         # Pillow raises ValueError too for some damaged headers, such as a PPM with maxval 0.
         raise UnreadableFileError("the image is damaged") from error
-    # Transparent parts would come out black.
+    return _pixels_pdf(pages)
+
+
+def _frames(image: Image.Image) -> Iterator[Image.Image]:
+    """Each page of a multi-page TIFF, such as a scan, or else the first frame: the frames of an
+    animation are not pages. Each is checked for its size before it is decoded."""
+    count = getattr(image, "n_frames", 1) if image.format == "TIFF" else 1
+    for index in range(count):
+        image.seek(index)
+        _check_pixels(image)
+        yield image
+
+
+def _check_pixels(image: Image.Image) -> None:
+    if image.width * image.height > MAX_IMAGE_PIXELS:
+        raise _too_large()
+
+
+def _too_large() -> UnreadableFileError:
+    limit = MAX_IMAGE_PIXELS // 1_000_000
+    return UnreadableFileError(f"the image is too large; save it at {limit} megapixels or less")
+
+
+def _on_white(image: Image.Image) -> Image.Image:
+    """`image` upright, in 8-bit RGB, with transparent parts on white: they would come out black."""
+    # Phone photos are stored sideways with the turn in their EXIF data.
+    pixels = _eight_bit(ImageOps.exif_transpose(image)).convert("RGBA")
     on_white = Image.new("RGB", pixels.size, "white")
     on_white.paste(pixels, mask=pixels.getchannel("A"))
-    return _pixels_pdf(on_white)
+    return on_white
 
 
 def _eight_bit(image: Image.Image) -> Image.Image:
@@ -205,8 +234,20 @@ def _eight_bit(image: Image.Image) -> Image.Image:
     return image.convert("I").point(lambda value: value / 256).convert("L")
 
 
-def _pixels_pdf(image: Image.Image) -> bytes:
-    """One page that the skill renders at 300 dpi as exactly the pixels of `image`."""
+def _pixels_pdf(images: list[Image.Image]) -> bytes:
+    """A page per image that the skill renders at 300 dpi as exactly the pixels of the image."""
+    document = pdfium.PdfDocument.new()
+    try:
+        for image in images:
+            _pixels_page(document, image)
+        output = io.BytesIO()
+        document.save(output)
+    finally:
+        document.close()
+    return output.getvalue()
+
+
+def _pixels_page(document: pdfium.PdfDocument, image: Image.Image) -> None:
     # A page of exactly the image's size renders one pixel too large, because the stored size
     # rounds up, and the image is then resampled. A page a little smaller, with the image a little
     # smaller still, renders at exactly the image's own pixels.
@@ -215,20 +256,13 @@ def _pixels_pdf(image: Image.Image) -> bytes:
     )
     image_width = page_width - IMAGE_MATRIX_SHRINK_PT
     image_height = page_height - IMAGE_MATRIX_SHRINK_PT
-    document = pdfium.PdfDocument.new()
-    try:
-        page = document.new_page(page_width, page_height)
-        # PDFium stores the pixels without loss; Pillow's own PDF writer makes them a JPEG.
-        image_object = pdfium.PdfImage.new(document)
-        image_object.set_bitmap(pdfium.PdfBitmap.from_pil(image))
-        image_object.set_matrix(pdfium.PdfMatrix().scale(image_width, image_height))
-        page.insert_obj(image_object)
-        page.gen_content()
-        output = io.BytesIO()
-        document.save(output)
-    finally:
-        document.close()
-    return output.getvalue()
+    page = document.new_page(page_width, page_height)
+    # PDFium stores the pixels without loss; Pillow's own PDF writer makes them a JPEG.
+    image_object = pdfium.PdfImage.new(document)
+    image_object.set_bitmap(pdfium.PdfBitmap.from_pil(image))
+    image_object.set_matrix(pdfium.PdfMatrix().scale(image_width, image_height))
+    page.insert_obj(image_object)
+    page.gen_content()
 
 
 def _plain_text(data: bytes) -> str:
