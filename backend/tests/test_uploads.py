@@ -46,6 +46,17 @@ def test_an_unreadable_upload_is_refused_with_the_reason(name, data, reason):
         as_pdf(name, data)
 
 
+def damaged_page(data: bytes) -> bytes:
+    """`data` with 40 bytes in its first page object set to 0xFF: PDFium still opens the document
+    but cannot load the page."""
+    return data[:90] + b"\xff" * 40 + data[130:]
+
+
+def test_a_pdf_with_a_page_that_does_not_load_is_refused():
+    with pytest.raises(UnreadableFileError, match="the PDF is damaged or not a PDF"):
+        as_pdf("rules.pdf", damaged_page(pdf_bytes()))
+
+
 def test_refused_files_names_only_the_unreadable_uploads():
     uploads = [("rules.pdf", pdf_bytes()), ("locked.pdf", PASSWORD_PROTECTED)]
 

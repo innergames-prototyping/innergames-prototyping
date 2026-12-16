@@ -84,7 +84,20 @@ def _check_pdf(data: bytes) -> None:
         if error.err_code == pdfium_c.FPDF_ERR_PASSWORD:
             raise UnreadableFileError("the PDF is password-protected") from error
         raise UnreadableFileError("the PDF is damaged or not a PDF") from error
-    document.close()
+    try:
+        _load_every_page(document)
+    finally:
+        document.close()
+
+
+def _load_every_page(document: pdfium.PdfDocument) -> None:
+    """PDFium opens a document whose pages are damaged; the skill would fail on the first render."""
+    for index in range(len(document)):
+        try:
+            page = document[index]
+        except pdfium.PdfiumError as error:
+            raise UnreadableFileError("the PDF is damaged or not a PDF") from error
+        page.close()
 
 
 def _image_pdf(data: bytes) -> bytes:
