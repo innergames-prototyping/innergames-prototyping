@@ -28,7 +28,7 @@ flowchart TD
     validate -- "exit 1 after 2 repair rounds, or exit 2" --> failed["failed"]
 ```
 
-Uploads are PDFs, images and plain-text files. The skill reads PDFs only, so the session folder gets each image as a page at 300 dpi and each text file as pages of text in Courier. An upload the extraction can't read gets a 400 that names it and says why: a damaged or password-protected PDF, a damaged image, a text file that is empty, isn't UTF-8 or has characters outside Windows-1252, or any other file. Any step can end in `failed`. `POST /api/v1/runs/{id}/cancel` ends a running or waiting run as `cancelled`. A run that was `running` when the backend stopped becomes `interrupted`.
+Uploads are PDFs, images and plain-text files. The contents decide the type, not the name. The skill reads PDFs only, so the session folder gets each image as a page that renders at 300 dpi with the image's own pixels, and each text file as pages of text in Courier. An upload the extraction can't read gets a 400 that names it and says why: a damaged or password-protected PDF, a damaged image, a text file that is empty, isn't UTF-8 or has characters outside Windows-1252 or control characters, or any other file. Two uploads with the same name, or that become the same PDF (`board.png` and `board.png.pdf`), get a 400 too. Any step can end in `failed`. `POST /api/v1/runs/{id}/cancel` ends a running or waiting run as `cancelled`. A run that was `running` when the backend stopped becomes `interrupted`.
 
 ## Run states
 
@@ -48,13 +48,13 @@ A waiting run frees the one-run slot and survives a restart. `continue` returns 
 
 ## Reuse of an extraction
 
-A run with an analysis does no extraction when an earlier run already extracted the same PDFs (ADR 0014). Code: `backend/app/extraction/reuse.py`.
+A run with an analysis does no extraction when an earlier run already extracted the same uploads (ADR 0014). Code: `backend/app/extraction/reuse.py`.
 
 - Key: a hash of the contents of the uploads (file names and order ignored), the skill version and the orchestrator model (`INNERGAMES_AGENT_MODEL`). Every run on uploads records it in `run.json` as `extraction_key`, also a run of `POST /api/v1/extractions`.
 - Source run: a run with the same key, a recorded `skill_version` and `agent_model`, and `results/rules.md` and `results/components.json`. Its extraction finished and it went past checkpoint A if it had one: it is in the analysis phase, or it is `done`. How its analysis ended does not matter. A run that waits at A, or whose extraction failed or was cancelled, is never a source run.
 - A run with `skill_version` and `agent_model` but no `extraction_key`, saved before keys were recorded, gets its key from the uploads in its `input/`.
 - Choice: a run whose files a person replaced at checkpoint A first (`corrected_at_a` in `run.json`), then the newest.
-- Reuse: the run copies `rules.md` and `components.json` of the source run to its own `results/`, records `source_run` and adds an `extraction_reused` event. It does not copy `game_model_v1.json` and does not save the uploaded PDFs, so its `input/` is empty and `reader_model` is not set. `files` lists the names of the uploads.
+- Reuse: the run copies `rules.md` and `components.json` of the source run to its own `results/`, records `source_run` and adds an `extraction_reused` event. It does not copy `game_model_v1.json` and does not save the uploads, so its `input/` is empty and `reader_model` is not set. `files` lists the names of the uploads.
 - Checkpoint A: a run that reuses and has `A` in `verify` waits at A with the copied files. Replaced files change only its own copy. Such a run is a source run only when its files were corrected at A. `POST /api/v1/runs/analysis` still refuses `A`.
 - `new_extraction=true` on `POST /api/v1/runs` starts a new extraction although a source run matches. `POST /api/v1/extractions` always extracts.
 

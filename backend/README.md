@@ -118,11 +118,13 @@ curl -X POST http://127.0.0.1:8000/api/v1/extractions/<id>/cancel
 ```
 
 PDFs, images (PNG, JPG, WebP and any other format Pillow reads) and plain-text files are accepted.
-The skill reads PDFs only, so it gets each image as a page at 300 dpi and each text file as pages
-of text. A file the extraction can't read, such as a damaged or password-protected PDF, is refused
-before the run starts: the answer is 400 and names each refused file with the reason. Text in a
-text file must be UTF-8 and use only the characters of Windows-1252 (the PDF's standard font),
-which covers English, Dutch and the other Western European languages. A second upload while a run is running gives 409. The state of a run is
+The contents decide the type, not the name. The skill reads PDFs only, so it gets each image as a
+page at 300 dpi and each text file as pages of text. A file the extraction can't read, such as a
+damaged or password-protected PDF, is refused before the run starts: the answer is 400 and names
+each refused file with the reason. Text in a text file must be UTF-8 and use only the characters
+of Windows-1252 (the PDF's standard font), which covers English, Dutch and the other Western
+European languages; control characters are refused too. Two files with the same name, or that
+become the same PDF for the skill (`board.png` and `board.png.pdf`), are refused. A second upload while a run is running gives 409. The state of a run is
 `running`, `done`, `failed`, `cancelled` or `interrupted` (the backend stopped during the run).
 
 ## Run folder
