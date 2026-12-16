@@ -34,6 +34,10 @@ def save_json(path: Path, data: object) -> None:
 
 IMAGE_DPI = 300
 """The skill renders pages at 300 dpi, so an image becomes a page it renders at its own size."""
+IMAGE_PAGE_SHRINK_PX = 0.01
+"""The image page is this many pixels smaller than the image: see `_pixels_pdf`."""
+IMAGE_MATRIX_SHRINK_PT = 0.0024
+"""The image on the page is this many points smaller than the page: see `_pixels_pdf`."""
 TEXT_FONT = b"Courier"
 TEXT_FONT_SIZE = 10
 TEXT_LINE_HEIGHT = 12
@@ -115,14 +119,26 @@ def _image_pdf(data: bytes) -> bytes:
     # Transparent parts would come out black.
     on_white = Image.new("RGB", pixels.size, "white")
     on_white.paste(pixels, mask=pixels.getchannel("A"))
-    width, height = (size * 72 / IMAGE_DPI for size in on_white.size)
+    return _pixels_pdf(on_white)
+
+
+def _pixels_pdf(image: Image.Image) -> bytes:
+    """One page that the skill renders at 300 dpi as exactly the pixels of `image`."""
+    # A page of exactly the image's size renders one pixel too large, because the stored size
+    # rounds up, and the image is then resampled. A page a little smaller, with the image a little
+    # smaller still, renders at exactly the image's own pixels.
+    page_width, page_height = (
+        (size - IMAGE_PAGE_SHRINK_PX) * 72 / IMAGE_DPI for size in image.size
+    )
+    image_width = page_width - IMAGE_MATRIX_SHRINK_PT
+    image_height = page_height - IMAGE_MATRIX_SHRINK_PT
     document = pdfium.PdfDocument.new()
     try:
-        page = document.new_page(width, height)
+        page = document.new_page(page_width, page_height)
         # PDFium stores the pixels without loss; Pillow's own PDF writer makes them a JPEG.
         image_object = pdfium.PdfImage.new(document)
-        image_object.set_bitmap(pdfium.PdfBitmap.from_pil(on_white))
-        image_object.set_matrix(pdfium.PdfMatrix().scale(width, height))
+        image_object.set_bitmap(pdfium.PdfBitmap.from_pil(image))
+        image_object.set_matrix(pdfium.PdfMatrix().scale(image_width, image_height))
         page.insert_obj(image_object)
         page.gen_content()
         output = io.BytesIO()

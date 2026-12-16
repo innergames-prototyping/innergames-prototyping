@@ -1,8 +1,11 @@
+import io
+import random
 import re
 
 import pypdfium2 as pdfium
 import pytest
 from pdfs import PASSWORD_PROTECTED, pdf_bytes, png
+from PIL import Image
 
 from app.extraction.skill import prepare
 from app.extraction.workspace import (
@@ -63,11 +66,16 @@ def test_refused_files_names_only_the_unreadable_uploads():
     assert refused_files(uploads) == {"locked.pdf": "the PDF is password-protected"}
 
 
+def rendered(page: pdfium.PdfPage) -> Image.Image:
+    """The page as the skill's `extract.py render` makes it, at 300 dpi."""
+    return page.render(scale=300 / 72).to_pil().convert("RGB")
+
+
 def test_an_image_becomes_one_page_at_300_dpi_on_white():
     (page,) = pages(as_pdf("board.png", png(600, 300)))
 
-    assert page.get_size() == pytest.approx((144, 72))
-    image = page.render(scale=300 / 72).to_pil().convert("RGB")
+    image = rendered(page)
+    assert image.size == (600, 300)
     assert image.getpixel((10, 150)) == (255, 255, 255)
     assert image.getpixel((590, 150)) == (255, 0, 0)
 
@@ -75,7 +83,18 @@ def test_an_image_becomes_one_page_at_300_dpi_on_white():
 def test_a_photo_is_turned_the_way_its_exif_data_says():
     (page,) = pages(as_pdf("card.png", png(600, 300, orientation=6)))
 
-    assert page.get_size() == pytest.approx((72, 144))
+    assert rendered(page).size == (300, 600)
+
+
+@pytest.mark.parametrize("size", [(1920, 1080), (10, 10), (1269, 952), (333, 77), (1, 1)])
+def test_an_image_renders_at_300_dpi_with_its_own_pixels(size):
+    noise = Image.frombytes("RGB", size, random.Random(1).randbytes(size[0] * size[1] * 3))
+    upload = io.BytesIO()
+    noise.save(upload, "PNG")
+
+    (page,) = pages(as_pdf("board.png", upload.getvalue()))
+
+    assert rendered(page).tobytes() == noise.tobytes()
 
 
 def test_a_text_file_becomes_pages_with_its_text():
