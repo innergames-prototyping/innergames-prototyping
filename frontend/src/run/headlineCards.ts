@@ -13,12 +13,15 @@ type TargetBand = { target: number; low: number; high: number; tolerancePct: num
 
 const VERDICTS: Record<string, string> = { short: 'Short', on_target: 'On target', long: 'Long' };
 
+/** Why a card that compares with the target has no value, when the rules give no target. */
+const NO_TARGET = 'no target: the rules give no playing time';
+
 /** The cards for one player count: typical playtime, ends in time, verdict. */
 export function headlineCards(headline: Headline, playerCount: number): ResultCardContent[] {
   const row = headline.playtime.find((playtime) => playtime.player_count === playerCount);
-  const target = headline.targets.min_by_player_count[String(playerCount)];
+  const target = headline.targets.min_by_player_count[String(playerCount)] ?? null;
   const band = targetBand(target, headline.targets.tolerance_pct);
-  return [typicalPlaytime(row), endsInTime(row, target), verdict(row, band)];
+  return [typicalPlaytime(row), endsInTime(row, target), verdict(row, target, band)];
 }
 
 function typicalPlaytime(row: Playtime | undefined): ResultCardContent {
@@ -44,9 +47,10 @@ function spread(p10: number | null | undefined, p90: number | null | undefined):
 }
 
 /** The share of games that do not run over the target: 1 − `p_play_exceeds_target`. */
-function endsInTime(row: Playtime | undefined, target: number | undefined): ResultCardContent {
+function endsInTime(row: Playtime | undefined, target: number | null): ResultCardContent {
+  if (target === null) return { label: 'Ends in time', value: null, sub: NO_TARGET };
   const exceeds = row?.p_play_exceeds_target.typical;
-  const within = target === undefined ? 'the target' : formatMinutes(target);
+  const within = formatMinutes(target);
   return {
     label: 'Ends in time',
     value: exceeds === null || exceeds === undefined ? null : formatPercent(1 - exceeds),
@@ -54,10 +58,18 @@ function endsInTime(row: Playtime | undefined, target: number | undefined): Resu
   };
 }
 
-function verdict(row: Playtime | undefined, band: TargetBand | null): ResultCardContent {
+function verdict(
+  row: Playtime | undefined,
+  target: number | null,
+  band: TargetBand | null,
+): ResultCardContent {
+  if (target === null) return { label: 'Verdict', value: null, sub: NO_TARGET };
   const name = row?.verdict;
-  const value = name === undefined ? undefined : VERDICTS[name];
-  if (name === undefined || value === undefined) {
+  if (row !== undefined && name === null && band === null) {
+    return { label: 'Verdict', value: null, sub: 'no tolerance: the rules give none' };
+  }
+  const value = name === undefined || name === null ? undefined : VERDICTS[name];
+  if (name === undefined || name === null || value === undefined) {
     return { label: 'Verdict', value: null, sub: 'not in the result' };
   }
   return { label: 'Verdict', value, sub: verdictEdge(name, band) };
@@ -80,8 +92,8 @@ function verdictEdge(name: string, band: TargetBand | null): string {
   return `within ${low}–${formatMinutes(band.high)}, the target ±${String(band.tolerancePct)}%`;
 }
 
-function targetBand(target: number | undefined, tolerancePct: number | null): TargetBand | null {
-  if (target === undefined || tolerancePct === null) return null;
+function targetBand(target: number | null, tolerancePct: number | null): TargetBand | null {
+  if (target === null || tolerancePct === null) return null;
   const tolerance = tolerancePct / 100;
   return { target, low: target * (1 - tolerance), high: target * (1 + tolerance), tolerancePct };
 }
