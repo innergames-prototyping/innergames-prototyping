@@ -151,10 +151,11 @@ async def run_session(
     final = outcome.reply
     reply_runlog = find_runlog(final)
     runlog = reply_runlog or start.earlier_runlog
+    shown = f"{outcome.error}\n\n{final}".strip() if outcome.error is not None else final
     if changed := changed_inputs(folder, inputs):
         return AnalysisResult(
             session_id=outcome.session_id,
-            reply=f"the session changed its input files: {', '.join(changed)}\n\n{final}".strip(),
+            reply=f"the session changed its input files: {', '.join(changed)}\n\n{shown}".strip(),
             cost_usd=outcome.cost_usd,
             is_error=True,
             runlog=runlog,
@@ -166,11 +167,9 @@ async def run_session(
     exit_code = None
     if not at_checkpoint and (folder / "out").is_dir():
         exit_code = await validate(folder, runlog)
-    if outcome.error is not None:
-        final = f"{outcome.error}\n\n{final}".strip()
     return AnalysisResult(
         session_id=outcome.session_id,
-        reply=final,
+        reply=shown,
         cost_usd=outcome.cost_usd,
         is_error=outcome.is_error,
         runlog=runlog,
