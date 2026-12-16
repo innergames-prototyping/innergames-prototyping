@@ -12,21 +12,21 @@ Today three parts of the backend start Claude, each with its own cost, error and
   - An analysis cost that Claude does not report shows as unknown, never as 0. The reader cost follows in a later PR (choice 3).
   - An analysis session that ends with an error result fails the run with that reason, and its cost is kept.
   - A session that ends without a result fails the run in both phases. The run no longer keeps the last reply of such an extraction session.
-  - The progress text of an analysis tool call becomes a short description, as in the extraction. Today it is the raw input, cut at 300 characters.
+  - Analysis progress and `analysis/events.jsonl` use the same short tool call descriptions as extraction.
   - A model proposal answer that is not a JSON object fails at once. Today it gets a second try.
 - Behaviour that stays: reader calls are tried 3 times with 600 s per try; a rate limit waits 30 s, doubling to 480 s, without using up a try. A session is never tried again.
 - Out of scope: the supervisor (#148); the layout of `analysis/events.jsonl` (#179); the read-only copy and changed-files check of a work folder (#157); the options of `.claude/skills/extract-game-components/extract.py`; the other moves of ADR 0011 (#182).
 
 Success criteria:
 
-- [ ] Every session and reader call in `backend/app/` starts through `app/claude.py`.
-- [ ] No other module in `backend/app/` imports `query` or builds `ClaudeAgentOptions`.
-- [ ] `analysis/` imports nothing from `extraction/`.
-- [ ] Tests fake sessions at the module's seam, without monkeypatching `query`.
+- [x] Every session and reader call in `backend/app/` starts through `app/claude.py`.
+- [x] No other module in `backend/app/` imports `query` or builds `ClaudeAgentOptions`.
+- [x] `analysis/` imports nothing from `extraction/`.
+- [x] Tests fake sessions at the module's seam, without monkeypatching `query`.
 - [ ] `backend/tests/recorded/sessions/` has one recorded stream per kind.
-- [ ] A test covers the retry and rate-limit rules of reader calls.
-- [ ] An unknown analysis cost is `None` in every result and `null` in `run.json` and the API. The reader cost follows in a later PR (choice 3).
-- [ ] `ReaderError` is gone; the run code catches `SessionError`.
+- [x] A test covers the retry and rate-limit rules of reader calls.
+- [x] An unknown analysis cost is `None` in every result and `null` in `run.json` and the API. The reader cost follows in a later PR (choice 3).
+- [x] `ReaderError` is gone; the run code catches `SessionError`.
 
 ## Plan
 
@@ -35,7 +35,7 @@ Stack and architecture:
 - `backend/app/claude.py` starts three kinds: extraction session, analysis session (new, resumed, repair round) and reader call. It owns each kind's tools, permission mode, guard, budget and environment, the message loop, the session events and the error rules.
 - The module takes its message stream from an adapter: the SDK in production, a recorded or hand-built stream in tests.
 - `backend/app/extraction/reader.py` moves to `backend/app/reader.py`. `Reader`, `ClaudeReader` and `RecordedReader` stay as the interface for reader calls. `guard.py` is already a shared module.
-- Callers keep their system prompt text, folder setup and result checks: `extraction/skill.py`, `extraction/proposal.py`, `analysis/session.py`, `analysis/repair.py`. `analysis/session.py` keeps writing `analysis/events.jsonl` with the same content as today, because its layout is out of scope (#179). The module's events do not change what this file holds.
+- Callers keep their system prompt text, folder setup and result checks: `extraction/skill.py`, `extraction/proposal.py`, `analysis/session.py`, `analysis/repair.py`. `analysis/session.py` writes the module's events to `analysis/events.jsonl` and keeps staging's tool call wording and file layout.
 - `isolated_options` and `SessionExtras` stay public: the parity test of `extract.py` uses them.
 
 Constraints:
@@ -43,7 +43,7 @@ Constraints:
 - A shared module imports only shared modules (ADR 0011).
 - #176 does not wait for #182. `run/` does not exist yet, so `extraction/run_phases.py` catches `SessionError`.
 - `CostRecord.cost_usd` is a `float`. A `null` in `work/proposal.json` makes the run's save fail, and after that no new run starts. The type changes together with the cost, in a later PR (choice 3).
-- Nothing outside `backend/` reads `analysis_cost_usd`; its change to `float | None` is decided in ADR 0015.
+- ADR 0015 makes `analysis_cost_usd` nullable. The frontend shows the known reading cost as a lower bound when the analysis cost is unknown.
 - Overlapping open PRs: #201 (`skill.py`, `__main__.py`, `runs.py`), #199 and #161 (tests). Build after they are merged, or rebase on each.
 
 Decisions: [0015](../../decisions/0015-one-claude-session-module.md), [0011](../../decisions/0011-module-boundaries.md), [0012](../../decisions/0012-tests-use-recorded-llm-responses.md) (0015 replaces its `query` seam).
@@ -56,7 +56,7 @@ Choices for this story (1, 2 and 4 change ADR 0015, which this branch updates):
 4. `Answer` and `SessionError` live in `claude.py`. `reader.py` imports them; `claude.py` does not import `reader.py`.
 5. The allowed `extract.py` command is a constant in `claude.py`.
 6. The module has its own `tool_call` or `text` event kind.
-7. A recorded stream is a JSON Lines file, one message per line with its type, holding only what the module reads. Tool inputs are cut at 500 characters; the reader answer is kept whole. The analysis recording has a new and a resumed session. The setting is `INNERGAMES_RECORD_SESSIONS_DIR`, off when unset. Real recorded streams go in `backend/tests/recorded/sessions/` (ADR 0015); hand-built streams in the same format stay in `backend/tests/streams/`.
+7. A recorded stream is a JSON Lines file, one message per line with its type, holding only what the module reads. Tool inputs are cut at 500 characters. The recording keeps each assistant message's `parent_tool_use_id` and the whole reader answer. The analysis recording has a new and a resumed session. The setting is `INNERGAMES_RECORD_SESSIONS_DIR`, off when unset. Real recorded streams go in `backend/tests/recorded/sessions/` (ADR 0015); hand-built streams in the same format stay in `backend/tests/streams/`.
 8. youridegraef records the streams with `haiku` for every model setting, on a small game, for at most 5 USD.
 
 ## Tasks
@@ -71,7 +71,7 @@ Choices for this story (1, 2 and 4 change ADR 0015, which this branch updates):
    Check: `uv run pytest tests/test_analysis_session.py tests/test_repair_rounds.py tests/test_checkpoints.py` without a `query` monkeypatch; the option tests still assert the same fields; a new test for an error result that keeps its reason and cost.
 5. [x] Task: move the extraction session to the module.
    Check: `uv run pytest tests/test_skill.py tests/test_claude.py` without a `query` monkeypatch; the option tests still assert the same fields.
-6. [x] Task: make an unknown analysis cost `None` in `AnalysisResult`, `RunStatus.analysis_cost_usd`, `_record_session` and the print in `analysis/__main__.py`. `_record_session` stores the latest reported total and keeps the larger one when a round reports less, as #208 does with `max()`. #208 is merged: keep its tests and add the `None` rule.
+6. [x] Task: make an unknown analysis cost `None` in `AnalysisResult`, `RunStatus.analysis_cost_usd`, `_record_session` and the print in `analysis/__main__.py`. `_record_session` stores the latest reported total and keeps the larger one when a round reports less, as #208 does with `max()`.
    Check: a last round without a cost, or one that raises `SessionError`, gives `analysis_cost_usd: null` in `run.json`.
 7. [x] Task: add the recording setting, off by default.
    Check: a replay test per kind reads a hand-built file in the recorded format in `backend/tests/streams/`; a test shows that a recording keeps only what the module reads and cuts tool inputs at 500 characters.
@@ -84,7 +84,7 @@ Choices for this story (1, 2 and 4 change ADR 0015, which this branch updates):
 
 - [ ] Every task and its check passes, except task 3 (later PR).
 - [ ] Every success criterion in Spec is met.
-- [ ] `grep -rnE "\bquery\(|^\s+query,|import.*\bquery\b|ClaudeAgentOptions\(" backend/app` finds only `claude.py`.
-- [ ] The full test suite passes.
-- [ ] ADR 0015 and its twin match the built code.
+- [x] `grep -rnE "\bquery\(|^\s+query,|import.*\bquery\b|ClaudeAgentOptions\(" backend/app` finds only `claude.py`.
+- [x] The full test suite passes.
+- [x] ADR 0015 and its twin match the built code.
 - [ ] Status at the top is `done`.

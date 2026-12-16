@@ -30,7 +30,13 @@ This decision comes from the architecture review (#162) and its grilling of #176
 
 `claude.py` stays one module. It uses `guard.py`, which sits next to it in the shared modules. `reader.py`, also in the shared modules, uses `claude.py`, and `claude.py` does not import it.
 
-Only reader calls are tried again (3 tries, 600 s per try, and a rate limit waits from 30 s up to 480 s without using up a try). A long session costs $7 to $9 and writes in the run's folder, so the module never starts it again; whether to retry is the supervisor's decision (ADR 0008). A session that ends with an error result returns its outcome. Only a call that gives no usable result raises `SessionError`: a crash, a timeout, a reader call that used up its tries, or a reader answer of the wrong type (not a JSON object, or not text). An unknown cost stays unknown, and so does a sum with one unknown part, such as a reader call with a try that gave no result. There is one exception until a later PR: a reader try or result without a cost counts as 0. A resumed session reports its running total, so the cost of the analysis session is its latest reported total and not a sum of rounds. It keeps the larger total when a round reports less, and it is unknown when the latest round reports none.
+## Rules
+
+Only reader calls are tried again (3 tries, 600 s per try, and a rate limit waits from 30 s up to 480 s without using up a try). A long session costs $7 to $9 and writes in the run's folder, so the module never starts it again; whether to retry is the supervisor's decision (ADR 0008). A session that ends with an error result returns its outcome. Only a call that gives no usable result raises `SessionError`: a crash, a timeout, a reader call that used up its tries, or a reader answer of the wrong type (not a JSON object, or not text).
+
+A sum with an unknown cost is unknown. Until the reader cost can be unknown in `work/proposal.json`, a reader try or result without a cost counts as 0.
+
+A resumed analysis session reports a running total for the whole session. When a round reports a cost, keep the larger of that cost and the previously stored total, if known. When the latest round reports no cost, the total is unknown.
 
 The reader moves from `extraction/` to the shared modules as `reader.py`. This changes the parts of ADR 0011.
 
@@ -49,12 +55,11 @@ Tests replace the SDK at the module's own seam with a recorded or hand-built mes
 
 ## Consequences
 
-- The real recorded stream per kind is not there yet. Until then the tests use hand-built streams.
+- The tests use hand-built streams until a developer records one real stream per kind (spec task 8).
 - The shared modules now also hold `reader.py` (`Reader`, `ClaudeReader`, `RecordedReader`), next to `guard.py` (PR #157). `extraction/` keeps the skill session's prompt and folder setup, and the game model proposal.
 - `ReaderError` goes; `run/` catches `SessionError`, also for a reader answer of the wrong type.
 - `analysis_cost_usd` in `run.json` can be `null`: when the latest round (repair round, resume) reports no cost.
-- `cost_usd` in `work/proposal.json` can be `null`. A later PR makes this possible; until then the reader cost stays a number, and a reader try or result without a cost counts as 0 (#176).
-- The module is built in #176. PR #157 and PR #170, which it waited for, are merged.
+- A later PR will allow `cost_usd` in `work/proposal.json` to be `null` (spec task 3).
 
 ## Sources
 

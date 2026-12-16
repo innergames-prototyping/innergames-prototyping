@@ -18,16 +18,16 @@ Status: accepted (2026-12-07)
 - Every kind with file tools gets the guard on its folder.
 - Only reader calls are tried again: 3 tries, 600 s per try, and a rate limit (429) waits 30 s, doubling up to 480 s, without using up a try. A session is never tried again by the module; that is a supervisor decision (ADR 0008).
 - A session that ends with an error result returns its outcome with the reason, the cost and the reply. `SessionError` is raised only when no usable result comes: a crash, a timeout, a reader call that used up its tries, or a reader answer of the wrong type (not a JSON object, or not text).
-- An unknown cost stays unknown (`None`); never count it as 0. A sum with one unknown part is unknown, also a reader try without a result. One exception until a later PR: a reader try or result without a cost counts as 0. A resumed session reports its running total, so the cost of the analysis session is its latest reported total, not a sum of rounds; it keeps the larger total when a round reports less, and is unknown when the latest round reports none.
+- A sum with an unknown cost is unknown. Until the reader cost can be unknown in `work/proposal.json`, a reader try or result without a cost counts as 0.
+- A resumed analysis session reports a running total for the whole session. When a round reports a cost, keep the larger of that cost and the previously stored total, if known. When the latest round reports no cost, the total is unknown.
 - Session events have one fixed set of kinds: a tool call with a short description, and text.
 - Tests replace the SDK at the module's own seam with a recorded or hand-built message stream. Do not monkeypatch `query`. Record one real stream per kind in `backend/tests/recorded/sessions/` with the recording setting in `settings.py`, which is off by default. This replaces the `query` seam of ADR 0012.
 - `.claude/skills/extract-game-components/extract.py` runs in the skill's folder and cannot import `claude.py`. It keeps its own options, checked by the parity test.
 
 ## Consequences
 
-- The real recorded stream per kind is not there yet; until then the tests use hand-built streams.
+- The tests use hand-built streams until a developer records one real stream per kind (spec task 8).
 - The shared modules of ADR 0011 now also hold `reader.py` (`Reader`, `ClaudeReader`, `RecordedReader`). `guard.py` is there already (PR #157). `extraction/` keeps the skill session's prompt and folder setup, and the game model proposal.
 - `ReaderError` goes; `run/` catches `SessionError`, also for a reader answer of the wrong type.
 - `analysis_cost_usd` in `run.json` can be `null`: when the latest round (repair round, resume) reports no cost.
-- `cost_usd` in `work/proposal.json` can be `null`. A later PR makes this possible; until then the reader cost stays a number, and a reader try or result without a cost counts as 0 (#176).
-- Built in #176.
+- A later PR will allow `cost_usd` in `work/proposal.json` to be `null` (spec task 3).
