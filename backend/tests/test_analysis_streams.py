@@ -14,6 +14,7 @@ from claude_agent_sdk import (
     ToolUseBlock,
 )
 from fake_results import PROPOSAL, write_results
+from fastapi.testclient import TestClient
 
 from app.analysis import session
 from app.analysis.session import CHECKPOINT_NOTE, AnalysisResult, SessionStart, analyse_results
@@ -21,6 +22,7 @@ from app.claude import SessionError
 from app.extraction.run_models import AnalysisRequest
 from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult
+from app.main import create_app
 from app.reader import RecordedReader
 from app.settings import Settings
 
@@ -183,33 +185,18 @@ def test_a_tool_call_goes_to_the_event_sink_with_a_short_description(tmp_path):
     assert events == [("tool_call", "Read 00a_START_HERE.md"), ("text", "Reading the brief.")]
 
 
-def test_events_jsonl_logs_a_tool_call_with_its_name_and_300_characters_of_input(tmp_path):
-    command = {"command": "python3 out/D02_engine.py " + "x" * 400, "description": "Run engine"}
-    message = AssistantMessage(
-        content=[
-            ToolUseBlock(id="t1", name="Bash", input=command),
-            TextBlock(text="  Engine done.  "),
-            ToolUseBlock(id="t2", name="Read", input={"file_path": "/x/00a_START_HERE.md"}),
-        ],
-        model="opus",
-    )
-
-    asyncio.run(session.run_session(tmp_path, "m", stream=stream_of(message, result_message())))
-
-    logged = [json.loads(line) for line in (tmp_path / "events.jsonl").read_text().splitlines()]
-    assert [(line["kind"], line["text"]) for line in logged] == [
-        ("tool_call", "Bash " + json.dumps(command)[:300]),
-        ("text", "Engine done."),
-        ("tool_call", 'Read {"file_path": "/x/00a_START_HERE.md"}'),
-    ]
-
-
-def test_a_session_without_a_cost_gives_null_in_run_json(tmp_path):
+def test_a_session_without_a_cost_gives_null_in_run_json_and_the_api(tmp_path):
     status = run_with_analysis(tmp_path, stream_of(result_message(total_cost_usd=None)))
 
     saved = json.loads((tmp_path / "data" / "runs" / status.id / "run.json").read_text())
     assert status.analysis_cost_usd is None
     assert saved["analysis_cost_usd"] is None
+
+    with TestClient(create_app(Settings(tmp_path / "data", "a", "r"))) as client:
+        response = client.get(f"/api/v1/runs/{status.id}")
+
+    assert response.status_code == 200
+    assert response.json()["analysis_cost_usd"] is None
 
 
 def test_a_run_cancelled_during_an_analysis_round_gives_null_in_run_json(tmp_path):

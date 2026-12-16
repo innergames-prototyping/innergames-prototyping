@@ -1,0 +1,78 @@
+/*
+ * What the app needs on top of components.css: states the static mockups do not have (focus,
+ * hover, real buttons and dialogs). Only tokens, no values of its own. A screen's own styles go in
+ * a CSS file in its folder.
+ */
+
+a {
+  color: inherit;
+}
+:focus-visible {
+  outline: var(--border-width-strong) solid var(--color-orange-dark);
+  outline-offset: var(--border-width);
+}
+
+.nav-item:hover,
+.tab:hover {
+  color: var(--color-text);
+}
+.btn:hover:not(:disabled, .btn-primary) {
+  border-color: var(--color-text);
+}
+
+/* The switch options are buttons in the app, spans in the mockups. */
+button.switch-option {
+  font: inherit;
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+/* The dialog is a native <dialog>: its backdrop is the scrim of the mockups. */
+dialog.dialog {
+  color: var(--color-text);
+}
+dialog.dialog::backdrop {
+  background: color-mix(in srgb, var(--color-text) 35%, transparent);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Markdown files of a run */
+.markdown {
+  display: grid;
+  gap: var(--space-3);
+}
+.markdown h1,
+.markdown h2,
+.markdown h3 {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+}
+.markdown ul {
+  list-style: disc;
+  padding-left: var(--space-5);
+}
+.markdown ol {
+  list-style: decimal;
+  padding-left: var(--space-5);
+}
+.markdown code,
+.say code {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+}
+.markdown pre {
+  white-space: pre-wrap;
+}
+/* A Markdown file of a run holds wide tables and code: it scrolls inside its column. */
+.markdown-scroll {
+  overflow-x: auto;
+  contain: inline-size;
+}

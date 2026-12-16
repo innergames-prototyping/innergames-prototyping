@@ -271,6 +271,48 @@ def test_an_extraction_stream_replays(tmp_path):
     assert events == [("tool_call", "Bash Render PDFs to survey sheets"), ("text", "Round 1 done.")]
 
 
+def test_replay_keeps_subagent_text_out_of_the_reply_and_events(tmp_path):
+    async def inner(prompt, options):
+        yield AssistantMessage(content=[TextBlock(text="All read.")], model="opus")
+        yield AssistantMessage(
+            content=[
+                ToolUseBlock(id="child", name="Read", input={"file_path": "rules.pdf"}),
+                TextBlock(text="Round 4 starts."),
+            ],
+            model="sonnet",
+            parent_tool_use_id="agent-call",
+        )
+        yield ResultMessage(
+            subtype="success",
+            duration_ms=1,
+            duration_api_ms=1,
+            is_error=False,
+            num_turns=1,
+            session_id="sid",
+        )
+
+    asyncio.run(_read(recording_stream(tmp_path, "extraction", inner)))
+    [recording] = tmp_path.glob("extraction-*.jsonl")
+    stream = replay_stream(recording)
+    _, subagent, _ = asyncio.run(_read(stream))
+    assert subagent.parent_tool_use_id == "agent-call"
+
+    events = []
+    outcome = asyncio.run(
+        extraction_session(
+            "extract",
+            system_prompt="sys",
+            folder=tmp_path,
+            model="opus",
+            on_event=lambda *event: events.append(event),
+            stream=stream,
+        )
+    )
+
+    assert outcome.reply == "All read."
+    assert events == [("text", "All read."), ("tool_call", "Read rules.pdf")]
+
+
 def test_an_analysis_stream_replays_with_its_unknown_cost(tmp_path):
     events = []
 

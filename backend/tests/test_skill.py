@@ -12,7 +12,13 @@ import pytest
 from claude_agent_sdk import AssistantMessage, ResultError, ResultMessage, TextBlock, ToolUseBlock
 from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
 
-from app.claude import SessionError, SessionExtras, describe, extraction_options, isolated_options
+from app.claude import (
+    SessionError,
+    SessionExtras,
+    describe_tool_call,
+    extraction_options,
+    isolated_options,
+)
 from app.extraction.runs import RunManager
 from app.extraction.skill import (
     PROMPT,
@@ -203,6 +209,7 @@ def test_the_session_starts_from_the_isolated_options(tmp_path):
         "max_budget_usd",
         "env",
         "extra_args",
+        "forward_subagent_text",
     }
     assert options.env == {**isolated.env, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}
 
@@ -211,7 +218,7 @@ def test_the_session_starts_from_the_isolated_options(tmp_path):
     "name, args, text",
     [
         ("Bash", {"command": "x", "description": "Render PDFs"}, "Bash Render PDFs"),
-        ("Bash", {"command": "extract.py check"}, "Bash extract.py check"),
+        ("Bash", {"command": "extract.py check\nmore"}, "Bash $ extract.py check"),
         ("Read", {"file_path": "/runs/r1/work/skill/work/crops/d001/front.png"}, "Read front.png"),
         ("Agent", {"description": "Finish Rounds 4-5", "prompt": "..."}, "Agent Finish Rounds 4-5"),
         ("TodoWrite", {"todos": []}, "TodoWrite"),
@@ -220,7 +227,7 @@ def test_the_session_starts_from_the_isolated_options(tmp_path):
     ],
 )
 def test_a_tool_call_is_described_in_a_few_words(name, args, text):
-    assert describe(ToolUseBlock(id="t1", name=name, input=args)) == text
+    assert describe_tool_call(ToolUseBlock(id="t1", name=name, input=args)) == text
 
 
 EXTRACT = f"{SKILL_LINK}/extract.py"
@@ -487,3 +494,36 @@ def test_skill_version_changes_with_any_file_of_the_skill(tmp_path):
     assert skill_version(copy) == skill_version()
     (copy / "extract.py").write_text((copy / "extract.py").read_text() + "\n")
     assert skill_version(copy) != skill_version()
+
+
+def test_the_session_is_recorded_outside_the_folder_it_works_in(uploaded):
+    stream, _ = fake_session()
+
+    run(uploaded, stream=stream)
+
+    recorded = [json.loads(line) for line in (uploaded.work / "session.jsonl").open()]
+    assert [line["type"] for line in recorded] == ["tool_call", "text"]
+    assert not (uploaded.skill / "session.jsonl").exists()
+
+
+def test_what_the_subagent_says_is_recorded_but_is_not_the_reply(uploaded):
+    async def stream(prompt, options):
+        results = Path(options.cwd) / "results"
+        results.mkdir()
+        for name in ("rules.txt", "components.json"):
+            (results / name).write_text("{}")
+        yield AssistantMessage(content=[TextBlock(text="All read.")], model="opus")
+        yield AssistantMessage(
+            content=[TextBlock(text="Round 4 starts.")], model="sonnet", parent_tool_use_id="t9"
+        )
+        yield result_message(result=None)
+
+    events: list[tuple[str, str]] = []
+
+    done = run(uploaded, events, stream)
+
+    assert session_options(uploaded.skill, "opus").forward_subagent_text
+    assert done.reply == "All read."
+    assert events == [("text", "All read.")]
+    recorded = (uploaded.work / "session.jsonl").read_text()
+    assert "Round 4 starts." in recorded

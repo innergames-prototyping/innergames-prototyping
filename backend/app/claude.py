@@ -42,6 +42,9 @@ ISOLATED_ENV = {
     "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
 }
 
+COMMAND_WORDS = 120
+"""How much of a command without a description the event keeps: its first line, cut here."""
+
 MAX_MESSAGE_BYTES = 2**26
 """Tool results with images are base64 and can be many megabytes; the SDK default is 1 MB."""
 
@@ -144,9 +147,7 @@ def recording_stream(
 
 
 RECORDED_INPUT_CHARACTERS = 500
-"""A recording cuts each text in a tool call's input to this length, so a replay keeps the first
-300 characters of `events.jsonl`. A Bash command over this length without a description gives a
-shorter event on replay than in the session."""
+"""A recording cuts each text in a tool call's input to this length."""
 
 RESULT_FIELDS = (
     # The SDK needs these to build the message again.
@@ -172,7 +173,14 @@ def _recorded(message: Message) -> JsonObject | None:
     if isinstance(message, AssistantMessage):
         blocks = [_recorded_block(block) for block in message.content]
         content = [block for block in blocks if block is not None]
-        return _encoded_object(message, {"content": content, "model": message.model})
+        return _encoded_object(
+            message,
+            {
+                "content": content,
+                "model": message.model,
+                "parent_tool_use_id": message.parent_tool_use_id,
+            },
+        )
     if isinstance(message, ResultMessage):
         fields = {name: _encode(getattr(message, name)) for name in RESULT_FIELDS}
         return _encoded_object(message, fields)
@@ -410,6 +418,8 @@ def extraction_options(system_prompt: str, folder: Path, model: str) -> ClaudeAg
         # tasks are disabled.
         env={**options.env, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"},
         extra_args={"safe-mode": None, "no-chrome": None},
+        # The Logbook needs the subagent's text as well as its tool calls.
+        forward_subagent_text=True,
     )
 
 
@@ -507,23 +517,30 @@ async def _run_session(
 
 
 def _send_blocks(message: AssistantMessage, on_event: SessionEventSink | None) -> str:
-    """Sends the message's tool calls and text blocks as events; returns its last text."""
+    """Sends tool calls and top-level text as events. Returns the last top-level text."""
     text = ""
     for block in message.content:
         if isinstance(block, ToolUseBlock) and on_event:
-            on_event("tool_call", describe(block))
-        elif isinstance(block, TextBlock) and block.text.strip():
+            on_event("tool_call", describe_tool_call(block))
+        elif (
+            isinstance(block, TextBlock)
+            and block.text.strip()
+            and message.parent_tool_use_id is None
+        ):
             text = block.text.strip()
             if on_event:
                 on_event("text", text)
     return text
 
 
-def describe(block: ToolUseBlock) -> str:
-    """A short description of a tool call."""
+def describe_tool_call(block: ToolUseBlock) -> str:
+    """Returns the tool name and a short description for the run and analysis logs."""
     args = block.input
     if block.name == "Bash":
-        return f"Bash {args.get('description') or args.get('command', '')}".strip()
+        if description := args.get("description"):
+            return f"Bash {description}"
+        command = str(args.get("command", "")).strip().split("\n")[0][:COMMAND_WORDS]
+        return f"Bash $ {command}" if command else "Bash"
     # The model writes the input, so a file path is not always a string.
     if isinstance(args.get("file_path"), str):
         return f"{block.name} {Path(args['file_path']).name}"

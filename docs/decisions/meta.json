@@ -18,6 +18,7 @@
     "0013-claude-agent-sdk",
     "0014-reuse-one-extraction-across-runs",
     "0015-one-claude-session-module",
+    "0016-frontend-tools",
     "template"
   ]
 }

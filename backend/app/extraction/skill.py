@@ -14,13 +14,16 @@ to the run's `results/` as `rules.md` and `components.json`.
 import filecmp
 import hashlib
 import shutil
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..claude import SKILL_LINK, MessageStream, SessionOutcome, extraction_session
+from claude_agent_sdk import ClaudeAgentOptions, Message
+
+from ..claude import SKILL_LINK, MessageStream, SessionOutcome, default_stream, extraction_session
 from ..settings import Settings
 from .run_models import EventKind
+from .session_log import SessionLog
 from .workspace import ExtractionError, Workspace
 
 SKILL = Path(__file__).resolve().parents[3] / ".claude" / "skills" / "extract-game-components"
@@ -105,6 +108,17 @@ def skill_changes(workdir: Path) -> list[str]:
     return sorted(walk(filecmp.dircmp(SKILL, workdir / SKILL_LINK, ignore=["__pycache__"])))
 
 
+def _record_session(stream: MessageStream, log: SessionLog) -> MessageStream:
+    """Records the full messages for the Logbook as they reach the session."""
+
+    async def recorded(prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[Message]:
+        async for message in stream(prompt, options):
+            log.add(message)
+            yield message
+
+    return recorded
+
+
 async def run_skill(
     workspace: Workspace,
     settings: Settings,
@@ -121,7 +135,9 @@ async def run_skill(
         folder=workdir,
         model=settings.agent_model,
         on_event=on_event,
-        stream=stream,
+        stream=_record_session(
+            stream or default_stream("extraction"), SessionLog(workspace.session_log)
+        ),
     )
     why = _failure(workdir, outcome)
     if why is not None:

@@ -7,7 +7,7 @@ from dataclasses import fields
 from pathlib import Path
 
 import pytest
-from claude_agent_sdk import ResultMessage
+from claude_agent_sdk import AssistantMessage, ResultMessage, ToolUseBlock
 
 from app.analysis import session
 from app.analysis.kit import kit_version, verify_kit
@@ -237,3 +237,45 @@ def test_kit_version_is_the_one_its_hash_list_names(tmp_path):
 
     assert kit_version(tmp_path) == "v9.1"
     assert kit_version() == "v5.2"
+
+
+def test_a_tool_call_is_logged_in_the_words_of_the_extraction(tmp_path):
+    content = "x = 1\n" * 400
+    calls = [
+        ToolUseBlock(
+            id="t1", name="Bash", input={"command": "ls -la", "description": "List files"}
+        ),
+        ToolUseBlock(
+            id="t2", name="Write", input={"file_path": "/tmp/work/engine.py", "content": content}
+        ),
+        ToolUseBlock(
+            id="t3", name="Bash", input={"command": "cd /tmp/work && python3 - <<'EOF'\nx"}
+        ),
+    ]
+
+    async def stream(prompt, options):
+        yield AssistantMessage(content=calls, model="opus")
+        yield ResultMessage(
+            subtype="success",
+            duration_ms=1,
+            duration_api_ms=1,
+            is_error=False,
+            num_turns=1,
+            session_id="sid",
+            result="RUNLOG: phases=1",
+        )
+
+    seen: list[str] = []
+    asyncio.run(
+        session.run_session(tmp_path, "m", lambda kind, text: seen.append(text), stream=stream)
+    )
+
+    assert seen == [
+        "Bash List files",
+        "Write engine.py",
+        "Bash $ cd /tmp/work && python3 - <<'EOF'",
+    ]
+    logged = [
+        json.loads(line)["text"] for line in (tmp_path / "events.jsonl").read_text().splitlines()
+    ]
+    assert logged == seen
