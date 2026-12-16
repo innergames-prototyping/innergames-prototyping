@@ -64,7 +64,7 @@ def _not_found(run_id: str) -> HTTPException:
 @router.post("", status_code=201)
 async def start_extraction(request: Request, files: list[UploadFile]) -> RunStatus:
     uploads = [(Path(upload.filename or "").name, await upload.read()) for upload in files]
-    if refused := refused_files(uploads):
+    if refused := await asyncio.to_thread(refused_files, uploads):
         raise HTTPException(400, refusal_message(refused))
     try:
         return _runs(request).start(dict(uploads))
@@ -157,7 +157,7 @@ async def start_run(
     is reused, unless `new_extraction` is true."""
     analysis = AnalysisRequest(_designer_json("timings", timings), _designer_json("focus", focus))
     uploads = [(Path(upload.filename or "").name, await upload.read()) for upload in files]
-    if refused := refused_files(uploads):
+    if refused := await asyncio.to_thread(refused_files, uploads):
         raise HTTPException(400, refusal_message(refused))
     try:
         return _runs(request).start(dict(uploads), analysis, verify, new_extraction)
