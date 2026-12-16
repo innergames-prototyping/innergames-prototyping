@@ -56,6 +56,9 @@ a larger image takes gigabytes to convert."""
 MAX_TIFF_PIXELS = 2 * MAX_IMAGE_PIXELS
 """The limit for all pages of a multi-page TIFF together, as every page is held in memory until the
 PDF is written. A 20-page A4 scan at 300 dpi (about 174 megapixels) stays under it."""
+NETPBM_SUFFIXES = (".pbm", ".pgm", ".pnm", ".ppm")
+"""The names of PBM, PGM and PPM images (`IMAGE` in `acceptedFiles.ts`). Their plain form is text,
+so the name says whether a cut one is an image or a text such as "P1 10 20 30"."""
 POSTSCRIPT_STARTS = (b"%!PS", b"\xc5\xd0\xd3\xc6")
 """PostScript and EPS, as text or with the binary header of a DOS EPS."""
 IMAGE_DPI = 300
@@ -92,7 +95,7 @@ class _NotTextError(UnreadableFileError):
 
 
 class _DamagedImageError(UnreadableFileError):
-    """The upload has a whole image header but its pixels fail: an image, not a text."""
+    """The upload has a whole image header but its pixels fail."""
 
 
 def as_pdf(name: str, data: bytes) -> bytes:
@@ -106,13 +109,15 @@ def as_pdf(name: str, data: bytes) -> bytes:
         return data
     if data.startswith(POSTSCRIPT_STARTS):
         raise UnreadableFileError("a PostScript or EPS file; save it as PDF")
-    image_error = None
+    image_error: UnreadableFileError | None = None
     try:
         return _image_pdf(data)
     except UnidentifiedImageError:
         pass
-    except _DamagedImageError:
-        raise
+    except _DamagedImageError as error:
+        if Path(name).suffix.lower() in NETPBM_SUFFIXES:
+            raise
+        image_error = error
     except UnreadableFileError as error:
         image_error = error
     if Path(name).suffix.lower() == ".pdf":
@@ -218,7 +223,6 @@ def _image_pdf(data: bytes) -> bytes:
             # A GIF checks the size of a frame again when it loads it.
             raise _too_large() from error
         except (OSError, ValueError) as error:
-            # A plain PPM is text, but a cut one is an image, not text to read.
             raise _DamagedImageError("the image is damaged") from error
     return _pixels_pdf(pages)
 

@@ -322,11 +322,20 @@ def test_a_text_file_with_the_name_of_another_type_is_read_as_text(name):
     assert page_text(page).strip() == "Shuffle the deck."
 
 
-@pytest.mark.parametrize("text", ["BMW cards are red.", "P1 starts the game."])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "BMW cards are red.",
+        "P1 starts the game.",
+        "P1 10 20 30\nP2 15 25 35",
+        "P1 2 1 Roll the dice.",
+        "P3\n2 2\n255\n255 0 0\n",
+    ],
+)
 def test_a_text_that_starts_like_an_image_is_read_as_text(text):
     (page,) = pages(as_pdf("rules.txt", text.encode()))
 
-    assert page_text(page).strip() == text
+    assert page_text(page).splitlines() == text.splitlines()
 
 
 def test_a_text_file_becomes_pages_with_its_text():

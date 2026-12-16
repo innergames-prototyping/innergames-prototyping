@@ -76,6 +76,9 @@ Success criteria:
    file also when a name or reason holds `; `.
    Check: `tests/test_uploads.py`, `tests/test_api.py`, `acceptedFiles.test.ts`,
    `errorWords.test.ts`, `ImportScreen.test.tsx`.
+9. [x] Task: fix the review of task 8: a cut PBM, PGM or PPM refused only when it is named so,
+   as their plain form is text.
+   Check: `tests/test_uploads.py`.
 
 ## Done
 
