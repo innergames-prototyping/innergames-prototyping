@@ -81,8 +81,8 @@ Success criteria:
 9. [x] Task: fix the review of task 8: a cut PBM, PGM or PPM refused only when it is named so,
    as their plain form is text; room in a name for the longest file name the skill makes; a
    null character in a name refused; a long word kept whole at its hyphens;
-   a word above 1,000 characters split, so no text is lost.
-   Check: `tests/test_uploads.py`, `tests/test_api.py`.
+   a word above 1,000 characters split, so no text is lost; the same empty text on both sides.
+   Check: `tests/test_uploads.py`, `tests/test_api.py`, `acceptedFiles.test.ts`.
 
 ## Done
 
