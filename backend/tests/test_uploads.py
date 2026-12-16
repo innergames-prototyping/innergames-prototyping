@@ -168,15 +168,21 @@ def _never_decoded(image):
 
 
 class _Scan:
-    """The header sizes of a multi-page scan, without any pixels."""
+    """The header sizes of a multi-page scan, without any pixels. It counts the pages it is asked
+    for, as a TIFF reads a page header for each."""
 
     def __init__(self, pages: int, width: int, height: int):
-        self.n_frames = pages
+        self.pages = pages
         self.width = width
         self.height = height
+        self.format = "TIFF"
+        self.highest_seek = 0
 
     def seek(self, index: int) -> None:
-        assert 0 <= index < self.n_frames
+        assert index >= 0
+        self.highest_seek = max(self.highest_seek, index)
+        if index >= self.pages:
+            raise EOFError("no more images in TIFF file")
 
 
 A4_AT_300_DPI = (2480, 3508)
@@ -189,6 +195,25 @@ def test_a_twenty_page_a4_scan_passes_the_size_check():
 def test_a_twenty_one_page_a4_scan_is_refused_by_the_size_check():
     with pytest.raises(UnreadableFileError, match="split it into files of 178 megapixels or less"):
         workspace._check_pixels(_Scan(21, *A4_AT_300_DPI), 21)
+
+
+def test_a_tiff_of_a_hundred_pages_is_accepted():
+    assert len(pages(as_pdf("scan.tif", tiff(*[(1, 1, 1)] * 100)))) == 100
+
+
+def test_a_tiff_of_a_hundred_and_one_pages_is_refused_before_one_is_decoded(monkeypatch):
+    monkeypatch.setattr(workspace, "_on_white", _never_decoded)
+
+    with pytest.raises(UnreadableFileError, match="split it into files of 100 pages or less"):
+        as_pdf("scan.tif", tiff(*[(1, 1, 1)] * 101))
+
+
+def test_the_pages_of_a_tiff_are_counted_only_up_to_one_above_the_limit():
+    scan = _Scan(5000, 1, 1)
+
+    with pytest.raises(UnreadableFileError, match="more than 100 pages"):
+        list(workspace._frames(scan))
+    assert scan.highest_seek == 100
 
 
 def test_the_limit_for_all_tiff_pages_is_twice_the_one_per_page():

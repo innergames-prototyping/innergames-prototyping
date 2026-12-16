@@ -56,6 +56,9 @@ a larger image takes gigabytes to convert."""
 MAX_TIFF_PIXELS = 2 * MAX_IMAGE_PIXELS
 """The limit for all pages of a multi-page TIFF together, as every page is held in memory until the
 PDF is written. A 20-page A4 scan at 300 dpi (about 174 megapixels) stays under it."""
+MAX_TIFF_PAGES = 100
+"""The most pages of a multi-page TIFF: writing the PDF takes time that grows with the square of
+the page count, so 5000 tiny pages in under 1 MB would take minutes."""
 NETPBM_SUFFIXES = (".pbm", ".pgm", ".pnm", ".ppm")
 """The names of PBM, PGM and PPM images (`IMAGE` in `acceptedFiles.ts`). Their plain form is text,
 so the name says whether a cut one is an image or a text such as "P1 10 20 30"."""
@@ -239,16 +242,34 @@ def _image_pdf(data: bytes) -> bytes:
 def _frames(image: Image.Image) -> Iterator[Image.Image]:
     """Each page of a multi-page TIFF, such as a scan, or else the first frame: the frames of an
     animation are not pages. The sizes of all pages are checked before the first is decoded."""
-    count = getattr(image, "n_frames", 1) if image.format == "TIFF" else 1
+    count = _page_count(image) if image.format == "TIFF" else 1
     _check_pixels(image, count)
     for index in range(count):
         image.seek(index)
         yield image
 
 
+def _page_count(image: Image.Image) -> int:
+    """The pages of a TIFF, counted up to one above `MAX_TIFF_PAGES`: `n_frames` reads every page
+    header of a file of thousands."""
+    count = 1
+    while count <= MAX_TIFF_PAGES:
+        try:
+            image.seek(count)
+        except EOFError:
+            break
+        count += 1
+    return count
+
+
 def _check_pixels(image: Image.Image, count: int) -> None:
-    """Refuses a page above the limit per image, or pages above the limit together, from the
-    headers only."""
+    """Refuses more pages than `MAX_TIFF_PAGES`, a page above the limit per image, or pages above
+    the limit together, from the headers only."""
+    if count > MAX_TIFF_PAGES:
+        raise UnreadableFileError(
+            f"the image has more than {MAX_TIFF_PAGES} pages; split it into files of"
+            f" {MAX_TIFF_PAGES} pages or less"
+        )
     total = 0
     for index in range(count):
         image.seek(index)
