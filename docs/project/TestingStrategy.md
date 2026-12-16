@@ -12,7 +12,7 @@ The rules for writing a test are in the [Code Guidelines](CodeGuidelines.md#test
 
 Proposed. The team has not agreed to it yet.
 
-`./scripts/check.sh` runs the tests on your own machine, and CI runs the same script on every pull request. Ruff and mypy check the Python code. `tsc`, ESLint and Prettier check the TypeScript code ([ADR 0016](../decisions/0016-frontend-tools.md)).
+`./scripts/check.sh` runs the tests on your own machine. GitHub runs the same script only on the pull request into `main`, so run `./scripts/check.sh` before you open or update a pull request into `staging`. Ruff and mypy check the Python code. `tsc`, ESLint and Prettier check the TypeScript code ([ADR 0016](../decisions/0016-frontend-tools.md)).
 
 ## Kinds of test
 

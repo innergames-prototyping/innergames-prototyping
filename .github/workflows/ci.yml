@@ -18,6 +18,8 @@ concurrency:
 jobs:
   backend:
     name: Backend checks
+    # To save Actions minutes, pull requests run the tests only when they go into main.
+    if: github.event_name != 'pull_request' || github.base_ref == 'main'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -37,6 +39,7 @@ jobs:
 
   frontend:
     name: Frontend checks
+    if: github.event_name != 'pull_request' || github.base_ref == 'main'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -68,6 +71,7 @@ jobs:
 
   docs-site:
     name: Docs site build
+    if: github.event_name != 'pull_request' || github.base_ref == 'main'
     runs-on: ubuntu-latest
     defaults:
       run:

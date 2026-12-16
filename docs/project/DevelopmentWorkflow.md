@@ -64,6 +64,8 @@ If the plan changes while you build, update the spec in the same branch. The spe
 
 ## 6. Run the checks
 
+Before you open or update a pull request into `staging`, run `./scripts/check.sh`. GitHub runs the tests only on the pull request into `main`.
+
 Before you open a pull request:
 
 - Every task in the spec is ticked and its check passes.
