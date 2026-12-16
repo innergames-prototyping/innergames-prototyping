@@ -295,7 +295,7 @@ The skill and `extract.py` change, and while a run works a file can be half-writ
 - A list in `check.json` this version does not know still gives flags, with the list's name as their type. A folder in `calls/` it does not know is a cost step of its own. Files no reader knows are in `files`.
 - When `groups.json` is missing, the reads still name the designs (`copies` is `null`), and the folders in `items/` still give the pieces.
 
-The response lists only plain files in `work/` and `results/`: no symlinks, no folders whose name starts with a dot (the copy of the skill), no copies of the uploaded PDFs. A path that the session wrote (such as the pictures in `check.json`) is only given when it is such a file. The files endpoint is unchanged.
+The response lists only plain files in `work/` and `results/`: no symlinks, no folders whose name starts with a dot (the copy of the skill), no PDFs of the uploads in `work/skill/` (`board.png` as `board.png.pdf`). A path that the session wrote (such as the pictures in `check.json`) is only given when it is such a file. The files endpoint is unchanged.
 
 ### Votes and states
 

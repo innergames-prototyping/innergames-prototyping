@@ -39,6 +39,16 @@ def test_the_file_list_has_every_file_the_extraction_wrote_and_no_skill_or_uploa
     assert not [path for path in paths if ".claude" in path or path.endswith(".pdf")]
 
 
+def test_the_file_list_leaves_out_the_pdf_made_of_an_uploaded_image(client, run):
+    run.write("input/board.png", b"\x89PNG board", 0)
+    run.write("work/skill/board.png.pdf", b"%PDF-board", 0)
+    run.status(files=["moon.pdf", "board.png"])
+
+    paths = [file["path"] for file in activity(client)["files"]]
+
+    assert "work/skill/board.png.pdf" not in paths
+
+
 def test_each_design_has_its_reads_and_the_votes_where_they_differ(client, run):
     designs = by_id(activity(client)["designs"])
 
