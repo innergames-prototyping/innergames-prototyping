@@ -107,7 +107,7 @@ describe('Import a game', () => {
 
     await addFiles(
       pdf('Rulebook.pdf'),
-      new File(['x'], 'Room cards.docx'),
+      new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00])], 'Room cards.docx'),
       new File(['<html>'], 'Round cards.pdf'),
     );
 

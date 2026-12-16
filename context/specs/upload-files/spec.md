@@ -70,8 +70,9 @@ Success criteria:
    pages of a TIFF together.
    Check: `tests/test_uploads.py`, `acceptedFiles.test.ts`.
 8. [x] Task: fix the third review of #234: names that are no file name or too long, a text of
-   only soft hyphens.
-   Check: `tests/test_uploads.py`, `tests/test_api.py`, `acceptedFiles.test.ts`.
+   only soft hyphens, a text file named `.docx` or `.heic` taken on both sides.
+   Check: `tests/test_uploads.py`, `tests/test_api.py`, `acceptedFiles.test.ts`,
+   `ImportScreen.test.tsx`.
 
 ## Done
 

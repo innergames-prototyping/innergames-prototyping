@@ -313,6 +313,14 @@ def test_an_image_named_pdf_is_read_as_an_image():
     assert rendered(page).size == (600, 300)
 
 
+@pytest.mark.parametrize("name", ["rules.docx", "board.heic"])
+def test_a_text_file_with_the_name_of_another_type_is_read_as_text(name):
+    """`whyRefused` in `acceptedFiles.ts` takes it too: the contents decide."""
+    (page,) = pages(as_pdf(name, b"Shuffle the deck."))
+
+    assert page_text(page).strip() == "Shuffle the deck."
+
+
 @pytest.mark.parametrize("text", ["BMW cards are red.", "P1 starts the game."])
 def test_a_text_that_starts_like_an_image_is_read_as_text(text):
     (page,) = pages(as_pdf("rules.txt", text.encode()))
