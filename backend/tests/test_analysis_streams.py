@@ -300,3 +300,17 @@ def test_a_round_that_reports_less_keeps_the_largest_total(tmp_path):
     status = run_rounds(tmp_path, RoundCosts([3.0, 0.5], exits=[1, 0]), None)
 
     assert status.analysis_cost_usd == 3.0
+
+
+def test_a_round_that_reports_less_after_an_unknown_cost_keeps_the_largest_total(tmp_path):
+    status = run_rounds(tmp_path, RoundCosts([7.0, None, 4.0], exits=[1, 1, 0]), None)
+
+    assert (status.state, status.analysis_repair_rounds) == ("done", 2)
+    assert status.analysis_cost_usd == 7.0
+
+
+def test_the_largest_total_before_checkpoint_b_outlasts_an_unknown_cost_after_it(tmp_path):
+    status = run_rounds(tmp_path, RoundCosts([7.0, None, 4.0], exits=[1, 0]), ["B"])
+
+    assert (status.state, status.analysis_repair_rounds) == ("done", 1)
+    assert status.analysis_cost_usd == 7.0

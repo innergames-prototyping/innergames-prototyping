@@ -50,7 +50,7 @@ Decisions: [0015](../../decisions/0015-one-claude-session-module.md), [0011](../
 
 Choices for this story (1, 2 and 4 change ADR 0015, which this branch updates):
 
-1. Cost over rounds: a resumed session reports its running total (#191), so the analysis cost is the latest reported total. A round that reports less than an earlier round keeps the larger total, as #208 does with `max()`. It is `null` when the latest round reports no cost; a later round that reports a cost makes it known again.
+1. Cost over rounds: a resumed session reports its running total (#191), so the analysis cost is the latest reported total. A round that reports less than an earlier round keeps the larger total, as #208 does with `max()`, also when a round in between reported no cost. It is `null` when the latest round reports no cost; a later round that reports a cost makes it known again.
 2. Model: the caller gives it, as `Settings` has one model per kind.
 3. Later, not in #176: a reader try without a result (timeout, crash) makes the cost of that call unknown, and `cost_usd` in `work/proposal.json` can be `null`. Until then the reader cost stays a `float` in `Answer` and `CostRecord`: a try without a result adds nothing, and a result without a cost counts as 0.
 4. `Answer` and `SessionError` live in `claude.py`. `reader.py` imports them; `claude.py` does not import `reader.py`.
