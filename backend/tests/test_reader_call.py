@@ -8,7 +8,14 @@ import pytest
 from claude_agent_sdk import ClaudeSDKError, ResultError, ResultMessage
 from fake_results import write_results
 
-from app.claude import READER_RETRY, RetryRules, SessionError, reader_call
+from app.claude import (
+    READER_RETRY,
+    RecordingError,
+    RetryRules,
+    SessionError,
+    reader_call,
+    recording_stream,
+)
 from app.extraction.proposal import propose_model
 from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult
@@ -144,6 +151,19 @@ def test_a_call_that_crashed_outside_the_sdk_on_every_try_raises_a_session_error
 
     with pytest.raises(SessionError, match="reader call failed: ValueError: bad recording"):
         ask(stream)
+
+
+def test_an_error_of_the_recording_comes_up_after_one_call(tmp_path):
+    calls = []
+
+    async def answers_a_set(prompt, options):
+        calls.append(prompt)
+        yield result(structured_output={"x": {1, 2}})
+
+    with pytest.raises(RecordingError, match="not JSON serializable"):
+        ask(recording_stream(tmp_path, "reader", answers_a_set))
+
+    assert len(calls) == 1
 
 
 def test_a_try_without_an_answer_in_time_uses_up_a_try():

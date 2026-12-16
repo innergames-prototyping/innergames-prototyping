@@ -13,7 +13,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Literal, TextIO
 
 from claude_agent_sdk import (
     AssistantMessage,
@@ -132,18 +132,37 @@ def recording_stream(
     message whole."""
 
     async def stream(prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[Message]:
-        record_dir.mkdir(parents=True, exist_ok=True)
-        started = datetime.now(UTC).strftime("%Y%m%d-%H%M%S-%f")
-        path = record_dir / f"{kind}-{started}.jsonl"
-        with path.open("a") as file:
+        with _open_recording(record_dir, kind) as file:
             async for message in inner(prompt, options):
-                recorded = _recorded(message)
-                if recorded is not None:
-                    file.write(json.dumps(recorded, ensure_ascii=False) + "\n")
-                    file.flush()
+                _write_recorded(file, message)
                 yield message
 
     return stream
+
+
+class RecordingError(Exception):
+    """The app could not record a stream. Not a session without a result: a reader call is not
+    tried again, and a session does not turn it into a `SessionError`."""
+
+
+def _open_recording(record_dir: Path, kind: SessionKind) -> TextIO:
+    try:
+        record_dir.mkdir(parents=True, exist_ok=True)
+        started = datetime.now(UTC).strftime("%Y%m%d-%H%M%S-%f")
+        return (record_dir / f"{kind}-{started}.jsonl").open("a")
+    except OSError as error:
+        raise RecordingError(f"the recording cannot start: {error}") from error
+
+
+def _write_recorded(file: TextIO, message: Message) -> None:
+    try:
+        recorded = _recorded(message)
+        if recorded is not None:
+            file.write(json.dumps(recorded, ensure_ascii=False) + "\n")
+            file.flush()
+    except Exception as error:
+        # Every error here is the app's own, such as a full disk or an answer JSON cannot hold.
+        raise RecordingError(f"the recording failed: {type(error).__name__}: {error}") from error
 
 
 RECORDED_INPUT_CHARACTERS = 500
@@ -344,6 +363,8 @@ async def reader_call(
         except ClaudeSDKError as sdk_error:
             failures, error = failures + 1, str(sdk_error)
             continue
+        except RecordingError:
+            raise
         except Exception as crash:
             # The stream is the module's seam: a crash from outside the SDK, such as a full disk or
             # a recording that cannot be read, is a try without a result too.
@@ -542,6 +563,8 @@ async def _next_message(messages: AsyncIterator[Message], has_result: bool) -> M
         raise SessionError(f"the session failed: {error}") from error
     except TimeoutError as error:
         raise SessionError("the session failed: it timed out") from error
+    except RecordingError:
+        raise
     except Exception as error:
         # As in `reader_call`: a crash from outside the SDK is a session without a result too.
         raise SessionError(f"the session failed: {type(error).__name__}: {error}") from error
