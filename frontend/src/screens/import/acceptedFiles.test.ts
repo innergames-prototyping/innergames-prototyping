@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { whyRefused } from './acceptedFiles';
+import { PICKER_ACCEPT, whyRefused } from './acceptedFiles';
 
 const pdf = (name: string) => new File(['%PDF-1.7\n'], name);
 const PNG_START = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const EPS = '%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\n';
+const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>';
 const POSTSCRIPT_REFUSED = 'An EPS or PostScript file. Save it as PDF and add it again.';
+const SVG_REFUSED = 'An SVG image. Save it as PNG or PDF and add it again.';
 
 describe('whyRefused', () => {
   it('takes a real PDF, whatever its name', async () => {
@@ -60,5 +62,29 @@ describe('whyRefused', () => {
     expect(await whyRefused(new File([EPS], 'Card.png'))).toBe(POSTSCRIPT_REFUSED);
     const dosEps = new Uint8Array([0xc5, 0xd0, 0xd3, 0xc6, 0, 0, 0, 0]);
     expect(await whyRefused(new File([dosEps], 'Card.eps'))).toBe(POSTSCRIPT_REFUSED);
+  });
+
+  it('refuses an SVG by its contents, whatever its name', async () => {
+    expect(await whyRefused(new File([SVG], 'Card.svg'))).toBe(SVG_REFUSED);
+    expect(await whyRefused(new File([SVG], 'Card.png'))).toBe(SVG_REFUSED);
+    const declared = `<?xml version="1.0"?>\n<!-- drawn by hand -->\n<!DOCTYPE svg>\n${SVG}`;
+    expect(await whyRefused(new File([declared], 'Card.txt'))).toBe(SVG_REFUSED);
+    expect(await whyRefused(new File(['\ufeff  <SVG>\n</SVG>'], 'card'))).toBe(SVG_REFUSED);
+  });
+
+  it('takes a text that mentions svg', async () => {
+    expect(await whyRefused(new File(['Draw each card as an <svg> file.'], 'Rules.txt'))).toBe(
+      undefined,
+    );
+  });
+});
+
+describe('PICKER_ACCEPT', () => {
+  it('offers the image types InnerGames reads, not every image', () => {
+    const offered = PICKER_ACCEPT.split(',');
+    expect(offered).toContain('.png');
+    expect(offered).toContain('.tiff');
+    expect(offered).not.toContain('image/*');
+    expect(offered).not.toContain('.svg');
   });
 });

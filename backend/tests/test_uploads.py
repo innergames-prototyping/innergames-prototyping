@@ -54,6 +54,7 @@ def test_an_unreadable_upload_is_refused_with_the_reason(name, data, reason):
 
 
 EPS = b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\n0 0 moveto 10 10 lineto stroke\n"
+SVG = b'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'
 
 
 def pcx() -> bytes:
@@ -84,6 +85,26 @@ def test_postscript_is_refused_and_never_reaches_ghostscript(monkeypatch, name, 
 def test_an_image_type_the_import_screen_does_not_take_is_refused():
     with pytest.raises(UnreadableFileError, match="not a PDF, an image or a UTF-8 text file"):
         as_pdf("board.pcx", pcx())
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        SVG,
+        b'<?xml version="1.0"?>\n<!-- drawn by hand -->\n<!DOCTYPE svg>\n' + SVG,
+        b"\xef\xbb\xbf  <SVG>\n</SVG>",
+    ],
+)
+def test_an_svg_is_refused_whatever_its_name(data):
+    for name in ("card.svg", "card.txt"):
+        with pytest.raises(UnreadableFileError, match="an SVG image; save it as PNG or PDF"):
+            as_pdf(name, data)
+
+
+def test_a_text_that_mentions_svg_is_read_as_text():
+    (page,) = pages(as_pdf("rules.txt", b"Draw each card as an <svg> file."))
+
+    assert page_text(page).strip() == "Draw each card as an <svg> file."
 
 
 def test_two_uploads_with_the_same_name_are_refused():

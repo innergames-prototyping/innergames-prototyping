@@ -51,6 +51,12 @@ IMAGE_FORMATS = [
 Pillow reads more, such as EPS through Ghostscript; those uploads are refused."""
 POSTSCRIPT_STARTS = (b"%!PS", b"\xc5\xd0\xd3\xc6")
 """PostScript and EPS, as text or with the binary header of a DOS EPS."""
+SVG_START = re.compile(
+    r"\A\s*(?:<\?xml[^>]*>\s*)?(?:<!--.*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s/>]",
+    re.IGNORECASE | re.DOTALL,
+)
+"""An SVG is XML text: read as text, the extraction would read its markup instead of the picture.
+`SVG_START` in `acceptedFiles.ts` is the same."""
 IMAGE_DPI = 300
 """The skill renders pages at 300 dpi, so an image becomes a page it renders at its own size."""
 IMAGE_PAGE_SHRINK_PX = 0.01
@@ -234,6 +240,8 @@ def _plain_text(data: bytes) -> str:
         raise _NotTextError("not a PDF, an image or a UTF-8 text file")
     if not text.strip():
         raise UnreadableFileError("the text file is empty")
+    if SVG_START.match(text):
+        raise UnreadableFileError("an SVG image; save it as PNG or PDF")
     text = text.translate(TEXT_REPLACEMENTS)
     try:
         text.encode("cp1252")
