@@ -1,12 +1,15 @@
 """The runs on disk: one folder per run under `settings.runs_dir/<id>`, with its `run.json` and
 `events.jsonl`."""
 
+import logging
 from datetime import UTC, datetime
 from pathlib import Path
 
 from ..settings import Settings
 from .run_models import RUN_ID, EventKind, RunEvent, RunNotFoundError, RunStatus
 from .workspace import Workspace
+
+log = logging.getLogger(__name__)
 
 
 def now() -> datetime:
@@ -30,7 +33,10 @@ class RunStore:
             # The backend stopped during this run. Nothing runs it now.
             status.state = "interrupted"
             status.finished = status.finished or now()
-            (self._folder(run_id) / "run.json").write_text(status.model_dump_json(indent=1))
+            try:
+                path.write_text(status.model_dump_json(indent=1))
+            except OSError as error:
+                log.warning("cannot mark run %s as interrupted: %s", run_id, error)
         return status
 
     def list_runs(self) -> list[RunStatus]:
