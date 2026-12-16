@@ -55,12 +55,6 @@ MAX_IMAGE_PIXELS = 89_478_485
 a larger image takes gigabytes to convert."""
 POSTSCRIPT_STARTS = (b"%!PS", b"\xc5\xd0\xd3\xc6")
 """PostScript and EPS, as text or with the binary header of a DOS EPS."""
-SVG_START = re.compile(
-    r"\A\s*(?:<\?xml[^>]*>\s*)?(?:<!--.*?-->\s*|<!DOCTYPE[^>]*>\s*)*<svg[\s/>]",
-    re.IGNORECASE | re.DOTALL,
-)
-"""An SVG is XML text: read as text, the extraction would read its markup instead of the picture.
-`SVG_START` in `acceptedFiles.ts` is the same."""
 IMAGE_DPI = 300
 """The skill renders pages at 300 dpi, so an image becomes a page it renders at its own size."""
 IMAGE_PAGE_SHRINK_PX = 0.01
@@ -274,7 +268,7 @@ def _plain_text(data: bytes) -> str:
         raise _NotTextError("not a PDF, an image or a UTF-8 text file")
     if not text.strip():
         raise UnreadableFileError("the text file is empty")
-    if SVG_START.match(text):
+    if _is_svg(text):
         raise UnreadableFileError("an SVG image; save it as PNG or PDF")
     text = text.translate(TEXT_REPLACEMENTS)
     try:
@@ -285,6 +279,41 @@ def _plain_text(data: bytes) -> str:
     if control := CONTROL_CHARACTERS.search(text):
         raise _lacking_character(control.group())
     return text
+
+
+def _is_svg(text: str) -> bool:
+    """Whether `text` is an SVG: an `<svg` tag after only whitespace, an XML declaration, comments
+    and a doctype. An SVG is XML text: read as text, the extraction would read its markup instead
+    of the picture. `isSvg` in `acceptedFiles.ts` is the same.
+
+    A scan, not a regular expression: one with a comment in a repeated group backtracks
+    exponentially on a text of many comments, and an upload could hang the check."""
+    position = _skip_space(text, 0)
+    if text[position : position + 5].lower() == "<?xml":
+        position = _skip_space(text, _after(text, ">", position))
+    while position < len(text):
+        if text.startswith("<!--", position):
+            position = _skip_space(text, _after(text, "-->", position + 4))
+        elif text[position : position + 9].lower() == "<!doctype":
+            position = _skip_space(text, _after(text, ">", position))
+        else:
+            break
+    if text[position : position + 4].lower() != "<svg":
+        return False
+    following = text[position + 4 : position + 5]
+    return following in ("/", ">") or following.isspace()
+
+
+def _skip_space(text: str, position: int) -> int:
+    while position < len(text) and text[position].isspace():
+        position += 1
+    return position
+
+
+def _after(text: str, end: str, position: int) -> int:
+    """The position after the next `end`, or the end of `text` when there is none."""
+    found = text.find(end, position)
+    return len(text) if found == -1 else found + len(end)
 
 
 def _lacking_character(character: str) -> UnreadableFileError:

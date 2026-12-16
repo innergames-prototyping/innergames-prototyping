@@ -1,6 +1,7 @@
 import io
 import random
 import re
+import time
 
 import pypdfium2 as pdfium
 import pytest
@@ -100,6 +101,17 @@ def test_an_svg_is_refused_whatever_its_name(data):
     for name in ("card.svg", "card.txt"):
         with pytest.raises(UnreadableFileError, match="an SVG image; save it as PNG or PDF"):
             as_pdf(name, data)
+
+
+def test_a_text_of_many_comments_is_checked_for_svg_in_linear_time():
+    # A regular expression with a comment in a repeated group took over 30 s on this text.
+    comments = b" " + b"<!---->" * 28
+    started = time.perf_counter()
+
+    assert as_pdf("rules.txt", comments).startswith(b"%PDF-")
+    with pytest.raises(UnreadableFileError, match="an SVG image"):
+        as_pdf("card.txt", comments + SVG)
+    assert time.perf_counter() - started < 1
 
 
 def test_a_text_that_mentions_svg_is_read_as_text():

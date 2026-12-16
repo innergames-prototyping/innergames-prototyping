@@ -72,6 +72,16 @@ describe('whyRefused', () => {
     expect(await whyRefused(new File(['\ufeff  <SVG>\n</SVG>'], 'card'))).toBe(SVG_REFUSED);
   });
 
+  it('checks a text of many comments for SVG in linear time', async () => {
+    // A regular expression with a comment in a repeated group took over 10 s on this text.
+    const comments = ` ${'<!---->'.repeat(30)}`;
+    const started = performance.now();
+
+    expect(await whyRefused(new File([comments], 'Rules.txt'))).toBe(undefined);
+    expect(await whyRefused(new File([comments + SVG], 'Card.txt'))).toBe(SVG_REFUSED);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it('takes a text that mentions svg', async () => {
     expect(await whyRefused(new File(['Draw each card as an <svg> file.'], 'Rules.txt'))).toBe(
       undefined,
