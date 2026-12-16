@@ -64,7 +64,7 @@ If the plan changes while you build, update the spec in the same branch. The spe
 
 ## 6. Run the checks
 
-Before you open or update a pull request into `staging`, run `./scripts/check.sh`. GitHub runs the tests only on the pull request into `main` and after each push to `staging` and `main`.
+Before you open or update a pull request into `staging`, run `./scripts/check.sh`. When `docs/` or `docs-site/` changed, also run `npm run build` in `docs-site/` (after `npm ci`), because `check.sh` does not build the docs site. GitHub runs the tests only on the pull request into `main` and after each push to `staging` and `main`.
 
 Before you open a pull request:
 
