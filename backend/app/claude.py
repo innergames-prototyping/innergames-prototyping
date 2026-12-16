@@ -147,7 +147,8 @@ def recording_stream(
 
 
 RECORDED_INPUT_CHARACTERS = 500
-"""A recording cuts each text in a tool call's input to this length."""
+"""A recording cuts each text in a tool call's input to this length, unless the cut changes the
+short description the module makes of the call."""
 
 RESULT_FIELDS = (
     # The SDK needs these to build the message again.
@@ -191,9 +192,18 @@ def _recorded_block(block: object) -> JsonObject | None:
     if isinstance(block, TextBlock):
         return _encoded_object(block, {"text": block.text})
     if isinstance(block, ToolUseBlock):
-        tool_input = _encode(_cut_texts(block.input))
+        tool_input = _encode(_recorded_input(block))
         return _encoded_object(block, {"id": block.id, "name": block.name, "input": tool_input})
     return None
+
+
+def _recorded_input(block: ToolUseBlock) -> dict[str, object]:
+    """The tool input with its texts cut, or the whole input when the cut would change what the
+    module reads of it, such as a command after 500 spaces or a long description."""
+    cut = {key: _cut_texts(value) for key, value in block.input.items()}
+    if describe_tool_call(replace(block, input=cut)) != describe_tool_call(block):
+        return block.input
+    return cut
 
 
 def _cut_texts(value: object) -> object:
