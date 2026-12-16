@@ -71,8 +71,8 @@ the target playtime:
 - **Target playtime:** only a playing time the rules state. Record it per player count in
   `run_manifest.json → config` (`target_min`, and `tolerance_pct` only if the rules give one),
   and quote in D5 where the rules state it. A target is one number of minutes, compared with
-  play time only (`target_basis` is `play`). If the rules state a range, the target is its upper
-  end. If the rules state no playing time, there is no target: `target_min` stays empty (`{}`),
+  play time only (`target_basis` is `play`). If the rules state a range, the target is its middle,
+  per player count (30-60 minutes gives 45). If the rules state no playing time, there is no target: `target_min` stays empty (`{}`),
   and every share and verdict that compares with a target is `null` (a share inside its object,
   as `00b_output_contract.md` §5 shows).
 
