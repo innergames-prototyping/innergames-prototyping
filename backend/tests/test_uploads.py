@@ -222,6 +222,7 @@ def test_two_uploads_that_become_the_same_pdf_are_refused():
         ("", "it has no file name; give it one"),
         (".", "it has no file name; give it one"),
         ("..", "it has no file name; give it one"),
+        ("a\0b.txt", "its name has a null character; rename it"),
         ("x" * 251 + ".txt", "its name is too long; give it a shorter name"),
         ("x" * 221 + ".txt", "its name is too long; give it a shorter name"),
         ("é" * 112 + ".txt", "its name is too long; give it a shorter name"),

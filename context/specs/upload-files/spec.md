@@ -9,12 +9,12 @@ Status: draft
 - Behaviour: a designer uploads PDFs, images and plain-text files in one go. The extraction reads
   each image as a page and each text file as pages of text. A file it can't read is refused before
   the run starts, with its name and the reason: a damaged or password-protected PDF, a damaged
-  image, an image above 89 megapixels, a multi-page TIFF above 178 megapixels in all, a
-  PostScript or EPS file, an SVG, a text file that is empty (also when it holds only spaces and
-  soft hyphens) or isn't UTF-8, a name that is no file name (`.`, `..`) or that is too long for the
-  files the skill makes from it (above 224 bytes of UTF-8 without `.pdf`), or any other kind of
-  file. The contents decide the type, not the name. Two uploads with the same name, or that become the same PDF for the skill
-  (`board.png` and `board.png.pdf`), are refused, so neither is lost.
+  image, an image above 89 megapixels, a multi-page TIFF above 178 megapixels in all, a PostScript
+  or EPS file, an SVG, a text file that is empty (also when it holds only spaces and soft hyphens)
+  or isn't UTF-8, a name that is no file name (`.`, `..`, a null character) or that is too long for
+  the files the skill makes from it (above 224 bytes of UTF-8 without `.pdf`), or any other kind of
+  file. The contents decide the type, not the name. Two uploads with the same name, or that become
+  the same PDF for the skill (`board.png` and `board.png.pdf`), are refused, so neither is lost.
 - Out of scope: other text encodings, and text in scripts outside Windows-1252 or with control
   characters (refused with the character named). A non-breaking space becomes a space and a soft
   hyphen is left out, as the PDF font draws both wrong.
@@ -77,8 +77,9 @@ Success criteria:
    Check: `tests/test_uploads.py`, `tests/test_api.py`, `acceptedFiles.test.ts`,
    `errorWords.test.ts`, `ImportScreen.test.tsx`.
 9. [x] Task: fix the review of task 8: a cut PBM, PGM or PPM refused only when it is named so,
-   as their plain form is text; room in a name for the longest file name the skill makes.
-   Check: `tests/test_uploads.py`.
+   as their plain form is text; room in a name for the longest file name the skill makes; a
+   null character in a name refused.
+   Check: `tests/test_uploads.py`, `tests/test_api.py`.
 
 ## Done
 

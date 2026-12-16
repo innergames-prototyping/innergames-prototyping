@@ -162,6 +162,8 @@ def _name_problem(name: str) -> str | None:
     """Why `name` cannot be a file in `input/` and in the skill's folder, or None when it can."""
     if name in ("", ".", ".."):
         return "it has no file name; give it one"
+    if "\0" in name:
+        return "its name has a null character; rename it"
     if len(Path(skill_file_name(name)).stem.encode()) > MAX_STEM_BYTES:
         return "its name is too long; give it a shorter name"
     return None

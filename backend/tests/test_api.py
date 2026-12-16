@@ -71,6 +71,23 @@ def test_an_upload_without_a_usable_name_is_refused_and_nothing_starts(client, n
     assert client.get("/api/v1/runs").json() == []
 
 
+def test_an_upload_with_a_null_character_in_its_name_is_refused_and_nothing_starts(client):
+    body = (
+        b'--XyZ\r\nContent-Disposition: form-data; name="files"; filename="a\x00b.txt"\r\n'
+        b"Content-Type: text/plain\r\n\r\nRoll the dice.\r\n--XyZ--\r\n"
+    )
+
+    response = client.post(
+        "/api/v1/runs",
+        content=body,
+        headers={"content-type": "multipart/form-data; boundary=XyZ"},
+    )
+
+    assert response.status_code == 400
+    assert "its name has a null character" in response.json()["detail"]
+    assert client.get("/api/v1/runs").json() == []
+
+
 def test_password_protected_pdf_is_refused(client):
     response = client.post(
         "/api/v1/extractions", files=[("files", ("rules.pdf", PASSWORD_PROTECTED))]
