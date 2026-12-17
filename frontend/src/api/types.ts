@@ -29,7 +29,7 @@ export type MissingNumbersResult = Schemas['MissingNumbersResult'];
 
 /**
  * What a person sends at checkpoint B. The backend reads this body itself, so its OpenAPI
- * description does not have it: `CheckpointBBody` in `backend/app/extraction/api.py`.
+ * description does not have it: `CheckpointBBody` in `backend/app/run/api.py`.
  */
 export type CheckpointBSteering = {
   /** The kit's format: `analysis-pipeline/templates/01_timings.template.json`. */

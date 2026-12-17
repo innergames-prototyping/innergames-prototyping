@@ -45,6 +45,6 @@ The backend finds the source run itself and reuses its extraction without asking
 ## Sources
 
 - Issue #159 (this decision), #133 (`source_run`), #143 and PR #153 (versions in each run), #146 (backlog after the demo), #20 (the earlier cache idea).
-- `backend/app/extraction/runs.py` (`start_analysis`, steering at checkpoint A) and `backend/app/extraction/run_store.py`.
+- `backend/app/run/runs.py` (`start_analysis`, steering at checkpoint A) and `backend/app/run/run_store.py`.
 
 The short version for agents is [`context/decisions/0014-reuse-one-extraction-across-runs.md`](https://github.com/innergames-prototyping/innergames-prototyping/blob/staging/context/decisions/0014-reuse-one-extraction-across-runs.md).
