@@ -18,7 +18,7 @@ main.py  ->  run/  ->  extraction/, analysis/  ->  shared modules
 
 | Part | What it holds | May import |
 | --- | --- | --- |
-| `run/` | Run API, `RunManager`, `RunPhases`, `RunStore`, replay, result models, cost sum, work files; later the Supervisor (#148) | `extraction/`, `analysis/`, shared modules |
+| `run/` | Run API, `RunManager`, `RunSteps`, run store, replay, result models, cost sum, work files; later the Supervisor (#148) | `extraction/`, `analysis/`, shared modules |
 | `extraction/` | Skill session, game model proposal, components file model | Shared modules |
 | `analysis/` | Analysis kit, analysis session | Shared modules |
 | Shared modules | `claude.py`, `settings.py`, `json_types.py`, `workspace.py`, `events.py` (`EventKind`), `guard.py` (the guard of every session), `reader.py` (the reader, ADR 0015) | Other shared modules |

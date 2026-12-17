@@ -95,29 +95,29 @@ def test_second_start_while_running_is_refused(settings):
 
 
 def test_run_whose_status_cannot_be_saved_still_frees_the_slot(settings):
-    manager = RunManager(settings, reader(), good_skill)
-    save = manager._save
     is_disk_full = False
+    should_fill_the_disk = True
+
+    async def skill_that_fills_the_disk_once(ws, settings, on_event):
+        nonlocal is_disk_full
+        is_disk_full = should_fill_the_disk
+        return SkillResult("ok", 0, is_error=False)
+
+    manager = RunManager(settings, reader(), skill_that_fills_the_disk_once)
+    save = manager._save
 
     def save_or_fail(workspace, status):
         if is_disk_full:
             raise OSError("No space left on device")
         save(workspace, status)
 
-    async def skill_that_fills_the_disk(ws, settings, on_event):
-        nonlocal is_disk_full
-        is_disk_full = True
-        return SkillResult("ok", 0, is_error=False)
-
     async def scenario():
-        nonlocal is_disk_full
-        manager.skill = skill_that_fills_the_disk
+        nonlocal is_disk_full, should_fill_the_disk
         manager._save = save_or_fail
         manager.start({"a.png": b"x"})
         await manager.wait()
         assert isinstance(manager._task.exception(), OSError)
-        is_disk_full = False
-        manager.skill = good_skill
+        is_disk_full = should_fill_the_disk = False
         run_id = manager.start({"b.png": b"x"}).id
         await manager.wait()
         return manager.get(run_id)
