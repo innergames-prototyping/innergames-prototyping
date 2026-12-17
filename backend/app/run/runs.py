@@ -2,7 +2,7 @@
 
     <run>/run.json       the `RunStatus`, saved on every change
     <run>/events.jsonl   one `RunEvent` per line, of a kind in `EventKind`
-    <run>/input/ work/ results/   see `workspace.py`
+    <run>/input/ work/ results/ analysis/   see `workspace.py`
 
 A run does the extraction flow: the skill session (`skill.py`), then `propose_model` when the
 session made `results/components.json`. When asked, the analysis follows in `<run>/analysis/`, or
@@ -23,10 +23,14 @@ import shutil
 from collections.abc import Iterator
 from functools import partial
 from pathlib import Path
+from typing import TypedDict
+
+from pydantic import TypeAdapter
 
 from ..analysis.kit import UPSTREAM, AnalysisError, check_designer_numbers, kit_version
 from ..analysis.session import Steering, check_steering
 from ..extraction.skill import EventSink, skill_version
+from ..json_types import JsonObject
 from ..workspace import ExtractionError, Workspace, save_json
 from .reuse import REUSED_FILES, extraction_key, find_source_run, run_key
 from .run_models import (
@@ -39,19 +43,28 @@ from .run_models import (
 )
 from .run_phases import RunPhases
 from .run_store import EventLog, now
-from .work_files import load_analysis_request
 
 log = logging.getLogger(__name__)
-
-REQUEST_FILE = "analysis_request.json"
 
 
 def _new_id() -> str:
     return f"{now():%Y%m%d-%H%M%S}-{secrets.token_hex(2)}"
 
 
+class _RequestFile(TypedDict, total=False):
+    """`<run>/analysis_request.json`: the designer numbers of a run that has an analysis."""
+
+    timings: JsonObject | None
+    focus: JsonObject | None
+
+
+_REQUEST_FILE = TypeAdapter(_RequestFile)
+
+
 def _load_request(workspace: Workspace) -> AnalysisRequest:
-    request = load_analysis_request(workspace.root / REQUEST_FILE)
+    """The designer numbers saved for a run's analysis; none when the file does not exist."""
+    path = workspace.request_file
+    request = _REQUEST_FILE.validate_python(json.loads(path.read_text())) if path.exists() else {}
     return AnalysisRequest(request.get("timings"), request.get("focus"))
 
 
@@ -71,9 +84,9 @@ def _replace_results(workspace: Workspace, steering: CheckpointASteering | None)
                 raise ValueError
         except ValueError as error:
             raise AnalysisError("rules.md must be text and not empty") from error
-        (workspace.results / "rules.md").write_bytes(steering.rules)
+        workspace.rules.write_bytes(steering.rules)
     if steering.components is not None:
-        (workspace.results / "components.json").write_bytes(steering.components)
+        workspace.components.write_bytes(steering.components)
     return True
 
 
@@ -124,7 +137,7 @@ class RunManager(RunPhases):
     def _find_source(self, key: str) -> RunStatus | None:
         """The source run for `key`, also among the runs saved before keys were recorded."""
         return find_source_run(
-            self._readable_runs(), key, lambda run: run_key(run, Workspace(self._folder(run.id)))
+            self._readable_runs(), key, lambda run: run_key(run, self._folder(run.id))
         )
 
     def _readable_runs(self) -> Iterator[RunStatus]:
@@ -196,7 +209,7 @@ class RunManager(RunPhases):
         if status.state != "waiting":
             raise RunNotWaitingError(f"run {run_id} is {status.state}")
         self._check_free()
-        workspace = Workspace(self._folder(run_id))
+        workspace = self._folder(run_id)
         checkpoint: Checkpoint = "A" if status.checkpoint == "A" else "B"
         if checkpoint == "A":
             if isinstance(steering, Steering):
@@ -210,7 +223,7 @@ class RunManager(RunPhases):
             if isinstance(steering, CheckpointASteering):
                 raise AnalysisError("checkpoint B takes numbers, answers or a note, not files")
             steering = steering or Steering()
-            check_steering(workspace.root / "analysis", steering)
+            check_steering(workspace.analysis, steering)
             resume = partial(self._resume_analysis, workspace, status, steering)
         # After a restart the settings can differ from those the run started with.
         status.analysis_model = self.settings.analysis_model
@@ -231,7 +244,7 @@ class RunManager(RunPhases):
     ) -> None:
         if analysis:
             save_json(
-                workspace.root / REQUEST_FILE,
+                workspace.request_file,
                 {"timings": analysis.timings, "focus": analysis.focus},
             )
         self._save(workspace, status)
@@ -246,9 +259,7 @@ class RunManager(RunPhases):
                 if status.state != "running" or not analysis:
                     return
                 if "A" in status.verify:
-                    self._wait(
-                        workspace, status, "A", ["results/rules.md", "results/components.json"]
-                    )
+                    self._wait(workspace, status, "A", [Workspace.RULES, Workspace.COMPONENTS])
                     on_event("checkpoint_reached", "A")
                     return
             if analysis:
@@ -266,9 +277,9 @@ class RunManager(RunPhases):
         if status.state == "waiting":
             status.state, status.checkpoint, status.checkpoint_files = "cancelled", None, []
             status.finished = now()
-            workspace = Workspace(self._folder(run_id))
+            workspace = self._folder(run_id)
             self._save(workspace, status)
-            EventLog(workspace.root / "events.jsonl").add("run_cancelled", "cancelled")
+            EventLog(workspace.events_file).add("run_cancelled", "cancelled")
         elif self._active_id == run_id and self._task is not None:
             self._task.cancel()
         return status

@@ -3,18 +3,21 @@
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import PurePosixPath
 
 from pydantic import ValidationError
 
 from ...extraction.session_log import SessionLine
 from ...json_types import JsonObject
+from ...workspace import Workspace
 from ..run_models import RunEvent
 from .clock import Clock
 from .folder import RunFolder
 from .parts import MissingSourceError, Skipped
 
-RECORDING = "work/session.jsonl"
-FAILURE_NOTE = "work/session.failed"
+RECORDING = Workspace.SESSION_LOG
+FAILURE_NOTE = str(PurePosixPath(RECORDING).with_suffix(".failed"))
+"""Where `SessionLog.failure_note` is."""
 """Written by `SessionLog` when it could not record a message: the recording misses lines."""
 
 
@@ -38,7 +41,7 @@ def recorded(folder: RunFolder, skipped: Skipped) -> list[Step]:
     """The steps in the recording, up to the moment shown."""
     file = folder.files.get(RECORDING)
     if file is None:
-        raise MissingSourceError("no work/session.jsonl")
+        raise MissingSourceError(f"no {RECORDING}")
     steps: list[Step] = []
     calls: dict[str, Step] = {}
     lines = folder.text_of(file).splitlines()

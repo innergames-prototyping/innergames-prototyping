@@ -10,12 +10,11 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..extraction.components_file import ComponentsFile
+from ..workspace import Workspace
 from .headline_file import DesignerQuestion, Headline, ScaleFactors
 
-ANALYSIS_OUT = "analysis/out"
-HEADLINE_FILE = f"{ANALYSIS_OUT}/headline.json"
-DURATION_TABLE_FILE = f"{ANALYSIS_OUT}/D03_duration_table.json"
-COMPONENTS_FILE = "results/components.json"
+HEADLINE_FILE = "headline.json"
+DURATION_TABLE_FILE = "D03_duration_table.json"
 
 
 class ResultNotReadyError(Exception):
@@ -106,26 +105,30 @@ def _read[M: BaseModel](path: Path, model: type[M]) -> M:
 
 def headline(run_id: str, run_folder: Path) -> HeadlineResult:
     """`headline.json`. Raises the errors of `_read`."""
-    return HeadlineResult(run_id=run_id, headline=_read(run_folder / HEADLINE_FILE, Headline))
+    return HeadlineResult(
+        run_id=run_id, headline=_read(Workspace(run_folder).analysis_out / HEADLINE_FILE, Headline)
+    )
 
 
 def components(run_id: str, run_folder: Path) -> ComponentsResult:
     """`results/components.json`. Raises the errors of `_read`."""
     return ComponentsResult(
-        run_id=run_id, components=_read(run_folder / COMPONENTS_FILE, ComponentsFile)
+        run_id=run_id, components=_read(Workspace(run_folder).components, ComponentsFile)
     )
 
 
 def designer_questions(run_id: str, run_folder: Path) -> DesignerQuestionsResult:
     """The designer questions in `headline.json`. Raises the errors of `_read`."""
-    questions = _read(run_folder / HEADLINE_FILE, Headline).designer_questions
+    questions = _read(
+        Workspace(run_folder).analysis_out / HEADLINE_FILE, Headline
+    ).designer_questions
     return DesignerQuestionsResult(run_id=run_id, questions=questions)
 
 
 def missing_numbers(run_id: str, run_folder: Path) -> MissingNumbersResult:
     """The rows of `D03_duration_table.json` no designer number gave. Raises the errors of
     `_read`."""
-    table = _read(run_folder / DURATION_TABLE_FILE, DurationTable)
+    table = _read(Workspace(run_folder).analysis_out / DURATION_TABLE_FILE, DurationTable)
     return MissingNumbersResult(
         run_id=run_id,
         rows=[row for row in table.rows if row.value_source != "provided"],

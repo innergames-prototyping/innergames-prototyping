@@ -78,7 +78,7 @@ async def run_propose(args: argparse.Namespace, settings: Settings) -> None:
 
 async def propose_and_print(workspace: Workspace, reader: ClaudeReader) -> None:
     model = await propose_model(workspace, reader)
-    path = workspace.rel(workspace.results / "game_model_v1.json")
+    path = workspace.rel(workspace.game_model)
     print(
         f"game model saved: {len(model.action_kinds)} action kinds, "
         f"{len(model.variables)} variables ({path})"

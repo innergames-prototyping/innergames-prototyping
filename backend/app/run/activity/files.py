@@ -2,12 +2,12 @@
 
 from pydantic import BaseModel
 
-from ...workspace import skill_file_name
+from ...workspace import Workspace, skill_file_name
 from .folder import SKILL, RunFolder
 from .models import FileEntry, ResultFile
 from .parts import MissingSourceError, Skipped
 
-DELIVERED = ("results/components.json", "results/rules.md")
+DELIVERED = (Workspace.COMPONENTS, Workspace.RULES)
 
 
 class Piece(BaseModel):

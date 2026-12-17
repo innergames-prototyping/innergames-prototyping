@@ -25,8 +25,8 @@ from ...workspace import Workspace
 from .clock import Clock
 from .parts import MissingSourceError, Skipped
 
-SKILL = "work/skill/"
-WORK = SKILL + "work/"
+SKILL = f"{Workspace.SKILL}/"
+WORK = f"{Workspace.SKILL_WORK}/"
 """What the script writes, in the run folder."""
 LAYOUT = (
     "items.json",
@@ -38,7 +38,7 @@ LAYOUT = (
     "rules/regions.json",
 )
 REGION_PICTURES = "rules/region_"
-GROWING = ("work/session.jsonl",)
+GROWING = (Workspace.SESSION_LOG,)
 """Files that grow line by line, each line with its own time: there from the start."""
 
 

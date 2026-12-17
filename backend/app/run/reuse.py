@@ -42,7 +42,7 @@ def run_key(run: RunStatus, workspace: Workspace) -> str | None:
 def _has_finished_extraction(run: RunStatus) -> bool:
     """The extraction ended with its results and the run went past checkpoint A, if it had one.
     How the analysis ended does not matter."""
-    if not {f"results/{name}" for name in REUSED_FILES} <= set(run.results):
+    if not {f"{Workspace.RESULTS}/{name}" for name in REUSED_FILES} <= set(run.results):
         return False
     if run.source_run is not None:
         # A run that reused is only a source run for the files a person corrected at A.

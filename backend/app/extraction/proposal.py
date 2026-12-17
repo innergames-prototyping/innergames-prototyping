@@ -47,10 +47,9 @@ Answer again and fix this.
 
 async def propose_model(workspace: Workspace, reader: Reader) -> GameModel:
     """Reads the rules, saves `results/game_model_v1.json` and `work/proposal.json`."""
-    rules_path = workspace.results / "rules.md"
-    components_path = workspace.results / "components.json"
+    rules_path, components_path = workspace.rules, workspace.components
     if not rules_path.exists() or not components_path.exists():
-        raise ExtractionError("results/rules.md and results/components.json are needed first")
+        raise ExtractionError(f"{Workspace.RULES} and {Workspace.COMPONENTS} are needed first")
     rules = rules_path.read_text()
     components = ComponentsFile.model_validate_json(components_path.read_text())
 
@@ -62,8 +61,8 @@ async def propose_model(workspace: Workspace, reader: Reader) -> GameModel:
         action_kinds=proposal.action_kinds,
         variables=proposal.variables,
     )
-    save_json(workspace.results / "game_model_v1.json", model.model_dump(mode="json"))
-    save_json(workspace.work / "proposal.json", {"cost_usd": cost, "model": reader.model})
+    save_json(workspace.game_model, model.model_dump(mode="json"))
+    save_json(workspace.proposal, {"cost_usd": cost, "model": reader.model})
     return model
 
 
