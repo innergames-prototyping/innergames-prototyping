@@ -1,0 +1,31 @@
+name: Task or feature
+description: A piece of work for the team
+labels: ["needs-triage"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What this issue achieves and why, in a few sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Results that someone can check, one per line.
+      value: |
+        - [ ]
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: What this issue does not do.
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        Every task follows the [definition of done](https://github.com/innergames-prototyping/innergames-prototyping/blob/staging/docs/project/DefinitionOfDone.md).
