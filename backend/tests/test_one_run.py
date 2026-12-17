@@ -29,7 +29,7 @@ def analyser(calls, validator=0, is_error=False):
     return analyse
 
 
-def manager(tmp_path, analyse):
+def manager(tmp_path, analyse, skill=skill):
     settings = Settings(tmp_path / "data", "a", "r")
     return RunManager(settings, RecordedReader(lambda *_: PROPOSAL), skill, analyse=analyse)
 
@@ -86,8 +86,7 @@ def test_analysis_alone_needs_extraction_results(tmp_path):
     async def empty(ws, settings, on_event):
         return SkillResult("Nothing.", 0, is_error=False)
 
-    runs = manager(tmp_path, analyser([]))
-    runs.skill = empty
+    runs = manager(tmp_path, analyser([]), empty)
     first = run(runs, lambda: runs.start({"a.png": b"x"}))
     with pytest.raises(AnalysisError, match="rules.md"):
         runs.start_analysis(first.id, AnalysisRequest())

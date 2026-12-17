@@ -13,7 +13,7 @@ The backend in `backend/app/` has four parts: `run/`, `extraction/`, `analysis/`
 
 ## Rules
 
-- `run/`: the Run API, `RunManager`, `RunPhases`, `RunStore`, replay, the result models, the cost sum and the work files. The Supervisor (#148, ADR 0008) goes here.
+- `run/`: the Run API, `RunManager`, `RunSteps`, the run store, replay, the result models, the cost sum and the work files. The Supervisor (#148, ADR 0008) goes here.
 - `extraction/`: the skill session, the game model proposal and the components file model.
 - `analysis/`: the analysis kit and the analysis session.
 - Shared modules at the top of `app/`: `claude.py`, `settings.py`, `json_types.py`, `workspace.py` (`Workspace`, `ExtractionError`, `save_json`, `refused_files`), `events.py` (`EventKind`), `guard.py` (the `PreToolUse` guard of every session) and `reader.py` (the reader, ADR 0015).

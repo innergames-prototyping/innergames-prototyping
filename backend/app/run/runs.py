@@ -1,97 +1,101 @@
-"""Extraction runs: one run is one folder under `settings.runs_dir/<id>`.
+"""The Run module. One run is one folder under `settings.runs_dir/<id>` (see `workspace.py`), with
+its `RunStatus` in `run.json` and its `RunEvent`s in `events.jsonl`.
 
-    <run>/run.json       the `RunStatus`, saved on every change
-    <run>/events.jsonl   one `RunEvent` per line, of a kind in `EventKind`
-    <run>/input/ work/ results/ analysis/   see `workspace.py`
-
-A run does the extraction flow: the skill session (`skill.py`), then `propose_model` when the
-session made `results/components.json`. When asked, the analysis follows in `<run>/analysis/`, or
-starts alone on a copy of an earlier run's results. A run with an analysis on PDFs that a source
-run already extracted copies that extraction instead (`reuse.py`). A run can wait at checkpoint A
-(after extraction) or B (before the simulation). A waiting run frees the slot and survives a
-restart. One run at a time: the machine is busy with reader calls during a run.
-
-This module starts, continues and cancels runs. The data of a run is in `run_models.py`, reading
-and saving runs on disk in `run_store.py`, and the phases of a running run in `run_phases.py`.
+`RunManager` starts, continues and cancels runs, holds the one-run slot, and is the only code that
+assigns the state of a run. A run takes its Steps in the order of `RunSteps.walk`
+(`run_steps.py`), can wait at checkpoint A (after extraction) or B (before the simulation), and
+frees the slot while it waits. A run with an analysis on PDFs that a source run already extracted
+copies that extraction (`reuse.py`). One run at a time: the machine is busy with reader calls.
 """
 
 import asyncio
-import json
 import logging
-import secrets
-import shutil
 from collections.abc import Iterator
-from functools import partial
 from pathlib import Path
-from typing import TypedDict
-
-from pydantic import TypeAdapter
 
 from ..analysis.kit import UPSTREAM, AnalysisError, check_designer_numbers, kit_version
-from ..analysis.session import Steering, check_steering
-from ..extraction.skill import EventSink, skill_version
-from ..json_types import JsonObject
-from ..workspace import ExtractionError, Workspace, save_json
+from ..analysis.repair import repair_analysis
+from ..analysis.session import Steering, analyse_results, check_steering, resume_analysis
+from ..claude import SessionError
+from ..events import EventKind
+from ..extraction.proposal import propose_model
+from ..extraction.skill import run_skill, skill_version
+from ..reader import Reader
+from ..settings import Settings
+from ..workspace import ExtractionError, Workspace
+from .cost import CostSum
 from .reuse import REUSED_FILES, extraction_key, find_source_run, run_key
 from .run_models import (
     AnalysisRequest,
     Checkpoint,
     CheckpointASteering,
     RunBusyError,
+    RunEvent,
     RunNotWaitingError,
     RunStatus,
 )
-from .run_phases import RunPhases
-from .run_store import EventLog, now
+from .run_request import copy_results, load_request, new_workspace, replace_results, save_request
+from .run_steps import (
+    ActiveRun,
+    AnalysisFunction,
+    Entry,
+    ProposeFunction,
+    RepairFunction,
+    ResumeFunction,
+    RunSteps,
+    RunStopped,
+    SkillFunction,
+)
+from .run_store import EventLog, now, read_events, read_status, run_folder, run_ids
 
 log = logging.getLogger(__name__)
 
 
-def _new_id() -> str:
-    return f"{now():%Y%m%d-%H%M%S}-{secrets.token_hex(2)}"
+class RunManager:
+    """Starts, continues and cancels runs, one at a time, and reads the runs on disk."""
 
+    def __init__(
+        self,
+        settings: Settings,
+        reader: Reader,
+        skill: SkillFunction = run_skill,
+        propose: ProposeFunction = propose_model,
+        analyse: AnalysisFunction = analyse_results,
+        resume: ResumeFunction = resume_analysis,
+        repair: RepairFunction = repair_analysis,
+    ) -> None:
+        self.settings = settings
+        self.reader = reader
+        self._steps = RunSteps(settings, reader, skill, propose, analyse, resume, repair)
+        self._active_id: str | None = None
+        self._task: asyncio.Task[None] | None = None
+        self._costs = CostSum()
 
-class _RequestFile(TypedDict, total=False):
-    """`<run>/analysis_request.json`: the designer numbers of a run that has an analysis."""
+    # ------------------------------------------------------------ reading runs
 
-    timings: JsonObject | None
-    focus: JsonObject | None
+    def get(self, run_id: str) -> RunStatus:
+        workspace = run_folder(self.settings.runs_dir, run_id)
+        status = read_status(workspace, run_id)
+        if status.state == "running" and run_id != self._active_id:
+            # The backend stopped during this run. Nothing runs it now.
+            status.state = "interrupted"
+            status.finished = status.finished or now()
+            try:
+                workspace.status_file.write_text(status.model_dump_json(indent=1))
+            except OSError as error:
+                log.warning("cannot mark run %s as interrupted: %s", run_id, error)
+        return status
 
+    def list_runs(self) -> list[RunStatus]:
+        """All runs, newest first."""
+        return [self.get(run_id) for run_id in run_ids(self.settings.runs_dir)]
 
-_REQUEST_FILE = TypeAdapter(_RequestFile)
+    def events(self, run_id: str, after: int = 0) -> list[RunEvent]:
+        return read_events(self.workspace(run_id), after)
 
-
-def _load_request(workspace: Workspace) -> AnalysisRequest:
-    """The designer numbers saved for a run's analysis; none when the file does not exist."""
-    path = workspace.request_file
-    request = _REQUEST_FILE.validate_python(json.loads(path.read_text())) if path.exists() else {}
-    return AnalysisRequest(request.get("timings"), request.get("focus"))
-
-
-def _replace_results(workspace: Workspace, steering: CheckpointASteering | None) -> bool:
-    """Writes the files a person replaced at checkpoint A. True when there was one."""
-    if steering is None or (steering.rules is None and steering.components is None):
-        return False
-    if steering.components is not None:
-        try:
-            if not isinstance(json.loads(steering.components), dict):
-                raise ValueError
-        except ValueError as error:
-            raise AnalysisError("components.json must be a JSON object") from error
-    if steering.rules is not None:
-        try:
-            if not steering.rules.decode().strip():
-                raise ValueError
-        except ValueError as error:
-            raise AnalysisError("rules.md must be text and not empty") from error
-        workspace.rules.write_bytes(steering.rules)
-    if steering.components is not None:
-        workspace.components.write_bytes(steering.components)
-    return True
-
-
-class RunManager(RunPhases):
-    """Starts, continues and cancels runs, one at a time."""
+    def workspace(self, run_id: str) -> Workspace:
+        self.get(run_id)
+        return run_folder(self.settings.runs_dir, run_id)
 
     # ------------------------------------------------------------ starting and stopping
 
@@ -131,19 +135,21 @@ class RunManager(RunPhases):
             kit_version=kit_version() if analysis else None,
             analysis_model=self.settings.analysis_model if analysis else None,
         )
-        self._launch(workspace, status, analysis)
+        self._launch(workspace, status, Entry(analysis=analysis))
         return status
 
     def _find_source(self, key: str) -> RunStatus | None:
         """The source run for `key`, also among the runs saved before keys were recorded."""
         return find_source_run(
-            self._readable_runs(), key, lambda run: run_key(run, self._folder(run.id))
+            self._readable_runs(),
+            key,
+            lambda run: run_key(run, run_folder(self.settings.runs_dir, run.id)),
         )
 
     def _readable_runs(self) -> Iterator[RunStatus]:
         """The runs whose `run.json` reads. A backend killed mid-write leaves a cut-off file: that
         run is no source run, and it must not stop new runs from starting."""
-        for run_id in self._run_ids():
+        for run_id in run_ids(self.settings.runs_dir):
             try:
                 yield self.get(run_id)
             except ValueError as error:
@@ -153,14 +159,12 @@ class RunManager(RunPhases):
 
     def _new_workspace(self, files: dict[str, bytes], source: RunStatus | None) -> Workspace:
         """A run folder with the uploaded files, or with the extraction results of `source`."""
-        workspace = Workspace(self.settings.runs_dir / _new_id()).create()
+        workspace = new_workspace(self.settings.runs_dir)
         if source is None:
             for name, data in files.items():
                 (workspace.input / Path(name).name).write_bytes(data)
-            return workspace
-        source_results = self.workspace(source.id).results
-        for name in REUSED_FILES:
-            shutil.copy(source_results / name, workspace.results / name)
+        else:
+            copy_results(self.workspace(source.id), workspace, REUSED_FILES)
         return workspace
 
     def start_analysis(
@@ -179,9 +183,8 @@ class RunManager(RunPhases):
         missing = [name for name in UPSTREAM if not (source.results / name).is_file()]
         if missing:
             raise AnalysisError(f"run {source_run} has no {', '.join(missing)}")
-        workspace = Workspace(self.settings.runs_dir / _new_id()).create()
-        for name in UPSTREAM:
-            shutil.copy(source.results / name, workspace.results / name)
+        workspace = new_workspace(self.settings.runs_dir)
+        copy_results(source, workspace, UPSTREAM)
         status = RunStatus(
             id=workspace.root.name,
             state="running",
@@ -198,7 +201,7 @@ class RunManager(RunPhases):
             kit_version=kit_version(),
             analysis_model=self.settings.analysis_model,
         )
-        self._launch(workspace, status, analysis)
+        self._launch(workspace, status, Entry(analysis=analysis))
         return status
 
     def continue_run(
@@ -209,63 +212,33 @@ class RunManager(RunPhases):
         if status.state != "waiting":
             raise RunNotWaitingError(f"run {run_id} is {status.state}")
         self._check_free()
-        workspace = self._folder(run_id)
-        checkpoint: Checkpoint = "A" if status.checkpoint == "A" else "B"
-        if checkpoint == "A":
+        workspace = run_folder(self.settings.runs_dir, run_id)
+        if status.checkpoint == "A":
             if isinstance(steering, Steering):
                 raise AnalysisError("checkpoint A takes a replaced rules.md or components.json")
-            if _replace_results(workspace, steering):
+            if replace_results(workspace, steering):
                 status.corrected_at_a = now()
-            analysis = _load_request(workspace)
             status.kit_version = kit_version()
-            resume = partial(self._run_analysis, workspace, status, analysis)
+            entry = Entry(continued_at="A", analysis=load_request(workspace))
         else:
             if isinstance(steering, CheckpointASteering):
                 raise AnalysisError("checkpoint B takes numbers, answers or a note, not files")
             steering = steering or Steering()
             check_steering(workspace.analysis, steering)
-            resume = partial(self._resume_analysis, workspace, status, steering)
+            entry = Entry(continued_at="B", steering=steering)
         # After a restart the settings can differ from those the run started with.
         status.analysis_model = self.settings.analysis_model
         status.state, status.checkpoint, status.checkpoint_files = "running", None, []
         status.finished = None
-        self._save(workspace, status)
-
-        async def flow(on_event: EventSink) -> None:
-            on_event("checkpoint_continued", checkpoint)
-            await resume(on_event)
-
-        self._active_id = run_id
-        self._task = asyncio.create_task(self._run(workspace, status, flow))
+        self._launch(workspace, status, entry)
         return status
 
-    def _launch(
-        self, workspace: Workspace, status: RunStatus, analysis: AnalysisRequest | None
-    ) -> None:
-        if analysis:
-            save_json(
-                workspace.request_file,
-                {"timings": analysis.timings, "focus": analysis.focus},
-            )
+    def _launch(self, workspace: Workspace, status: RunStatus, entry: Entry) -> None:
+        if entry.continued_at is None and entry.analysis:
+            save_request(workspace, entry.analysis)
         self._save(workspace, status)
         self._active_id = status.id
-
-        async def flow(on_event: EventSink) -> None:
-            if status.phase == "extraction":
-                if status.source_run is None:
-                    await self._run_extraction(workspace, status, on_event)
-                else:
-                    on_event("extraction_reused", status.source_run)
-                if status.state != "running" or not analysis:
-                    return
-                if "A" in status.verify:
-                    self._wait(workspace, status, "A", [Workspace.RULES, Workspace.COMPONENTS])
-                    on_event("checkpoint_reached", "A")
-                    return
-            if analysis:
-                await self._run_analysis(workspace, status, analysis, on_event)
-
-        self._task = asyncio.create_task(self._run(workspace, status, flow))
+        self._task = asyncio.create_task(self._run(workspace, status, entry))
 
     def _check_free(self) -> None:
         if self._active_id is not None:
@@ -277,7 +250,7 @@ class RunManager(RunPhases):
         if status.state == "waiting":
             status.state, status.checkpoint, status.checkpoint_files = "cancelled", None, []
             status.finished = now()
-            workspace = self._folder(run_id)
+            workspace = run_folder(self.settings.runs_dir, run_id)
             self._save(workspace, status)
             EventLog(workspace.events_file).add("run_cancelled", "cancelled")
         elif self._active_id == run_id and self._task is not None:
@@ -288,3 +261,62 @@ class RunManager(RunPhases):
         """Waits until the current run has ended (for tests and the CLI)."""
         if self._task is not None:
             await asyncio.gather(self._task, return_exceptions=True)
+
+    # ------------------------------------------------------------ the running run
+
+    async def _run(self, workspace: Workspace, status: RunStatus, entry: Entry) -> None:
+        """Takes the Steps of the run and records how it ends, also when a Step fails."""
+        try:
+            counter = EventLog(workspace.events_file)
+        except (OSError, UnicodeDecodeError) as error:
+            log.exception("run %s cannot read its event log", status.id)
+            status.state = "failed"
+            status.error = f"the event log cannot be read: {type(error).__name__}: {error}"
+            self._end(workspace, status)
+            return
+
+        def on_event(kind: EventKind, text: str) -> None:
+            counter.add(kind, text)
+            status.activity = f"{kind}: {text}"[:200]
+            self._save(workspace, status)
+
+        try:
+            waiting = await self._steps.walk(ActiveRun(workspace, status, on_event), entry)
+            if waiting is None:
+                status.state = "done"
+                counter.add("run_finished", "done")
+            else:
+                status.state = "waiting"
+                status.checkpoint, status.checkpoint_files = waiting.checkpoint, waiting.files
+                self._save(workspace, status)
+                on_event("checkpoint_reached", waiting.checkpoint)
+        except asyncio.CancelledError:
+            status.state = "cancelled"
+            counter.add("run_cancelled", "cancelled")
+        except (ExtractionError, SessionError, AnalysisError, RunStopped) as error:
+            status.state, status.error = "failed", str(error)
+            counter.add("run_failed", str(error))
+        except Exception as error:
+            # Boundary: a run is a background task, so a bug must end as a failed run with its
+            # error in `run.json` and the events, not as an exception nobody sees.
+            log.exception("run %s failed", status.id)
+            status.state, status.error = "failed", f"{type(error).__name__}: {error}"
+            counter.add("run_failed", status.error)
+        finally:
+            self._end(workspace, status)
+
+    def _end(self, workspace: Workspace, status: RunStatus) -> None:
+        """Saves the run as its task ends, and frees the slot also when the save fails."""
+        if status.state != "waiting":
+            status.finished = now()
+        try:
+            self._save(workspace, status)
+        finally:
+            self._active_id = None
+
+    def _save(self, workspace: Workspace, status: RunStatus) -> None:
+        status.results = sorted(
+            workspace.rel(path) for path in workspace.results.iterdir() if path.is_file()
+        )
+        status.reads_cost_usd = self._costs.total(workspace)
+        workspace.status_file.write_text(status.model_dump_json(indent=1))
