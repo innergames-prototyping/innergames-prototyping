@@ -12,7 +12,15 @@ _Avoid_: Job, session, extraction (for the whole pass)
 
 **Phase**:
 A part of a run with its own inputs and results. A run has two phases: extraction, then analysis. A run with a source run does no extraction of its own.
-_Avoid_: Stage, step
+_Avoid_: Stage
+
+**Step**:
+A part of a phase that ends in a result the supervisor can check: the extraction session, the game model proposal, one analysis round (the first, the one after the checkpoint before the simulation, or a repair round) and the output check. A checkpoint is not a step.
+_Avoid_: Stage, task
+
+**Supervisor**:
+The session that checks the result of each step of a run before the next step starts, and decides to continue, retry or stop.
+_Avoid_: Orchestrator (the extraction session's own lead), watcher, manager
 
 **Extraction**:
 The phase that turns a game's PDFs and images into the rules text and the component list.
