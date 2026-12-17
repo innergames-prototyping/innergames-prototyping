@@ -21,7 +21,7 @@ def test_total_cost_is_unknown_while_extract_py_is_still_writing_a_file(ws: Work
 
 
 def test_total_cost_is_unknown_when_a_call_does_not_say_what_it_cost(ws: Workspace):
-    save_json(ws.skill / "work" / "reads" / "d001" / "00.json", {"text": "Kanskaart"})
+    save_json(ws.skill / "work" / "reads" / "d001" / "00.json", {"text": "Event card"})
     assert total_cost(ws) is None
 
 
