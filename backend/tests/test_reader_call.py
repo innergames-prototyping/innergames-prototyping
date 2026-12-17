@@ -17,9 +17,9 @@ from app.claude import (
     recording_stream,
 )
 from app.extraction.proposal import propose_model
-from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult
 from app.reader import SYSTEM_PROMPT, ClaudeReader, RecordedReader
+from app.run.runs import RunManager
 from app.settings import Settings
 
 

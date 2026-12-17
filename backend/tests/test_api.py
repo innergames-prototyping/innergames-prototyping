@@ -7,11 +7,11 @@ from fastapi.testclient import TestClient
 from pdfs import PASSWORD_PROTECTED, pdf_bytes, png
 from reuse_fakes import Fakes, manager
 
-from app.extraction import api
-from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult
 from app.main import create_app
 from app.reader import RecordedReader
+from app.run import api
+from app.run.runs import RunManager
 from app.settings import Settings
 
 

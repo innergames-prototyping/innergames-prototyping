@@ -6,9 +6,9 @@ from datetime import datetime
 
 from pydantic import ValidationError
 
+from ...extraction.session_log import SessionLine
 from ...json_types import JsonObject
 from ..run_models import RunEvent
-from ..session_log import SessionLine
 from .clock import Clock
 from .folder import RunFolder
 from .parts import MissingSourceError, Skipped

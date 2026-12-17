@@ -26,6 +26,8 @@ from pathlib import Path
 
 from ..analysis.kit import UPSTREAM, AnalysisError, check_designer_numbers, kit_version
 from ..analysis.session import Steering, check_steering
+from ..extraction.skill import EventSink, skill_version
+from ..workspace import ExtractionError, Workspace, save_json
 from .reuse import REUSED_FILES, extraction_key, find_source_run, run_key
 from .run_models import (
     AnalysisRequest,
@@ -37,9 +39,7 @@ from .run_models import (
 )
 from .run_phases import RunPhases
 from .run_store import EventLog, now
-from .skill import EventSink, skill_version
 from .work_files import load_analysis_request
-from .workspace import ExtractionError, Workspace, save_json
 
 log = logging.getLogger(__name__)
 

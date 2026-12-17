@@ -19,11 +19,11 @@ from fastapi.testclient import TestClient
 from app.analysis import session
 from app.analysis.session import CHECKPOINT_NOTE, AnalysisResult, SessionStart, analyse_results
 from app.claude import RecordingError, SessionError, analysis_session
-from app.extraction.run_models import AnalysisRequest
-from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult
 from app.main import create_app
 from app.reader import RecordedReader
+from app.run.run_models import AnalysisRequest
+from app.run.runs import RunManager
 from app.settings import Settings
 
 

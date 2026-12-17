@@ -16,14 +16,15 @@ from ..analysis.session import (
     validator_error,
 )
 from ..claude import SessionError
+from ..events import EventKind
+from ..extraction.proposal import propose_model
+from ..extraction.skill import EventSink, SkillResult, run_skill
 from ..json_types import JsonObject
 from ..reader import Reader
 from ..settings import Settings
-from .proposal import propose_model
-from .run_models import AnalysisRequest, Checkpoint, EventKind, RunStatus
+from ..workspace import ExtractionError, Workspace
+from .run_models import AnalysisRequest, Checkpoint, RunStatus
 from .run_store import EventLog, RunStore, now
-from .skill import EventSink, SkillResult, run_skill
-from .workspace import ExtractionError, Workspace
 
 log = logging.getLogger(__name__)
 

@@ -5,8 +5,8 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 
+from ..workspace import ExtractionError, Workspace
 from .work_types import AnalysisRequestFile, CostRecord
-from .workspace import ExtractionError, Workspace
 
 _COST_RECORD = TypeAdapter(CostRecord)
 _ANALYSIS_REQUEST = TypeAdapter(AnalysisRequestFile)

@@ -1,5 +1,5 @@
-from app.extraction.cost import total_cost
-from app.extraction.workspace import Workspace, save_json
+from app.run.cost import total_cost
+from app.workspace import Workspace, save_json
 
 
 def test_total_cost_counts_every_call_of_the_skill_session_and_the_proposal(ws: Workspace):

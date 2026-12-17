@@ -13,9 +13,9 @@ from pathlib import Path
 from ..claude import SessionError
 from ..reader import ClaudeReader
 from ..settings import Settings, load_settings
+from ..workspace import ExtractionError, Workspace, refusal_message, refused_files
 from .proposal import propose_model
 from .skill import run_skill
-from .workspace import ExtractionError, Workspace, refusal_message, refused_files
 
 
 def main() -> None:

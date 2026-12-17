@@ -13,8 +13,8 @@ import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from app.extraction.run_models import RunEvent, RunStatus
-from app.extraction.workspace import Workspace
+from app.run.run_models import RunEvent, RunStatus
+from app.workspace import Workspace
 
 from . import timeline as t
 from .extraction import write_extraction

@@ -9,8 +9,8 @@ keys were recorded gets its key from the uploads in its `input/`.
 import hashlib
 from collections.abc import Callable, Iterable
 
+from ..workspace import Workspace
 from .run_models import RunStatus
-from .workspace import Workspace
 
 REUSED_FILES = ("rules.md", "components.json")
 """What a run copies from its source run. Not `game_model_v1.json`."""

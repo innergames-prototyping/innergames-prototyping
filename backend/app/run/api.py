@@ -14,14 +14,14 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from starlette.datastructures import UploadFile as FormFile
 
-from ..analysis.kit import AnalysisError
-from ..analysis.session import Steering
 from ..json_types import JsonObject
+from ..workspace import ExtractionError, refusal_message, refused_files
 from .activity.clock import read_clock
 from .activity.feed import activity
 from .activity.models import ActivityFeed
 from .replay import ReplayFrame, frame
 from .run_models import (
+    AnalysisError,
     AnalysisRequest,
     Checkpoint,
     CheckpointASteering,
@@ -30,6 +30,7 @@ from .run_models import (
     RunNotFoundError,
     RunNotWaitingError,
     RunStatus,
+    Steering,
 )
 from .run_results import (
     ComponentsResult,
@@ -44,7 +45,6 @@ from .run_results import (
     missing_numbers,
 )
 from .runs import RunManager
-from .workspace import ExtractionError, refusal_message, refused_files
 
 router = APIRouter(prefix="/api/v1/extractions", tags=["extractions"])
 runs_router = APIRouter(prefix="/api/v1/runs", tags=["runs"])

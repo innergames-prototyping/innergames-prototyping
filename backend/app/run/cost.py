@@ -3,8 +3,8 @@
 import json
 from pathlib import Path
 
+from ..workspace import Workspace
 from .work_files import load_cost_record, load_proposal_cost
-from .workspace import Workspace
 
 
 def _skill_calls(workspace: Workspace) -> list[Path]:

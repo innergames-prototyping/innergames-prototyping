@@ -5,9 +5,10 @@ import logging
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ..events import EventKind
 from ..settings import Settings
-from .run_models import RUN_ID, EventKind, RunEvent, RunNotFoundError, RunStatus
-from .workspace import Workspace
+from ..workspace import Workspace
+from .run_models import RUN_ID, RunEvent, RunNotFoundError, RunStatus
 
 log = logging.getLogger(__name__)
 

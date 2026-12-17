@@ -2,7 +2,7 @@
 
 import json
 
-from app.extraction.workspace import Workspace
+from app.workspace import Workspace
 
 COMPONENTS = {
     "game": {"title": "Test Game", "credits": []},

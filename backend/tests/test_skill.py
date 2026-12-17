@@ -20,7 +20,6 @@ from app.claude import (
     extraction_options,
     isolated_options,
 )
-from app.extraction.runs import RunManager
 from app.extraction.skill import (
     PROMPT,
     SKILL,
@@ -30,10 +29,11 @@ from app.extraction.skill import (
     skill_version,
     system_prompt,
 )
-from app.extraction.workspace import ExtractionError, Workspace
 from app.guard import claude_projects, reaches_outside
 from app.reader import RecordedReader
+from app.run.runs import RunManager
 from app.settings import Settings
+from app.workspace import ExtractionError, Workspace
 
 SETTINGS = Settings(data_dir=Path("/unused"), agent_model="opus", reader_model="r")
 

@@ -9,7 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .components_file import ComponentsFile
+from ..extraction.components_file import ComponentsFile
 from .headline_file import DesignerQuestion, Headline, ScaleFactors
 
 ANALYSIS_OUT = "analysis/out"

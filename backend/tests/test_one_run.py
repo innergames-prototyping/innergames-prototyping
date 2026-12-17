@@ -7,11 +7,11 @@ from fastapi.testclient import TestClient
 from pdfs import pdf_bytes
 
 from app.analysis.session import AnalysisError, AnalysisResult
-from app.extraction.run_models import AnalysisRequest
-from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult
 from app.main import create_app
 from app.reader import RecordedReader
+from app.run.run_models import AnalysisRequest
+from app.run.runs import RunManager
 from app.settings import Settings
 
 

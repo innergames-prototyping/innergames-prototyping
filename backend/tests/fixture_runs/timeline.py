@@ -4,7 +4,7 @@ The texts follow what the real run writes: `phase_started` names the phase, the 
 events name the checkpoint, tool calls read `<tool> <what it does>`.
 """
 
-from app.extraction.run_models import EventKind
+from app.events import EventKind
 
 Step = tuple[int, EventKind, str]
 """Seconds after the start of the part, the kind of event, its text."""

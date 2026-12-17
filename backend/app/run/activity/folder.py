@@ -21,7 +21,7 @@ from pathlib import Path, PurePosixPath
 from pydantic import BaseModel
 from pydantic_core import from_json
 
-from ..workspace import Workspace
+from ...workspace import Workspace
 from .clock import Clock
 from .parts import MissingSourceError, Skipped
 

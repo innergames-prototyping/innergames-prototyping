@@ -14,8 +14,8 @@ is invalid, the reader gets the error and one more try. The result is saved as
 from pydantic import ValidationError
 
 from ..reader import Reader, object_output
+from ..workspace import ExtractionError, Workspace, save_json
 from .models import ComponentsFile, GameModel, ModelProposal
-from .workspace import ExtractionError, Workspace, save_json
 
 PROMPT = """\
 Below are the rules of a board game, as extracted from its rulebook. List two things.
