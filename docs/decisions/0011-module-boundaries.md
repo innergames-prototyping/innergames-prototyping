@@ -6,7 +6,7 @@
 
 The backend grew fast in Sprint 4. One run now covers extraction and analysis, with checkpoints, a run store and replay. The code that runs a run (the Run API, `RunManager`, `RunPhases`, `RunStore`, replay and the result models) was added to the `extraction/` package, because the extraction came first. That code serves both phases, so `extraction/` now imports `analysis/`, and the Run API reaches past `RunManager` into the analysis session and kit.
 
-The [C4 component diagram](../architecture/c4.md#level-3-components-of-the-backend) shows this. It is the source for this decision (#105, #109). The run orchestrator (#148) needs a clear place before it is built.
+The [C4 component diagram](../architecture/c4.md#level-3-components-of-the-backend) shows this. It is the source for this decision (#105, #109). The Supervisor (#148, ADR 0008) needs a clear place before it is built.
 
 ## Decision
 
@@ -18,7 +18,7 @@ main.py  ->  run/  ->  extraction/, analysis/  ->  shared modules
 
 | Part | What it holds | May import |
 | --- | --- | --- |
-| `run/` | Run API, `RunManager`, `RunPhases`, `RunStore`, replay, result models, cost sum, work files; later the run orchestrator (#148) | `extraction/`, `analysis/`, shared modules |
+| `run/` | Run API, `RunManager`, `RunPhases`, `RunStore`, replay, result models, cost sum, work files; later the Supervisor (#148) | `extraction/`, `analysis/`, shared modules |
 | `extraction/` | Skill session, game model proposal, components file model | Shared modules |
 | `analysis/` | Analysis kit, analysis session | Shared modules |
 | Shared modules | `claude.py`, `settings.py`, `json_types.py`, `workspace.py`, `events.py` (`EventKind`), `guard.py` (the guard of every session), `reader.py` (the reader, ADR 0015) | Other shared modules |
@@ -29,9 +29,9 @@ main.py  ->  run/  ->  extraction/, analysis/  ->  shared modules
 
 | Option | For | Against |
 | --- | --- | --- |
-| Keep the current layout | No refactor | Run code stays in `extraction/`; the orchestrator has no clear place; `extraction/` keeps importing `analysis/` |
-| A `run/` package with one-way imports (chosen) | Each phase changes on its own; the orchestrator goes into `run/`; a tool checks the boundaries | One refactor PR; one new development dependency |
-| Wait for the architecture review (#162) | The review may find deeper modules | The orchestrator (#148) and new code have no rule in the meantime |
+| Keep the current layout | No refactor | Run code stays in `extraction/`; the Supervisor has no clear place; `extraction/` keeps importing `analysis/` |
+| A `run/` package with one-way imports (chosen) | Each phase changes on its own; the Supervisor goes into `run/`; a tool checks the boundaries | One refactor PR; one new development dependency |
+| Wait for the architecture review (#162) | The review may find deeper modules | The Supervisor (#148) and new code have no rule in the meantime |
 
 ## Consequences
 
@@ -44,6 +44,6 @@ main.py  ->  run/  ->  extraction/, analysis/  ->  shared modules
 ## Sources
 
 - Issue #105 (C4 diagrams) and [C4 Model](../architecture/c4.md).
-- Issue #109 (repository layout and module boundaries), #148 (run orchestrator) and #162 (architecture review).
+- Issue #109 (repository layout and module boundaries), #148 (Supervisor) and #162 (architecture review).
 
 The short version for agents is [`context/decisions/0011-module-boundaries.md`](https://github.com/innergames-prototyping/innergames-prototyping/blob/staging/context/decisions/0011-module-boundaries.md).

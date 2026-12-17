@@ -11,7 +11,7 @@ This folder explains each architecture decision for people: the context, the opt
 | [0005](0005-simulation-runs-locally.md) | Simulation runs locally, not through the LLM | accepted |
 | [0006](0006-analysis-on-request.md) | Analysis only on request | accepted |
 | [0007](0007-simulation-in-separate-process.md) | Simulation in a separate process with a time limit | proposed |
-| [0008](0008-one-orchestrator.md) | One orchestrator watches every run | proposed |
+| [0008](0008-one-orchestrator.md) | A Supervisor checks every step of a run | accepted |
 | [0009](0009-model-per-call-kind.md) | One model setting per kind of call | proposed |
 | [0010](0010-one-model-per-data-format.md) | One Pydantic model per data format | proposed |
 | [0011](0011-module-boundaries.md) | Module boundaries of the backend | accepted |
