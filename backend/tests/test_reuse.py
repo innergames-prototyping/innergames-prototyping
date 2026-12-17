@@ -8,12 +8,12 @@ from fake_results import write_results
 from pdfs import pdf_bytes
 from reuse_fakes import PDFS, Fakes, finish, manager
 
-from app.extraction import runs as runs_module
-from app.extraction.replay import frame
-from app.extraction.reuse import REUSED_FILES
-from app.extraction.run_models import AnalysisRequest, CheckpointASteering
-from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult
+from app.run import runs as runs_module
+from app.run.replay import frame
+from app.run.reuse import REUSED_FILES
+from app.run.run_models import AnalysisRequest, CheckpointASteering
+from app.run.runs import RunManager
 
 
 def test_a_second_run_on_the_same_pdfs_reuses_the_extraction(tmp_path):

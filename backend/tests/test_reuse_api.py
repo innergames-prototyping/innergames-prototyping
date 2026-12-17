@@ -6,8 +6,8 @@ import time
 from fastapi.testclient import TestClient
 from reuse_fakes import PDFS, Fakes, finish, manager
 
-from app.extraction.run_models import AnalysisRequest
 from app.main import create_app
+from app.run.run_models import AnalysisRequest
 
 
 def upload(pdfs):

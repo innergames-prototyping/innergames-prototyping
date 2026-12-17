@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from app.extraction.workspace import Workspace
+from app.workspace import Workspace
 
 
 @pytest.fixture

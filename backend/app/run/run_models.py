@@ -8,6 +8,9 @@ from typing import Literal
 
 from pydantic import BaseModel, model_validator
 
+from ..analysis.kit import AnalysisError as AnalysisError
+from ..analysis.session import Steering as Steering
+from ..events import EventKind
 from ..json_types import JsonObject
 
 RunState = Literal["running", "waiting", "done", "failed", "cancelled", "interrupted"]
@@ -95,20 +98,6 @@ class CheckpointASteering:
 
 
 Phase = Literal["extraction", "analysis"]
-EventKind = Literal[
-    "phase_started",
-    "step_started",
-    "checkpoint_reached",
-    "checkpoint_continued",
-    "extraction_reused",
-    "tool_call",
-    "text",
-    "repair_started",
-    "run_finished",
-    "run_failed",
-    "run_cancelled",
-]
-"""What a run event says. `docs/backend/pipeline-flow.md` lists what each kind means."""
 
 _OLD_KINDS: dict[str, EventKind] = {
     "tool": "tool_call",

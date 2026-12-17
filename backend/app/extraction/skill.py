@@ -21,10 +21,10 @@ from pathlib import Path
 from claude_agent_sdk import ClaudeAgentOptions, Message
 
 from ..claude import SKILL_LINK, MessageStream, SessionOutcome, default_stream, extraction_session
+from ..events import EventKind
 from ..settings import Settings
-from .run_models import EventKind
+from ..workspace import ExtractionError, Workspace, as_pdf, skill_file_name
 from .session_log import SessionLog
-from .workspace import ExtractionError, Workspace, as_pdf, skill_file_name
 
 SKILL = Path(__file__).resolve().parents[3] / ".claude" / "skills" / "extract-game-components"
 PROMPT = (

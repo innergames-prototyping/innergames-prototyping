@@ -9,8 +9,8 @@ keys were recorded gets its key from the uploads in its `input/`.
 import hashlib
 from collections.abc import Callable, Iterable
 
+from ..workspace import Workspace
 from .run_models import RunStatus
-from .workspace import Workspace
 
 REUSED_FILES = ("rules.md", "components.json")
 """What a run copies from its source run. Not `game_model_v1.json`."""
@@ -42,7 +42,7 @@ def run_key(run: RunStatus, workspace: Workspace) -> str | None:
 def _has_finished_extraction(run: RunStatus) -> bool:
     """The extraction ended with its results and the run went past checkpoint A, if it had one.
     How the analysis ended does not matter."""
-    if not {f"results/{name}" for name in REUSED_FILES} <= set(run.results):
+    if not {f"{Workspace.RESULTS}/{name}" for name in REUSED_FILES} <= set(run.results):
         return False
     if run.source_run is not None:
         # A run that reused is only a source run for the files a person corrected at A.

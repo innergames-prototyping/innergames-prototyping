@@ -4,8 +4,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.extraction.activity.time_left import Progress, time_left
-from app.extraction.activity.words import commands, outcome
+from app.run.activity.time_left import Progress, time_left
+from app.run.activity.words import commands, outcome
 
 SCRIPT = ".claude/skills/extract-game-components/extract.py"
 

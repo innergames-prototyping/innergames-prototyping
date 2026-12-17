@@ -16,14 +16,15 @@ from ..analysis.session import (
     validator_error,
 )
 from ..claude import SessionError
+from ..events import EventKind
+from ..extraction.proposal import propose_model
+from ..extraction.skill import EventSink, SkillResult, run_skill
 from ..json_types import JsonObject
 from ..reader import Reader
 from ..settings import Settings
-from .proposal import propose_model
-from .run_models import AnalysisRequest, Checkpoint, EventKind, RunStatus
+from ..workspace import ExtractionError, Workspace
+from .run_models import AnalysisRequest, Checkpoint, RunStatus
 from .run_store import EventLog, RunStore, now
-from .skill import EventSink, SkillResult, run_skill
-from .workspace import ExtractionError, Workspace
 
 log = logging.getLogger(__name__)
 
@@ -74,7 +75,7 @@ class RunPhases(RunStore):
         flow: Callable[[EventSink], Awaitable[None]],
     ) -> None:
         try:
-            counter = EventLog(workspace.root / "events.jsonl")
+            counter = EventLog(workspace.events_file)
         except (OSError, UnicodeDecodeError) as error:
             self._fail_without_events(workspace, status, error)
             return
@@ -133,7 +134,7 @@ class RunPhases(RunStore):
         if result.is_error:
             status.state, status.error = "failed", result.reply or "the skill session failed"
             return
-        if (workspace.results / "components.json").exists():
+        if workspace.components.exists():
             on_event("step_started", "propose_model")
             await self.propose(workspace, self.reader)
 
@@ -148,7 +149,7 @@ class RunPhases(RunStore):
         on_event("phase_started", "analysis")
         session = self.analyse(
             workspace.results,
-            workspace.root / "analysis",
+            workspace.analysis,
             self.settings.analysis_model,
             analysis.timings,
             analysis.focus,
@@ -164,7 +165,7 @@ class RunPhases(RunStore):
         if status.analysis_session_id is None:
             raise AnalysisError("the run has no analysis session to continue")
         session = self.resume(
-            workspace.root / "analysis",
+            workspace.analysis,
             self.settings.analysis_model,
             status.analysis_session_id,
             steering,
@@ -185,26 +186,29 @@ class RunPhases(RunStore):
             largest = _record_session(status, result, largest)
         if result.at_checkpoint:
             self._wait(
-                workspace, status, "B", [f"analysis/out/{name}" for name in CHECKPOINT_FILES]
+                workspace,
+                status,
+                "B",
+                [f"{Workspace.ANALYSIS_OUT}/{name}" for name in CHECKPOINT_FILES],
             )
             on_event("checkpoint_reached", "B")
             return
         if result.is_error:
             raise AnalysisError(result.reply or "the analysis session failed")
         if result.validator_exit == 1:
-            failed = failed_check_items(workspace.root / "analysis")
+            failed = failed_check_items(workspace.analysis)
             ids = ", ".join(item.id for item in failed)
             raise AnalysisError(
                 f"the output check still fails after {MAX_REPAIR_ROUNDS} repair rounds: {ids}"
             )
         if result.validator_exit != 0:
-            raise AnalysisError(validator_error(workspace.root / "analysis", result.validator_exit))
+            raise AnalysisError(validator_error(workspace.analysis, result.validator_exit))
 
     async def _repair_round(
         self, workspace: Workspace, status: RunStatus, session_id: str, on_event: EventSink
     ) -> AnalysisResult:
         """Resumes the session with the items that failed the output check."""
-        folder = workspace.root / "analysis"
+        folder = workspace.analysis
         failed = failed_check_items(folder)
         status.analysis_repair_rounds += 1
         ids = ", ".join(item.id for item in failed)

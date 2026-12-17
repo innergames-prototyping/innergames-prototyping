@@ -48,7 +48,7 @@ A waiting run frees the one-run slot and survives a restart. `continue` returns 
 
 ## Reuse of an extraction
 
-A run with an analysis does no extraction when an earlier run already extracted the same uploads (ADR 0014). Code: `backend/app/extraction/reuse.py`.
+A run with an analysis does no extraction when an earlier run already extracted the same uploads (ADR 0014). Code: `backend/app/run/reuse.py`.
 
 - Key: a hash of the contents of the uploads (file names and order ignored), the skill version and the orchestrator model (`INNERGAMES_AGENT_MODEL`). Every run on uploads records it in `run.json` as `extraction_key`, also a run of `POST /api/v1/extractions`.
 - Source run: a run with the same key, a recorded `skill_version` and `agent_model`, and `results/rules.md` and `results/components.json`. Its extraction finished and it went past checkpoint A if it had one: it is in the analysis phase, or it is `done`. How its analysis ended does not matter. A run that waits at A, or whose extraction failed or was cancelled, is never a source run.
@@ -242,7 +242,7 @@ A finished run is its own recording: `run.json`, `events.jsonl` and the output f
 
 ## Activity
 
-`GET /api/v1/runs/{id}/activity` gives what the extraction of a run produced, in one typed response: the Logbook of the run screens. The client polls it every few seconds while the run works. Code: `backend/app/extraction/activity/`.
+`GET /api/v1/runs/{id}/activity` gives what the extraction of a run produced, in one typed response: the Logbook of the run screens. The client polls it every few seconds while the run works. Code: `backend/app/run/activity/`.
 
 The response (`ActivityFeed` in `/openapi.json`) has a `schema_version` (now 1), the `skill_version` and `agent_model` from `run.json`, the `source_run` and the game's `title`, and:
 
