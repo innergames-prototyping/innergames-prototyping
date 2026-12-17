@@ -56,6 +56,7 @@ Environment variables:
 | `INNERGAMES_AGENT_MODEL`         | `opus`            | Model of the extraction skill's orchestrator |
 | `INNERGAMES_READER_MODEL`        | `haiku`           | Model of the game model proposal             |
 | `INNERGAMES_ANALYSIS_MODEL`      | `claude-opus-5-5` | Model of the analysis session                |
+| `INNERGAMES_SUPERVISOR_MODEL`    | `sonnet`          | Model of the Supervisor session              |
 | `INNERGAMES_RECORD_SESSIONS_DIR` | not set (off)     | Folder for recorded message streams          |
 
 The skill picks the models of its own calls: Haiku for the bulk reading, Sonnet for the arbiter,
