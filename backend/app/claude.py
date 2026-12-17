@@ -13,7 +13,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal, TextIO
+from typing import Literal, TextIO, cast, get_args
 
 from claude_agent_sdk import (
     AssistantMessage,
@@ -98,7 +98,7 @@ MessageStream = Callable[[str, ClaudeAgentOptions], AsyncIterator[Message]]
 (`sdk_stream`), a recorded or hand-built stream in tests."""
 
 
-SessionKind = Literal["extraction", "analysis", "reader"]
+SessionKind = Literal["extraction", "analysis", "reader", "supervisor"]
 
 
 def sdk_stream(prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[Message]:
@@ -425,6 +425,8 @@ class SessionOutcome:
     """None when the session ended without saying what it cost."""
     error: str | None
     """Why an error result ended the session; None when it succeeded."""
+    output: object = None
+    """The result's structured output: the answer of a session with an answer schema."""
 
     @property
     def is_error(self) -> bool:
@@ -528,6 +530,141 @@ async def analysis_session(
     return await _run_session(prompt, options, stream or default_stream("analysis"), on_event)
 
 
+@dataclass(frozen=True)
+class RunningCost:
+    """The cost of a session that is resumed (ADR 0015). Each turn reports a running total for
+    the whole session."""
+
+    total_usd: float | None = None
+    """What the session cost so far; None when the latest turn reported no cost."""
+    largest_usd: float | None = None
+    """The largest running total that any turn reported, also when a later turn reported none."""
+
+    def after(self, reported: float | None) -> "RunningCost":
+        """The cost after a turn that reported `reported`."""
+        if reported is None:
+            return RunningCost(None, self.largest_usd)
+        largest = reported if self.largest_usd is None else max(self.largest_usd, reported)
+        return RunningCost(largest, largest)
+
+
+NEW_SESSION_COST = RunningCost()
+
+SupervisorDecision = Literal["continue", "retry", "stop"]
+SUPERVISOR_DECISIONS: tuple[SupervisorDecision, ...] = get_args(SupervisorDecision)
+SUPERVISOR_TOOLS = ["Read", "Grep", "Glob"]
+SUPERVISOR_BUDGET_USD = 2.0
+SUPERVISOR_TIMEOUT_SECONDS = 600.0
+"""A turn that gives no answer in this time fails, as one try of a reader call does."""
+SUPERVISOR_SCHEMA: JsonObject = {
+    "type": "object",
+    "properties": {
+        "decision": {"type": "string", "enum": list(SUPERVISOR_DECISIONS)},
+        "reason": {"type": "string", "minLength": 1},
+        "note": {"type": "string"},
+    },
+    "required": ["decision", "reason"],
+    "additionalProperties": False,
+}
+
+
+@dataclass(frozen=True)
+class SupervisorAnswer:
+    """The decision of the Supervisor at one step boundary (ADR 0008)."""
+
+    decision: SupervisorDecision
+    reason: str
+    note: str | None
+    session_id: str
+    cost: RunningCost
+
+
+class SupervisorError(SessionError):
+    """The Supervisor gave no decision: a crash, a timeout, an error result such as a used-up
+    budget, or an answer outside its schema. The run then follows its fixed rule (ADR 0008)."""
+
+    def __init__(self, message: str, session_id: str | None, cost: RunningCost) -> None:
+        super().__init__(message)
+        self.session_id = session_id
+        """The session to resume at the next boundary; None when no result named it."""
+        self.cost = cost
+
+
+def _supervisor_answer(output: object) -> tuple[SupervisorDecision, str, str | None] | None:
+    """The decision, reason and note of an answer, or None when it is outside the schema."""
+    if not isinstance(output, dict) or not output.keys() <= {"decision", "reason", "note"}:
+        return None
+    decision, reason, note = output.get("decision"), output.get("reason"), output.get("note")
+    if decision not in SUPERVISOR_DECISIONS or not isinstance(reason, str) or not reason:
+        return None
+    if note is not None and not isinstance(note, str):
+        return None
+    return cast(SupervisorDecision, decision), reason, note
+
+
+def supervisor_options(
+    system_prompt: str, folder: Path, model: str, resume: str | None = None
+) -> ClaudeAgentOptions:
+    """A Supervisor session: read-only file tools on the run folder behind the guard, an answer
+    schema and a budget for the whole run."""
+    options = isolated_options(
+        system_prompt=system_prompt,
+        model=model,
+        cwd=folder,
+        extras=SessionExtras(allowed_tools=SUPERVISOR_TOOLS, output_schema=SUPERVISOR_SCHEMA),
+    )
+    return replace(
+        options,
+        effort="medium",
+        tools=list(SUPERVISOR_TOOLS),
+        hooks={"PreToolUse": [guard(folder.resolve(), temp_folders=[])]},
+        max_budget_usd=SUPERVISOR_BUDGET_USD,
+        extra_args={"safe-mode": None, "no-chrome": None, "disable-slash-commands": None},
+        resume=resume,
+    )
+
+
+async def supervisor_session(
+    prompt: str,
+    *,
+    system_prompt: str,
+    folder: Path,
+    model: str,
+    resume: str | None = None,
+    cost: RunningCost = NEW_SESSION_COST,
+    stream: MessageStream | None = None,
+    timeout_seconds: float = SUPERVISOR_TIMEOUT_SECONDS,
+) -> SupervisorAnswer:
+    """Starts a new Supervisor session, or resumes the one with id `resume`, and returns its
+    decision. `cost` is the session's cost before this turn.
+
+    Raises `SupervisorError` when no decision comes."""
+    options = supervisor_options(system_prompt, folder, model, resume)
+    messages = stream or default_stream("supervisor")
+    try:
+        outcome = await asyncio.wait_for(
+            _run_session(prompt, options, messages, None), timeout_seconds
+        )
+    except TimeoutError as error:
+        raise SupervisorError(
+            f"the session failed: no answer after {timeout_seconds:g} s", resume, cost.after(None)
+        ) from error
+    except SessionError as error:
+        raise SupervisorError(str(error), resume, cost.after(None)) from error
+    cost = cost.after(outcome.cost_usd)
+    if outcome.error is not None:
+        raise SupervisorError(outcome.error, outcome.session_id, cost)
+    parsed = _supervisor_answer(outcome.output)
+    if parsed is None:
+        raise SupervisorError(
+            f"the Supervisor answered outside its schema: {outcome.output!r}"[:500],
+            outcome.session_id,
+            cost,
+        )
+    decision, reason, note = parsed
+    return SupervisorAnswer(decision, reason, note, outcome.session_id, cost)
+
+
 async def _run_session(
     prompt: str,
     options: ClaudeAgentOptions,
@@ -551,6 +688,7 @@ async def _run_session(
         reply=result.result or reply,
         cost_usd=result.total_cost_usd,
         error=_error_reason(result) if result.is_error else None,
+        output=result.structured_output,
     )
 
 
