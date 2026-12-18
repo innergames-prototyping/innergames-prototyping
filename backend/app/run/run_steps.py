@@ -14,6 +14,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from functools import partial
 
+from ..analysis.kit import AnalysisError
 from ..analysis.repair import MAX_REPAIR_ROUNDS, RoundFix, failed_check_items
 from ..analysis.session import (
     CHECKPOINT_FILES,
@@ -218,9 +219,12 @@ class RunSteps:
                 return CONTINUE
             if checked.validator_exit != 1:
                 return Decision("stop", validator_error(folder, checked.validator_exit))
+            try:
+                ids = ", ".join(item.id for item in failed_check_items(folder))
+            except AnalysisError as error:
+                return Decision("stop", str(error))
             if run.status.analysis_repair_rounds < MAX_REPAIR_ROUNDS:
                 return Decision("retry", "the output check failed")
-            ids = ", ".join(item.id for item in failed_check_items(folder))
             return Decision(
                 "stop",
                 f"the output check still fails after {MAX_REPAIR_ROUNDS} repair rounds: {ids}",
@@ -240,7 +244,7 @@ async def _attempt[T](taken: Awaitable[T]) -> T | StepFailed:
     of the run's own code pass through."""
     try:
         return await taken
-    except (ExtractionError, SessionError) as error:
+    except (ExtractionError, SessionError, AnalysisError) as error:
         return StepFailed(error)
 
 

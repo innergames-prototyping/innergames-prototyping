@@ -7,6 +7,7 @@ import asyncio
 from fake_results import PROPOSAL
 from test_supervisor_retry import ScriptedSupervisor, Skill, analyse
 
+from app.analysis.kit import AnalysisError
 from app.analysis.session import AnalysisResult
 from app.claude import SessionError
 from app.reader import RecordedReader
@@ -131,3 +132,40 @@ def test_a_cancel_while_a_step_runs_still_cancels_the_run(tmp_path):
 
     assert status.state == "cancelled"
     assert supervisor.turns == []
+
+
+def test_an_analysis_error_of_a_round_goes_to_the_supervisor(tmp_path):
+    async def no_kit(*args, **kwargs):
+        raise AnalysisError("the analysis kit is missing")
+
+    supervisor = ScriptedSupervisor({})
+    status = run(tmp_path, supervisor, analysis=no_kit)
+
+    assert (status.state, status.error) == ("failed", "the analysis kit is missing")
+    last = supervisor.turns[-1].summary
+    assert last.step == "analysis_round"
+    assert last.outcome == "the fixed rule says stop: the analysis kit is missing"
+
+
+def failed_check(check_json):
+    async def analysis(results, analysis_folder, *args):
+        (analysis_folder / "out").mkdir(parents=True, exist_ok=True)
+        if check_json is not None:
+            (analysis_folder / "check.json").write_text(check_json)
+        return AnalysisResult("sid", "Analysed.", 2.0, False, "RUNLOG", 1)
+
+    return analysis
+
+
+def test_a_failed_output_check_without_a_readable_check_json_goes_to_the_supervisor(tmp_path):
+    async def fix(*args):
+        raise AssertionError("no repair round without FAIL items")
+
+    supervisor = ScriptedSupervisor({})
+    status = run(tmp_path, supervisor, analysis=failed_check(None), fix=fix)
+
+    error = "the output check failed without a readable check.json"
+    assert (status.state, status.error) == ("failed", error)
+    last = supervisor.turns[-1].summary
+    assert last.step == "output_check"
+    assert last.outcome == f"the fixed rule says stop: {error}"

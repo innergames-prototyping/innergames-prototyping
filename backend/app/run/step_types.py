@@ -53,8 +53,9 @@ CONTINUE = Decision("continue")
 @dataclass(frozen=True)
 class StepFailed:
     """A Step that raised a step error instead of giving a result: a session that ended without
-    one, or a game model proposal that was not valid. It goes to the step boundary as a Step whose
-    fixed checks fail: the fixed rule stops the run with the error."""
+    one, a game model proposal that was not valid, or an analysis error such as a missing kit. It
+    goes to the step boundary as a Step whose fixed checks fail: the fixed rule stops the run with
+    the error."""
 
     error: Exception
 
