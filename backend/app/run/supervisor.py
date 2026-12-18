@@ -8,12 +8,19 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from ..claude import RunningCost, SupervisorAnswer, SupervisorError, supervisor_session
+from ..claude import (
+    SUPERVISOR_BUDGET_USD,
+    SUPERVISOR_BUDGET_USED,
+    RunningCost,
+    SupervisorAnswer,
+    SupervisorError,
+    supervisor_session,
+)
 from ..settings import Settings
 from ..workspace import Workspace
 from .run_models import StepName, SupervisorDecisionRecord
-from .run_store import write_supervisor_cost
-from .step_types import ActiveRun, Decision, Entry
+from .run_store import write_supervisor_file
+from .step_types import ActiveRun, Decision
 
 log = logging.getLogger(__name__)
 
@@ -129,62 +136,71 @@ def file_stamps(workspace: Workspace) -> FileStamps:
             if path.is_file():
                 stat = path.stat()
                 stamps[workspace.rel(path)] = (stat.st_mtime_ns, stat.st_size)
-        except OSError:
+        except FileNotFoundError:
             continue  # A file a session removed while the run lists them.
     return stamps
 
 
-def summarise(
-    workspace: Workspace,
-    step: StepName,
-    fixed: Decision,
-    cost_usd: float | None,
-    before: FileStamps,
-) -> StepSummary:
-    """The summary of a Step that ended, from the decision of its fixed rule and the files of the
-    run folder `before` it started."""
+@dataclass(frozen=True)
+class StepEnd:
+    """How a Step ended, before the Supervisor judges it."""
+
+    step: StepName
+    fixed: Decision
+    """What the fixed rule of the Step decided, after its fixed checks."""
+    cost_usd: float | None
+
+
+def summarise(workspace: Workspace, end: StepEnd, before: FileStamps) -> StepSummary:
+    """The summary of a Step that ended, from how it ended and the files of the run folder
+    `before` it started."""
     after = file_stamps(workspace)
     written = sorted(name for name, stamp in after.items() if before.get(name) != stamp)
+    fixed = end.fixed
     if fixed.decision == "continue":
         outcome = "it passed the fixed checks"
     else:
         outcome = f"the fixed rule says {fixed.decision}: {fixed.reason}"
-    checks = [_file_check(workspace, name) for name in _CHECKED_FILES.get(step, ())]
-    return StepSummary(step, outcome, checks, cost_usd, written)
+    checks = [check.text for check in file_checks(workspace, end.step)]
+    return StepSummary(end.step, outcome, checks, end.cost_usd, written)
 
 
-def steering_lines(entry: Entry) -> list[str]:
-    """What the person changed at the checkpoint `entry` continued at, as lines of the next
-    summary, so the Supervisor does not judge the person's files as a Step's own."""
-    checkpoint = entry.continued_at
-    if checkpoint is None:
-        return []
-    lines = [f"the person replaced {name}" for name in entry.replaced]
-    steering = entry.steering
-    if steering is not None:
-        if steering.timings is not None:
-            lines.append(f"new timings: {json.dumps(steering.timings, ensure_ascii=False)}")
-        if steering.focus is not None:
-            lines.append(f"new focus: {json.dumps(steering.focus, ensure_ascii=False)}")
-        lines += [f"answer to a designer question: {answer}" for answer in steering.answers]
-        if steering.note:
-            lines.append(f"note: {steering.note}")
-    if not lines:
-        lines = ["the person approved the files as they were"]
-    return [f"checkpoint {checkpoint}: {line}" for line in lines]
+@dataclass(frozen=True)
+class FileCheck:
+    """The fixed check of one file a Step must leave."""
+
+    text: str
+    """The file and what the check found, such as `results/rules.md: exists`."""
+    has_passed: bool
 
 
-def _file_check(workspace: Workspace, name: str) -> str:
+def file_checks(workspace: Workspace, step: StepName) -> list[FileCheck]:
+    """The fixed checks of the files `step` must leave: they exist, and JSON parses."""
+    return [_file_check(workspace, name) for name in _CHECKED_FILES.get(step, ())]
+
+
+def checked_rule(workspace: Workspace, step: StepName, fixed: Decision) -> Decision:
+    """The fixed rule of `step` after its fixed checks: a file that is missing or does not parse
+    stops the run, with that check as the reason."""
+    if fixed.decision != "continue":
+        return fixed
+    failed = [check.text for check in file_checks(workspace, step) if not check.has_passed]
+    if failed:
+        return Decision("stop", "; ".join(failed))
+    return fixed
+
+
+def _file_check(workspace: Workspace, name: str) -> FileCheck:
     path = workspace.root / name
     if not path.is_file():
-        return f"{name}: missing"
+        return FileCheck(f"{name}: missing", has_passed=False)
     if path.suffix != ".json":
-        return f"{name}: exists"
+        return FileCheck(f"{name}: exists", has_passed=True)
     try:
         json.loads(path.read_text())
     except ValueError:
-        return f"{name}: exists, does not parse as JSON"
-    return f"{name}: exists, parses as JSON"
+        return FileCheck(f"{name}: exists, does not parse as JSON", has_passed=False)
+    return FileCheck(f"{name}: exists, parses as JSON", has_passed=True)
 
 
 async def ask(
@@ -196,10 +212,10 @@ async def ask(
     at the next boundary. A failure is not a decision: it is not in `supervisor_decisions`."""
     status = run.status
     status.supervisor_model = settings.supervisor_model
-    if status.supervisor_session_id is None and status.source_run is not None:
-        summary = replace(summary, source_run=status.source_run)
-    if run.steering:
-        summary = replace(summary, steering=run.steering)
+    if _has_used_its_budget(run):
+        run.on_event("supervisor_failed", SUPERVISOR_BUDGET_USED)
+        return None
+    summary = _with_run_context(run, summary)
     turn = SupervisorTurn(
         summary, run.workspace.root, status.supervisor_session_id, run.supervisor_cost
     )
@@ -207,6 +223,7 @@ async def ask(
         answer = await supervise(turn, settings)
     except SupervisorError as error:
         log.warning("run %s: the Supervisor gave no decision: %s", status.id, error)
+        run.is_supervisor_budget_used = run.is_supervisor_budget_used or error.has_hit_budget
         _keep_session(run, error.session_id, error.cost)
         run.on_event("supervisor_failed", str(error))
         return None
@@ -227,10 +244,28 @@ async def ask(
     return answer
 
 
+def _with_run_context(run: ActiveRun, summary: StepSummary) -> StepSummary:
+    """`summary` with what the Supervisor does not know yet: the source run on its first turn,
+    and the steering it has not answered."""
+    status = run.status
+    if status.supervisor_session_id is None and status.source_run is not None:
+        summary = replace(summary, source_run=status.source_run)
+    if run.steering:
+        summary = replace(summary, steering=run.steering)
+    return summary
+
+
+def _has_used_its_budget(run: ActiveRun) -> bool:
+    """Whether the Supervisor used up its budget for the run: by the cost it reported, or by a
+    turn that hit the budget without saying what it cost."""
+    is_spent = run.supervisor_cost.left_of(SUPERVISOR_BUDGET_USD) <= 0
+    return is_spent or run.is_supervisor_budget_used
+
+
 def _keep_session(run: ActiveRun, session_id: str | None, cost: RunningCost) -> None:
     """Records the session to resume at the next boundary, and what it cost so far."""
     if session_id is not None:
         run.status.supervisor_session_id = session_id
     run.supervisor_cost = cost
     run.status.supervisor_cost_usd = cost.total_usd
-    write_supervisor_cost(run.workspace, cost)
+    write_supervisor_file(run.workspace, cost, run.is_supervisor_budget_used)

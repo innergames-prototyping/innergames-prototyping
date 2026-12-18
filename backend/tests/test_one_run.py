@@ -12,6 +12,7 @@ from app.main import create_app
 from app.reader import RecordedReader
 from app.run.run_models import AnalysisRequest
 from app.run.runs import RunManager
+from app.run.step_functions import StepFunctions
 from app.settings import Settings
 
 
@@ -31,7 +32,9 @@ def analyser(calls, validator=0, is_error=False):
 
 def manager(tmp_path, analyse, skill=skill):
     settings = Settings(tmp_path / "data", "a", "r")
-    return RunManager(settings, RecordedReader(lambda *_: PROPOSAL), skill, analyse=analyse)
+    return RunManager(
+        settings, RecordedReader(lambda *_: PROPOSAL), StepFunctions(skill=skill, analyse=analyse)
+    )
 
 
 def run(runs, start):

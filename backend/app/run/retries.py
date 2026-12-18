@@ -6,12 +6,12 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from ..analysis.repair import MAX_REPAIR_ROUNDS
-from ..analysis.session import AnalysisResult
 from ..claude import SupervisorAnswer
+from ..extraction.models import GameModel
 from ..extraction.skill import SkillResult
 from ..workspace import Workspace
 from .run_models import StepName
-from .step_types import ActiveRun, Decision, RetryRoundFunction
+from .step_types import ActiveRun, Decision, StepFailed
 
 RETRY_LIMITS: dict[StepName, int] = {
     "extraction_session": 1,
@@ -53,47 +53,37 @@ def set_aside(workspace: Workspace, path: Path) -> None:
 
 def extraction_retry(
     run: ActiveRun, take: Callable[[], Awaitable[SkillResult]]
-) -> Callable[[SkillResult, str | None], Awaitable[SkillResult]]:
+) -> Callable[[SkillResult | StepFailed, str | None], Awaitable[SkillResult]]:
     """The retry of the extraction session: starts it again with the same prompt, without the
     Supervisor's note, as the extraction skill's own test runs do. The first session is set
     aside: its folder, and the results it copied out of it. Both sessions count in the cost."""
 
-    async def retry(first: SkillResult, _: str | None) -> SkillResult:
+    async def retry(first: SkillResult | StepFailed, _: str | None) -> SkillResult:
         workspace = run.workspace
         set_aside(workspace, workspace.skill)
         for result in (workspace.rules, workspace.components):
             result.unlink(missing_ok=True)
+        # A second session that raises reports no cost, so the sum is unknown (ADR 0015).
+        run.status.agent_cost_usd = None
         second = await take()
-        if first.cost_usd is None or second.cost_usd is None:
+        first_cost = None if isinstance(first, StepFailed) else first.cost_usd
+        if first_cost is None or second.cost_usd is None:
             run.status.agent_cost_usd = None
         else:
-            run.status.agent_cost_usd = first.cost_usd + second.cost_usd
+            run.status.agent_cost_usd = first_cost + second.cost_usd
         return second
 
     return retry
 
 
 def proposal_retry(
-    workspace: Workspace, take: Callable[[], Awaitable[object]]
-) -> Callable[[object, str | None], Awaitable[object]]:
+    workspace: Workspace, take: Callable[[], Awaitable[GameModel]]
+) -> Callable[[GameModel | StepFailed, str | None], Awaitable[GameModel]]:
     """The retry of the game model proposal: runs it again, with the first proposal's cost file
     set aside."""
 
-    async def retry(*_: object) -> object:
+    async def retry(_: GameModel | StepFailed, __: str | None) -> GameModel:
         set_aside(workspace, workspace.proposal)
         return await take()
-
-    return retry
-
-
-def round_retry(
-    run: ActiveRun, again: RetryRoundFunction, model: str, stop_at_b: bool
-) -> Callable[[AnalysisResult, str | None], Awaitable[AnalysisResult]]:
-    """The retry of an analysis round: resumes the same session with the Supervisor's note. A
-    round that may stop at checkpoint B may stop there again."""
-
-    def retry(result: AnalysisResult, note: str | None) -> Awaitable[AnalysisResult]:
-        folder, session_id, runlog = run.workspace.analysis, result.session_id, result.runlog
-        return again(folder, model, session_id, note, stop_at_b, run.on_event, runlog)
 
     return retry

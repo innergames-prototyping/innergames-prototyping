@@ -23,6 +23,20 @@ def new_workspace(runs_dir: Path) -> Workspace:
     return Workspace(runs_dir / f"{now():%Y%m%d-%H%M%S}-{secrets.token_hex(2)}").create()
 
 
+def new_run_folder(
+    runs_dir: Path, files: dict[str, bytes], source: Workspace | None, reused: Iterable[str]
+) -> Workspace:
+    """A new run folder with the uploaded `files`, or with the `reused` extraction results of the
+    run folder `source`."""
+    workspace = new_workspace(runs_dir)
+    if source is None:
+        for name, data in files.items():
+            (workspace.input / Path(name).name).write_bytes(data)
+    else:
+        copy_results(source, workspace, reused)
+    return workspace
+
+
 def copy_results(source: Workspace, workspace: Workspace, names: Iterable[str]) -> None:
     """Copies the result files `names` of the run `source` into `workspace`."""
     for name in names:

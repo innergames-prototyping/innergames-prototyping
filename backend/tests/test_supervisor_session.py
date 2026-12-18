@@ -12,6 +12,7 @@ from app.claude import (
     supervisor_options,
     supervisor_session,
 )
+from app.guard import claude_projects
 from app.settings import load_settings
 
 
@@ -115,6 +116,47 @@ def test_a_used_up_budget_is_an_error_that_keeps_the_cost(tmp_path):
         "the session failed (error_max_budget_usd): Reached maximum budget ($2)"
     )
     assert error.value.cost.total_usd == 2.03
+
+
+def test_a_used_up_budget_is_marked_on_the_error(tmp_path):
+    used_up = result_message(
+        is_error=True,
+        subtype="error_max_budget_usd",
+        total_cost_usd=None,
+        structured_output=None,
+    )
+
+    with pytest.raises(SupervisorError) as error:
+        ask(tmp_path, stream_of(used_up), resume="supervisor-sid", cost=RunningCost(0.5, 0.5))
+
+    assert error.value.has_hit_budget
+    assert error.value.cost == RunningCost(None, 0.5)
+
+
+def test_a_resumed_turn_gets_the_budget_the_run_has_left(tmp_path):
+    seen = []
+
+    async def stream(prompt, options):
+        seen.append(options)
+        yield result_message(total_cost_usd=0.75)
+
+    ask(tmp_path, stream, resume="supervisor-sid", cost=RunningCost(None, 0.5))
+
+    assert seen[0].max_budget_usd == 1.5
+
+
+def test_a_turn_with_no_budget_left_starts_no_session(tmp_path):
+    started = []
+
+    async def stream(prompt, options):
+        started.append(options)
+        yield result_message()
+
+    with pytest.raises(SupervisorError, match="used up its budget of \\$2 for the run") as error:
+        ask(tmp_path, stream, resume="supervisor-sid", cost=RunningCost(2.0, 2.0))
+
+    assert started == []
+    assert error.value.has_hit_budget
 
 
 def test_a_crash_is_an_error_with_an_unknown_cost(tmp_path):
@@ -222,11 +264,16 @@ def test_the_guard_lets_reads_in_the_run_folder_through(tmp_path, tool, args):
         ("Glob", {"pattern": "../**/run.json"}),
         ("Glob", {"pattern": "*/../../**/run.json"}),
         ("Glob", {"pattern": "*.json", "path": "/home/someone"}),
+        ("Glob", {"pattern": "{..,x}/*"}),
+        ("Glob", {"pattern": "*/{a,..}/../**/run.json"}),
+        ("Read", {"file_path": "PROJECTS/0f1e/tool-results/b5p7g3tun.txt"}),
     ],
 )
 def test_the_guard_denies_reads_outside_the_run_folder(tmp_path, tool, args):
     run = tmp_path / "run"
     run.mkdir()
+    projects = str(claude_projects(run.resolve()))
+    args = {key: value.replace("PROJECTS", projects) for key, value in args.items()}
 
     assert guard_decision(run, tool, args) == "deny"
 

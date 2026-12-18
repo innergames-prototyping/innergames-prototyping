@@ -7,6 +7,7 @@ from app.analysis.session import AnalysisResult
 from app.extraction.skill import SkillResult
 from app.reader import RecordedReader
 from app.run.runs import RunManager
+from app.run.step_functions import StepFunctions
 from app.settings import Settings
 
 PDFS = {"rules.pdf": pdf_bytes(1), "cards.pdf": pdf_bytes(2)}
@@ -32,7 +33,9 @@ class Fakes:
 def manager(tmp_path, fakes, agent_model="opus"):
     settings = Settings(tmp_path / "data", agent_model, "haiku")
     return RunManager(
-        settings, RecordedReader(lambda *_: PROPOSAL), fakes.skill, analyse=fakes.analyse
+        settings,
+        RecordedReader(lambda *_: PROPOSAL),
+        StepFunctions(skill=fakes.skill, analyse=fakes.analyse),
     )
 
 

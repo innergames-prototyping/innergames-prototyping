@@ -115,6 +115,19 @@ class SessionStart:
 NEW_SESSION = SessionStart()
 
 
+@dataclass(frozen=True)
+class ResumedRound:
+    """The session that a new analysis round resumes, and where the round's events go."""
+
+    folder: Path
+    model: str
+    session_id: str
+    on_event: EventSink
+    runlog: str | None = None
+    """The RUNLOG of the round before: the fallback for a reply without one, so the check still
+    runs L1 to L3."""
+
+
 def _log(path: Path, kind: SessionEventKind, text: str) -> None:
     line = {"at": datetime.now(UTC).isoformat(), "kind": kind, "text": text}
     with path.open("a") as file:
@@ -241,17 +254,13 @@ def apply_steering(folder: Path, steering: Steering) -> str:
 
 
 async def resume_analysis(
-    folder: Path,
-    model: str,
-    session_id: str,
-    steering: Steering,
-    on_event: EventSink,
-    stream: MessageStream | None = None,
+    resumed: ResumedRound, steering: Steering, stream: MessageStream | None = None
 ) -> AnalysisResult:
-    """Continues a session that stopped at B."""
-    prompt = apply_steering(folder, steering)
-    start = SessionStart(prompt, resume=session_id)
-    return await run_session(folder, model, on_event, start, stream)
+    """Continues a session that stopped at B. The round before stopped at B without a RUNLOG, so
+    `resumed.runlog` is not used."""
+    prompt = apply_steering(resumed.folder, steering)
+    start = SessionStart(prompt, resume=resumed.session_id)
+    return await run_session(resumed.folder, resumed.model, resumed.on_event, start, stream)
 
 
 def find_runlog(reply: str) -> str | None:

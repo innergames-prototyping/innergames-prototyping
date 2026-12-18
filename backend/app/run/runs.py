@@ -10,21 +10,18 @@ copies that extraction (`reuse.py`). One run at a time: the machine is busy with
 
 import asyncio
 import logging
-from collections.abc import Iterator
 from pathlib import Path
 
 from ..analysis.kit import UPSTREAM, AnalysisError, check_designer_numbers, kit_version
-from ..analysis.repair import repair_analysis, retry_analysis
-from ..analysis.session import Steering, analyse_results, check_steering, resume_analysis
+from ..analysis.session import Steering, check_steering
 from ..claude import SessionError
 from ..events import EventKind
-from ..extraction.proposal import propose_model
-from ..extraction.skill import run_skill, skill_version
+from ..extraction.skill import skill_version
 from ..reader import Reader
 from ..settings import Settings
 from ..workspace import ExtractionError, Workspace
 from .cost import CostSum
-from .reuse import REUSED_FILES, extraction_key, find_source_run, run_key
+from .reuse import REUSED_FILES, extraction_key, find_source_run, readable_runs, run_key
 from .run_models import (
     AnalysisRequest,
     Checkpoint,
@@ -34,21 +31,11 @@ from .run_models import (
     RunNotWaitingError,
     RunStatus,
 )
-from .run_request import copy_results, load_request, new_workspace, replace_results, save_request
+from .run_request import load_request, new_run_folder, replace_results, save_request
 from .run_steps import RunSteps
 from .run_store import EventLog, now, read_events, read_status, run_folder, run_ids
-from .step_types import (
-    ActiveRun,
-    AnalysisFunction,
-    Entry,
-    ProposeFunction,
-    RepairFunction,
-    ResumeFunction,
-    RetryRoundFunction,
-    RunStopped,
-    SkillFunction,
-)
-from .supervisor import SuperviseFunction, supervise
+from .step_functions import STEP_FUNCTIONS, StepFunctions
+from .step_types import ActiveRun, Entry, RunEventSink, RunStopped
 
 log = logging.getLogger(__name__)
 
@@ -57,22 +44,11 @@ class RunManager:
     """Starts, continues and cancels runs, one at a time, and reads the runs on disk."""
 
     def __init__(
-        self,
-        settings: Settings,
-        reader: Reader,
-        skill: SkillFunction = run_skill,
-        propose: ProposeFunction = propose_model,
-        analyse: AnalysisFunction = analyse_results,
-        resume: ResumeFunction = resume_analysis,
-        repair: RepairFunction = repair_analysis,
-        retry_round: RetryRoundFunction = retry_analysis,
-        supervise: SuperviseFunction = supervise,
+        self, settings: Settings, reader: Reader, functions: StepFunctions = STEP_FUNCTIONS
     ) -> None:
         self.settings = settings
         self.reader = reader
-        self._steps = RunSteps(
-            settings, reader, skill, propose, analyse, resume, repair, retry_round, supervise
-        )
+        self._steps = RunSteps(settings, reader, functions)
         self._active_id: str | None = None
         self._task: asyncio.Task[None] | None = None
         self._costs = CostSum()
@@ -124,7 +100,8 @@ class RunManager:
         version = skill_version()
         key = extraction_key(files.values(), version, self.settings.agent_model)
         source = self._find_source(key) if analysis and not should_extract_again else None
-        workspace = self._new_workspace(files, source)
+        source_folder = self.workspace(source.id) if source else None
+        workspace = new_run_folder(self.settings.runs_dir, files, source_folder, REUSED_FILES)
         status = RunStatus(
             id=workspace.root.name,
             state="running",
@@ -146,32 +123,12 @@ class RunManager:
 
     def _find_source(self, key: str) -> RunStatus | None:
         """The source run for `key`, also among the runs saved before keys were recorded."""
+        runs_dir = self.settings.runs_dir
         return find_source_run(
-            self._readable_runs(),
+            readable_runs(run_ids(runs_dir), self.get),
             key,
-            lambda run: run_key(run, run_folder(self.settings.runs_dir, run.id)),
+            lambda run: run_key(run, run_folder(runs_dir, run.id)),
         )
-
-    def _readable_runs(self) -> Iterator[RunStatus]:
-        """The runs whose `run.json` reads. A backend killed mid-write leaves a cut-off file: that
-        run is no source run, and it must not stop new runs from starting."""
-        for run_id in run_ids(self.settings.runs_dir):
-            try:
-                yield self.get(run_id)
-            except ValueError as error:
-                log.warning(
-                    "run %s is no source run: its run.json does not read: %s", run_id, error
-                )
-
-    def _new_workspace(self, files: dict[str, bytes], source: RunStatus | None) -> Workspace:
-        """A run folder with the uploaded files, or with the extraction results of `source`."""
-        workspace = new_workspace(self.settings.runs_dir)
-        if source is None:
-            for name, data in files.items():
-                (workspace.input / Path(name).name).write_bytes(data)
-        else:
-            copy_results(self.workspace(source.id), workspace, REUSED_FILES)
-        return workspace
 
     def start_analysis(
         self,
@@ -189,8 +146,7 @@ class RunManager:
         missing = [name for name in UPSTREAM if not (source.results / name).is_file()]
         if missing:
             raise AnalysisError(f"run {source_run} has no {', '.join(missing)}")
-        workspace = new_workspace(self.settings.runs_dir)
-        copy_results(source, workspace, UPSTREAM)
+        workspace = new_run_folder(self.settings.runs_dir, {}, source, UPSTREAM)
         status = RunStatus(
             id=workspace.root.name,
             state="running",
@@ -281,12 +237,7 @@ class RunManager:
             self._end(workspace, status)
             return
 
-        def on_event(kind: EventKind, text: str) -> RunEvent:
-            event = counter.add(kind, text)
-            status.activity = f"{kind}: {text}"[:200]
-            self._save(workspace, status)
-            return event
-
+        on_event = self._event_sink(workspace, status, counter)
         try:
             waiting = await self._steps.walk(ActiveRun(workspace, status, on_event), entry)
             if waiting is None:
@@ -311,6 +262,19 @@ class RunManager:
             counter.add("run_failed", status.error)
         finally:
             self._end(workspace, status)
+
+    def _event_sink(
+        self, workspace: Workspace, status: RunStatus, counter: EventLog
+    ) -> RunEventSink:
+        """Adds an event to the run, and saves its status with the event as its activity."""
+
+        def on_event(kind: EventKind, text: str) -> RunEvent:
+            event = counter.add(kind, text)
+            status.activity = f"{kind}: {text}"[:200]
+            self._save(workspace, status)
+            return event
+
+        return on_event
 
     def _end(self, workspace: Workspace, status: RunStatus) -> None:
         """Saves the run as its task ends, and frees the slot also when the save fails."""

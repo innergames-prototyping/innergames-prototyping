@@ -24,6 +24,7 @@ from app.main import create_app
 from app.reader import RecordedReader
 from app.run.run_models import AnalysisRequest
 from app.run.runs import RunManager
+from app.run.step_functions import StepFunctions
 from app.settings import Settings
 
 
@@ -68,8 +69,7 @@ def run_with_analysis(tmp_path, stream):
     runs = RunManager(
         Settings(tmp_path / "data", "a", "r"),
         RecordedReader(lambda *_: PROPOSAL),
-        skill,
-        analyse=partial(analyse_results, stream=stream),
+        StepFunctions(skill=skill, analyse=partial(analyse_results, stream=stream)),
     )
 
     async def scenario():
@@ -239,8 +239,7 @@ def test_a_run_cancelled_during_an_analysis_round_gives_null_in_run_json(tmp_pat
     runs = RunManager(
         Settings(tmp_path / "data", "a", "r"),
         RecordedReader(lambda *_: PROPOSAL),
-        skill,
-        analyse=partial(analyse_results, stream=long_session),
+        StepFunctions(skill=skill, analyse=partial(analyse_results, stream=long_session)),
     )
 
     async def scenario():
@@ -277,21 +276,18 @@ class RoundCosts:
         folder.mkdir(parents=True, exist_ok=True)
         return self._result(folder, at_checkpoint=stop_at_b)
 
-    async def resume(self, folder, model, session_id, steering, on_event):
-        return self._result(folder)
+    async def resume(self, resumed, steering):
+        return self._result(resumed.folder)
 
-    async def repair(self, folder, model, session_id, failed, on_event, runlog=None, note=None):
-        return self._result(folder)
+    async def fix(self, resumed, fix):
+        return self._result(resumed.folder)
 
 
 def run_rounds(tmp_path, fake, verify):
     runs = RunManager(
         Settings(tmp_path / "data", "a", "r"),
         RecordedReader(lambda *_: PROPOSAL),
-        skill,
-        analyse=fake.analyse,
-        resume=fake.resume,
-        repair=fake.repair,
+        StepFunctions(skill=skill, analyse=fake.analyse, resume=fake.resume, fix=fake.fix),
     )
 
     async def scenario():
@@ -369,8 +365,7 @@ def test_an_error_of_the_event_sink_fails_the_run_with_an_unknown_cost(tmp_path)
     runs = RunManager(
         Settings(tmp_path / "data", "a", "r"),
         RecordedReader(lambda *_: PROPOSAL),
-        skill,
-        analyse=analyse,
+        StepFunctions(skill=skill, analyse=analyse),
     )
 
     async def scenario():
@@ -391,7 +386,7 @@ class FailedRepair(RoundCosts):
         super().__init__([cost], exits=[1])
         self.error = error
 
-    async def repair(self, folder, model, session_id, failed, on_event, runlog=None, note=None):
+    async def fix(self, resumed, fix):
         raise self.error
 
 
