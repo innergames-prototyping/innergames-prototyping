@@ -136,7 +136,7 @@ def file_stamps(workspace: Workspace) -> FileStamps:
             if path.is_file():
                 stat = path.stat()
                 stamps[workspace.rel(path)] = (stat.st_mtime_ns, stat.st_size)
-        except OSError:
+        except FileNotFoundError:
             continue  # A file a session removed while the run lists them.
     return stamps
 
