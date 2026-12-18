@@ -169,3 +169,16 @@ def test_a_failed_output_check_without_a_readable_check_json_goes_to_the_supervi
     last = supervisor.turns[-1].summary
     assert last.step == "output_check"
     assert last.outcome == f"the fixed rule says stop: {error}"
+
+
+def test_a_retried_proposal_that_fails_leaves_no_game_model_of_the_first_try(tmp_path):
+    answers = iter([PROPOSAL, {"no": "model"}, {"no": "model"}])
+    reader = RecordedReader(lambda *_: next(answers))
+    supervisor = ScriptedSupervisor({"game_model_proposal": ["retry"]})
+    status = run(tmp_path, supervisor, reader=reader)
+
+    assert status.state == "failed"
+    retried = supervisor.turns[2].summary
+    assert retried.step == "game_model_proposal"
+    assert retried.checks == ["results/game_model_v1.json: missing"]
+    assert "results/game_model_v1.json" not in status.results

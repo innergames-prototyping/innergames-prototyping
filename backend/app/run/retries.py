@@ -80,10 +80,11 @@ def proposal_retry(
     workspace: Workspace, take: Callable[[], Awaitable[GameModel]]
 ) -> Callable[[GameModel | StepFailed, str | None], Awaitable[GameModel]]:
     """The retry of the game model proposal: runs it again, with the first proposal's cost file
-    set aside."""
+    set aside and its game model removed."""
 
     async def retry(_: GameModel | StepFailed, __: str | None) -> GameModel:
         set_aside(workspace, workspace.proposal)
+        workspace.game_model.unlink(missing_ok=True)
         return await take()
 
     return retry
