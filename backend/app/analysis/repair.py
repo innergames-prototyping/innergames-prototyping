@@ -79,3 +79,33 @@ async def repair_analysis(
     still runs L1 to L3."""
     start = SessionStart(repair_prompt(failed), resume=session_id, earlier_runlog=runlog)
     return await run_session(folder, model, on_event, start, stream)
+
+
+def retry_prompt(note: str | None) -> str:
+    """The message that asks the session to take its last round again, as the run's Supervisor
+    asked."""
+    parts = ["The Supervisor of the run checked your last turn and asks you to take it again."]
+    if note:
+        parts.append(f"Its note:\n{note}")
+    parts.append("Fix what is wrong, then end your turn as the brief says.")
+    return "\n\n".join(parts)
+
+
+async def retry_analysis(
+    folder: Path,
+    model: str,
+    session_id: str,
+    note: str | None,
+    stop_at_b: bool,
+    on_event: EventSink,
+    runlog: str | None = None,
+    stream: MessageStream | None = None,
+) -> AnalysisResult:
+    """Resumes the session with the Supervisor's note, to take its last round again. A round that
+    may stop at checkpoint B may stop there again; otherwise the output is checked when it ends.
+
+    `runlog` is the RUNLOG of the round, the fallback for a reply without one."""
+    start = SessionStart(
+        retry_prompt(note), resume=session_id, stop_at_b=stop_at_b, earlier_runlog=runlog
+    )
+    return await run_session(folder, model, on_event, start, stream)

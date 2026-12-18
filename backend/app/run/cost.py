@@ -35,8 +35,9 @@ class CostSum:
         if workspace.root != self._root:
             self._root, self._known = workspace.root, {}
         costs = [self._call_cost(path) for path in workspace.reader_calls()]
-        proposal = self._record(workspace.proposal) if workspace.proposal.exists() else {}
-        costs.append(proposal.get("cost_usd") if proposal else 0.0)
+        for path in (workspace.earlier_try(workspace.proposal), workspace.proposal):
+            proposal = self._record(path) if path.exists() else {}
+            costs.append(proposal.get("cost_usd") if proposal else 0.0)
         known = [cost for cost in costs if cost is not None]
         return sum(known) if len(known) == len(costs) else None
 

@@ -470,6 +470,8 @@ class Workspace:
     SESSION_LOG = f"{WORK}/session.jsonl"
     PROPOSAL = f"{WORK}/proposal.json"
     SUPERVISOR = f"{WORK}/supervisor.json"
+    EARLIER = f"{WORK}/earlier"
+    """The first try of a Step the Supervisor retried, set aside (`run/retries.py`)."""
     RULES = f"{RESULTS}/rules.md"
     COMPONENTS = f"{RESULTS}/components.json"
     GAME_MODEL = f"{RESULTS}/game_model_v1.json"
@@ -496,6 +498,7 @@ class Workspace:
         """What the game model proposal cost, and its model."""
         self.supervisor = self.root / self.SUPERVISOR
         """The largest running total the Supervisor session reported (ADR 0015)."""
+        self.earlier = self.root / self.EARLIER
         self.rules = self.root / self.RULES
         self.components = self.root / self.COMPONENTS
         self.game_model = self.root / self.GAME_MODEL
@@ -508,9 +511,19 @@ class Workspace:
         return self
 
     def reader_calls(self) -> list[Path]:
-        """The reader call files of the skill session so far."""
+        """The reader call files of the skill sessions so far: the one set aside for a retry,
+        and the current one."""
         work = self.root / self.SKILL_WORK
-        return [path for pattern in self.READER_CALLS for path in work.glob(pattern)]
+        return [
+            path
+            for folder in (self.earlier_try(work), work)
+            for pattern in self.READER_CALLS
+            for path in folder.glob(pattern)
+        ]
+
+    def earlier_try(self, path: Path) -> Path:
+        """Where `path`, a file or folder in `work/`, goes when a retry sets it aside."""
+        return self.earlier / path.relative_to(self.work)
 
     def uploaded_files(self) -> list[str]:
         return [path.name for path in self.uploads()]

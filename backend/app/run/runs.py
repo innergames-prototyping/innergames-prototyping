@@ -14,7 +14,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from ..analysis.kit import UPSTREAM, AnalysisError, check_designer_numbers, kit_version
-from ..analysis.repair import repair_analysis
+from ..analysis.repair import repair_analysis, retry_analysis
 from ..analysis.session import Steering, analyse_results, check_steering, resume_analysis
 from ..claude import SessionError
 from ..events import EventKind
@@ -44,6 +44,7 @@ from .step_types import (
     ProposeFunction,
     RepairFunction,
     ResumeFunction,
+    RetryRoundFunction,
     RunStopped,
     SkillFunction,
 )
@@ -64,11 +65,14 @@ class RunManager:
         analyse: AnalysisFunction = analyse_results,
         resume: ResumeFunction = resume_analysis,
         repair: RepairFunction = repair_analysis,
+        retry_round: RetryRoundFunction = retry_analysis,
         supervise: SuperviseFunction = supervise,
     ) -> None:
         self.settings = settings
         self.reader = reader
-        self._steps = RunSteps(settings, reader, skill, propose, analyse, resume, repair, supervise)
+        self._steps = RunSteps(
+            settings, reader, skill, propose, analyse, resume, repair, retry_round, supervise
+        )
         self._active_id: str | None = None
         self._task: asyncio.Task[None] | None = None
         self._costs = CostSum()
