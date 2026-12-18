@@ -28,6 +28,9 @@ ResumeFunction = Callable[[Path, str, str, Steering, EventSink], Awaitable[Analy
 RepairFunction = Callable[
     [Path, str, str, list[CheckItem], EventSink, str | None], Awaitable[AnalysisResult]
 ]
+RetryRoundFunction = Callable[
+    [Path, str, str, str | None, bool, EventSink, str | None], Awaitable[AnalysisResult]
+]
 RunEventSink = Callable[[EventKind, str], RunEvent]
 """Adds an event to the run and returns it."""
 
@@ -42,6 +45,8 @@ class Decision:
 
     decision: SupervisorDecision
     reason: str = ""
+    note: str | None = None
+    """For a retry: what the Supervisor asks the Step to fix."""
 
 
 CONTINUE = Decision("continue")
@@ -58,8 +63,9 @@ class Step[T]:
     """The fixed rule of the run: the decision when nothing else decides."""
     cost: Callable[[T], float | None]
     """What the Step cost, for the Supervisor's summary; None when unknown."""
-    retry: Callable[[T], Awaitable[T]] | None = None
-    """None when the Step has no retry: a retry stops the run."""
+    retry: Callable[[T, str | None], Awaitable[T]] | None = None
+    """Takes the Step again, given its last result and the note of the decision. None when the
+    Step has no retry: a retry stops the run."""
 
 
 @dataclass(frozen=True)

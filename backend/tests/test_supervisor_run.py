@@ -146,7 +146,7 @@ def test_a_failed_step_goes_to_the_supervisor_with_its_failure(tmp_path):
     assert summary.checks == ["results/rules.md: missing", "results/components.json: missing"]
 
 
-@pytest.mark.parametrize("answer", ["retry", "stop"])
+@pytest.mark.parametrize("answer", ["stop"])
 def test_the_run_follows_its_fixed_rule_whatever_the_supervisor_answers(tmp_path, answer):
     supervisor = FakeSupervisor(dict.fromkeys(STEPS, answer))
     status = full_run(manager(tmp_path, supervisor))
@@ -238,12 +238,12 @@ def test_the_supervisor_cost_survives_a_restart_at_a_checkpoint(tmp_path):
 
 
 def test_replay_gives_the_same_supervisor_decisions_as_the_status(tmp_path):
-    runs = manager(tmp_path, FakeSupervisor({"analysis_round": "retry"}))
+    runs = manager(tmp_path, FakeSupervisor({"game_model_proposal": "retry"}))
     status = full_run(runs)
 
     replayed = frame(status, runs.events(status.id), 1e9)
 
-    assert len(status.supervisor_decisions) == 4
+    assert len(status.supervisor_decisions) == 3
     assert replayed.supervisor_decisions == status.supervisor_decisions
     assert frame(status, runs.events(status.id), 0).supervisor_decisions == []
 

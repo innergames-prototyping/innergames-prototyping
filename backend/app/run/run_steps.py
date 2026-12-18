@@ -11,8 +11,9 @@ assign the run state: it returns the checkpoint the run waits at, and a stop rai
 """
 
 import json
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from functools import partial
 
 from ..analysis.kit import AnalysisError
 from ..analysis.repair import MAX_REPAIR_ROUNDS, failed_check_items
@@ -26,6 +27,7 @@ from ..extraction.skill import SkillResult
 from ..reader import Reader
 from ..settings import Settings
 from ..workspace import Workspace
+from .retries import decide, extraction_retry, proposal_retry, round_retry
 from .run_models import AnalysisRequest
 from .step_types import (
     CONTINUE,
@@ -36,6 +38,7 @@ from .step_types import (
     ProposeFunction,
     RepairFunction,
     ResumeFunction,
+    RetryRoundFunction,
     RunStopped,
     SkillFunction,
     Step,
@@ -55,6 +58,7 @@ class RunSteps:
     analyse: AnalysisFunction
     resume: ResumeFunction
     repair: RepairFunction
+    retry_round: RetryRoundFunction
     supervise: SuperviseFunction
 
     async def walk(self, run: ActiveRun, entry: Entry) -> Waiting | None:
@@ -85,23 +89,28 @@ class RunSteps:
         """Takes one Step and passes the step boundary after it, until the boundary continues."""
         before = file_stamps(run.workspace)
         result = await step.take()
+        retries = 0
         while True:
             fixed = step.rule(result)
             summary = summarise(run.workspace, step.name, fixed, step.cost(result), before)
-            decision = await self._boundary(run, summary, fixed)
+            decision = await self._boundary(run, summary, fixed, retries)
             if decision.decision == "continue":
                 return result
             if decision.decision == "stop" or step.retry is None:
                 raise RunStopped(decision.reason)
             before = file_stamps(run.workspace)
-            result = await step.retry(result)
+            retries += 1
+            result = await step.retry(result, decision.note)
 
-    async def _boundary(self, run: ActiveRun, summary: StepSummary, fixed: Decision) -> Decision:
+    async def _boundary(
+        self, run: ActiveRun, summary: StepSummary, fixed: Decision, retries: int
+    ) -> Decision:
         """The step boundary: the one place between two Steps, where the run decides to
-        continue, retry or stop. It asks the Supervisor (ADR 0008) and records its decision, but
+        continue, retry or stop. It asks the Supervisor (ADR 0008) and records its decision. A
+        retry it asks for is taken within the retry limit of the Step (`retries.py`); otherwise
         the fixed rule of the Step still decides what the run does."""
-        await ask(self.supervise, self.settings, run, summary)
-        return fixed
+        answer = await ask(self.supervise, self.settings, run, summary)
+        return decide(answer, summary.step, fixed, retries)
 
     # ------------------------------------------------------------ extraction
 
@@ -111,19 +120,21 @@ class RunSteps:
             run.on_event("extraction_reused", status.source_run)
             return
         run.on_event("phase_started", "extraction")
-        await self._step(
-            run, Step("extraction_session", lambda: self._skill(run), _skill_rule, _skill_cost)
-        )
+        skill = partial(self._skill, run)
+        retry = extraction_retry(run, skill)
+        await self._step(run, Step("extraction_session", skill, _skill_rule, _skill_cost, retry))
         if not workspace.components.exists():
             return
         run.on_event("step_started", "propose_model")
+        propose = partial(self.propose, workspace, self.reader)
         await self._step(
             run,
             Step(
                 "game_model_proposal",
-                lambda: self.propose(workspace, self.reader),
+                propose,
                 _continue,
                 lambda _: _proposal_cost(workspace),
+                proposal_retry(workspace, propose),
             ),
         )
 
@@ -147,7 +158,7 @@ class RunSteps:
             )
             return _analysis_round(run, session)
 
-        return Step("analysis_round", take, _round_rule, _round_cost)
+        return self._round(run, take, stop_at_b="B" in run.status.verify)
 
     def _resumed_round(self, run: ActiveRun, steering: Steering) -> Step[AnalysisResult]:
         def take() -> Awaitable[AnalysisResult]:
@@ -163,7 +174,7 @@ class RunSteps:
             )
             return _analysis_round(run, session)
 
-        return Step("analysis_round", take, _round_rule, _round_cost)
+        return self._round(run, take, stop_at_b=False)
 
     def _repair_round(self, run: ActiveRun, session_id: str) -> Step[AnalysisResult]:
         """Resumes the session with the items that failed the output check."""
@@ -187,7 +198,18 @@ class RunSteps:
             )
             return _analysis_round(run, session)
 
-        return Step("analysis_round", take, _round_rule, _round_cost)
+        return self._round(run, take, stop_at_b=False)
+
+    def _round(
+        self, run: ActiveRun, take: Callable[[], Awaitable[AnalysisResult]], stop_at_b: bool
+    ) -> Step[AnalysisResult]:
+        """An analysis round. Its retry resumes the same session with the Supervisor's note."""
+        again = round_retry(run, self.retry_round, self.settings.analysis_model, stop_at_b)
+
+        def retry(result: AnalysisResult, note: str | None) -> Awaitable[AnalysisResult]:
+            return _analysis_round(run, again(result, note))
+
+        return Step("analysis_round", take, _round_rule, _round_cost, retry)
 
     def _output_check(self, run: ActiveRun, result: AnalysisResult) -> Step[AnalysisResult]:
         """The kit's validator ran at the end of the analysis round; this Step judges its exit.
@@ -210,7 +232,7 @@ class RunSteps:
                 f"the output check still fails after {MAX_REPAIR_ROUNDS} repair rounds: {ids}",
             )
 
-        async def retry(checked: AnalysisResult) -> AnalysisResult:
+        async def retry(checked: AnalysisResult, _: str | None) -> AnalysisResult:
             return await self._step(run, self._repair_round(run, checked.session_id))
 
         return Step("output_check", take, rule, lambda _: 0.0, retry)
