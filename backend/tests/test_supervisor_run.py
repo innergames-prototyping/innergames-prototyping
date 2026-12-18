@@ -146,6 +146,30 @@ def test_a_failed_step_goes_to_the_supervisor_with_its_failure(tmp_path):
     assert summary.checks == ["results/rules.md: missing", "results/components.json: missing"]
 
 
+@pytest.mark.parametrize(
+    "broken, error",
+    [
+        ("missing", "results/components.json: missing"),
+        ("unparseable", "results/components.json: exists, does not parse as JSON"),
+    ],
+)
+def test_a_step_that_fails_its_fixed_checks_stops_by_the_fixed_rule(tmp_path, broken, error):
+    async def broken_skill(ws, settings, on_event):
+        write_results(ws)
+        if broken == "missing":
+            ws.components.unlink()
+        else:
+            ws.components.write_text("{not json")
+        return SkillResult("Extracted.", 0.5, is_error=False)
+
+    supervisor = FakeSupervisor()
+    status = full_run(manager(tmp_path, supervisor, skill=broken_skill))
+
+    assert (status.state, status.error) == ("failed", error)
+    [summary] = [turn.summary for turn in supervisor.turns]
+    assert summary.outcome == f"the fixed rule says stop: {error}"
+
+
 def test_the_output_check_follows_its_fixed_rule_when_the_supervisor_answers_retry(tmp_path):
     supervisor = FakeSupervisor({"output_check": "retry"})
     status = full_run(manager(tmp_path, supervisor))

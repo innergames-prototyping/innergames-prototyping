@@ -63,16 +63,21 @@ def test_no_proposal_without_components(settings):
     async def skill(ws, settings, on_event):
         return SkillResult("Nothing to extract.", 0.1, is_error=False)
 
+    proposals = reader()
+
     async def scenario():
-        manager = RunManager(settings, reader(), skill)
+        manager = RunManager(settings, proposals, skill)
         run_id = manager.start({"a.png": b"x"}).id
         await manager.wait()
         return manager.get(run_id)
 
     status = asyncio.run(scenario())
 
-    assert status.state == "done"
+    # The fixed checks find no results, so the fixed rule stops the run.
+    assert status.state == "failed"
+    assert status.error == "results/rules.md: missing; results/components.json: missing"
     assert status.results == []
+    assert proposals.calls == []
 
 
 def test_second_start_while_running_is_refused(settings):
@@ -103,6 +108,7 @@ def test_run_whose_status_cannot_be_saved_still_frees_the_slot(settings):
     async def skill_that_fills_the_disk_once(ws, settings, on_event):
         nonlocal is_disk_full
         is_disk_full = should_fill_the_disk
+        write_results(ws)
         return SkillResult("ok", 0, is_error=False)
 
     manager = RunManager(settings, reader(), skill_that_fills_the_disk_once)

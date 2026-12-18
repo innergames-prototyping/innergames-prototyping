@@ -23,7 +23,7 @@ from app.main import create_app
 from app.reader import Reader, RecordedReader
 from app.run.runs import RunManager
 from app.settings import Settings, load_settings
-from app.workspace import Workspace
+from app.workspace import Workspace, save_json
 
 from . import make
 from . import timeline as t
@@ -56,7 +56,8 @@ async def skill(workspace: Workspace, settings: Settings, on_event: EventSink) -
 
 
 async def propose(workspace: Workspace, reader: Reader) -> None:
-    """The game model proposal: no screen shows it."""
+    """The game model proposal: no screen shows it, so the file only passes the fixed check."""
+    save_json(workspace.game_model, {"fixture": "no game model"})
 
 
 async def _simulate(folder: Path, on_event: EventSink) -> AnalysisResult:

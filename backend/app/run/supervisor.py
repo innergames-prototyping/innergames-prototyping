@@ -149,8 +149,33 @@ def summarise(
         outcome = "it passed the fixed checks"
     else:
         outcome = f"the fixed rule says {fixed.decision}: {fixed.reason}"
-    checks = [_file_check(workspace, name) for name in _CHECKED_FILES.get(step, ())]
+    checks = [check.text for check in file_checks(workspace, step)]
     return StepSummary(step, outcome, checks, cost_usd, written)
+
+
+@dataclass(frozen=True)
+class FileCheck:
+    """The fixed check of one file a Step must leave."""
+
+    text: str
+    """The file and what the check found, such as `results/rules.md: exists`."""
+    has_passed: bool
+
+
+def file_checks(workspace: Workspace, step: StepName) -> list[FileCheck]:
+    """The fixed checks of the files `step` must leave: they exist, and JSON parses."""
+    return [_file_check(workspace, name) for name in _CHECKED_FILES.get(step, ())]
+
+
+def checked_rule(workspace: Workspace, step: StepName, fixed: Decision) -> Decision:
+    """The fixed rule of `step` after its fixed checks: a file that is missing or does not parse
+    stops the run, with that check as the reason."""
+    if fixed.decision != "continue":
+        return fixed
+    failed = [check.text for check in file_checks(workspace, step) if not check.has_passed]
+    if failed:
+        return Decision("stop", "; ".join(failed))
+    return fixed
 
 
 def steering_lines(entry: Entry) -> list[str]:
@@ -174,17 +199,17 @@ def steering_lines(entry: Entry) -> list[str]:
     return [f"checkpoint {checkpoint}: {line}" for line in lines]
 
 
-def _file_check(workspace: Workspace, name: str) -> str:
+def _file_check(workspace: Workspace, name: str) -> FileCheck:
     path = workspace.root / name
     if not path.is_file():
-        return f"{name}: missing"
+        return FileCheck(f"{name}: missing", has_passed=False)
     if path.suffix != ".json":
-        return f"{name}: exists"
+        return FileCheck(f"{name}: exists", has_passed=True)
     try:
         json.loads(path.read_text())
     except ValueError:
-        return f"{name}: exists, does not parse as JSON"
-    return f"{name}: exists, parses as JSON"
+        return FileCheck(f"{name}: exists, does not parse as JSON", has_passed=False)
+    return FileCheck(f"{name}: exists, parses as JSON", has_passed=True)
 
 
 async def ask(

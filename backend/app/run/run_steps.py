@@ -46,7 +46,15 @@ from .step_types import (
     StepFailed,
     Waiting,
 )
-from .supervisor import StepSummary, SuperviseFunction, ask, file_stamps, steering_lines, summarise
+from .supervisor import (
+    StepSummary,
+    SuperviseFunction,
+    ask,
+    checked_rule,
+    file_stamps,
+    steering_lines,
+    summarise,
+)
 
 
 @dataclass(frozen=True)
@@ -98,7 +106,8 @@ class RunSteps:
             if isinstance(result, StepFailed):
                 fixed, cost = Decision("stop", str(result.error)), None
             else:
-                fixed, cost = step.rule(result), step.cost(result)
+                fixed = checked_rule(run.workspace, step.name, step.rule(result))
+                cost = step.cost(result)
             summary = summarise(run.workspace, step.name, fixed, cost, before)
             tries = retries if step.retries(result) else None
             decision = await self._boundary(run, summary, fixed, tries)
@@ -134,8 +143,6 @@ class RunSteps:
         skill = partial(self._skill, run)
         retry = extraction_retry(run, skill)
         await self._step(run, Step("extraction_session", skill, _skill_rule, _skill_cost, retry))
-        if not workspace.components.exists():
-            return
         run.on_event("step_started", "propose_model")
         propose = partial(self.propose, workspace, self.reader)
         await self._step(
