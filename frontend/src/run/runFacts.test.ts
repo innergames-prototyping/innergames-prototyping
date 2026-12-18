@@ -59,6 +59,21 @@ describe('run cost', () => {
       ),
     ).toBeNull();
   });
+
+  it('has no known cost before any cost is known', () => {
+    expect(
+      runCost(
+        sampleRun({
+          state: 'running',
+          phase: 'extraction',
+          agent_cost_usd: null,
+          reads_cost_usd: null,
+          analysis_cost_usd: 0,
+          supervisor_cost_usd: 0,
+        }),
+      ),
+    ).toBeNull();
+  });
 });
 
 describe('runSteps', () => {

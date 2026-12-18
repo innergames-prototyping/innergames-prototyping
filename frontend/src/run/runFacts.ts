@@ -57,7 +57,8 @@ export function readingCost(run: RunStatus): number | null {
 
 /**
  * The cost so far, with the Supervisor's. An unknown analysis cost makes a known reading cost a
- * lower bound, and so does an unknown Supervisor cost.
+ * lower bound, and so does an unknown Supervisor cost. A cost of 0 before the analysis or the
+ * Supervisor started is no known cost.
  */
 export function runCost(run: RunStatus): string | null {
   const supervisor = run.supervisor_cost_usd;
@@ -66,7 +67,7 @@ export function runCost(run: RunStatus): string | null {
     return reading === null ? null : `at least ${formatCost(reading + (supervisor ?? 0))}`;
   }
 
-  const total = sumKnown(readingCost(run), run.analysis_cost_usd || null, supervisor);
+  const total = sumKnown(readingCost(run), run.analysis_cost_usd || null, supervisor || null);
   if (total === null) return null;
   return supervisor === null ? `at least ${formatCost(total)}` : formatCost(total);
 }

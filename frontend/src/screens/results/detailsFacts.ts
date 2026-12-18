@@ -79,21 +79,16 @@ function checks(run: RunStatus): string | null {
 
 /**
  * The reading, its readers, the analysis and the Supervisor together. A run that reused a reading
- * paid only for the analysis and the Supervisor. Otherwise an unknown part makes the sum a lower
- * bound.
+ * paid only for the analysis and the Supervisor. An unknown part makes the sum a lower bound.
  */
 function cost(run: RunStatus): string | null {
   if (run.source_run && run.analysis_cost_usd === null) return null;
 
-  const parts = [
-    run.agent_cost_usd,
-    run.reads_cost_usd,
-    run.analysis_cost_usd,
-    run.supervisor_cost_usd,
-  ];
+  const paid = [run.analysis_cost_usd, run.supervisor_cost_usd];
+  const parts = run.source_run ? paid : [run.agent_cost_usd, run.reads_cost_usd, ...paid];
   const known = parts.filter((part): part is number => part !== null && part !== undefined);
   if (known.length === 0) return null;
   const total = formatCost(known.reduce((sum, part) => sum + part, 0));
-  if (run.source_run) return `${total}, reading reused`;
-  return known.length < parts.length ? `at least ${total}` : total;
+  const bounded = known.length < parts.length ? `at least ${total}` : total;
+  return run.source_run ? `${bounded}, reading reused` : bounded;
 }
