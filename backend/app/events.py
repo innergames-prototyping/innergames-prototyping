@@ -12,6 +12,7 @@ EventKind = Literal[
     "text",
     "repair_started",
     "supervisor_decision",
+    "supervisor_failed",
     "run_finished",
     "run_failed",
     "run_cancelled",

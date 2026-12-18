@@ -323,6 +323,84 @@ def test_the_default_supervisor_that_cannot_start_leaves_the_run_as_it_is(tmp_pa
     assert (status.supervisor_session_id, status.supervisor_decisions) == (None, [])
 
 
+def failed_events(runs, run_id):
+    return [event.text for event in runs.events(run_id) if event.kind == "supervisor_failed"]
+
+
+def test_a_supervisor_failure_is_an_event_with_its_cause_and_no_decision(tmp_path):
+    runs = manager(tmp_path, FailingSupervisor())
+    status = full_run(runs)
+
+    assert failed_events(runs, status.id) == ["the session failed"] * 4
+    assert status.supervisor_decisions == []
+    assert frame(status, runs.events(status.id), 1e9).supervisor_decisions == []
+
+
+class FailingOnce(FakeSupervisor):
+    """Answers outside its schema at the first boundary, then answers as `FakeSupervisor`."""
+
+    async def __call__(self, turn, settings):
+        if not self.turns:
+            self.turns.append(turn)
+            raise SupervisorError(
+                "the Supervisor answered outside its schema: 'go on'",
+                "sup-1",
+                RunningCost(0.1, 0.1),
+            )
+        return await super().__call__(turn, settings)
+
+
+def test_the_next_boundary_asks_the_supervisor_again_after_a_failure(tmp_path):
+    supervisor = FailingOnce()
+    runs = manager(tmp_path, supervisor)
+    status = full_run(runs)
+
+    assert status.state == "done"
+    assert supervisor.steps == STEPS
+    assert failed_events(runs, status.id) == ["the Supervisor answered outside its schema: 'go on'"]
+    assert [record.step for record in status.supervisor_decisions] == STEPS[1:]
+
+
+def test_after_a_failure_a_step_that_failed_ends_the_run_with_its_error(tmp_path):
+    async def failing_skill(ws, settings, on_event):
+        return SkillResult("The PDF is empty.", 0.2, is_error=True)
+
+    runs = manager(tmp_path, FailingSupervisor(), skill=failing_skill)
+    status = full_run(runs)
+
+    assert (status.state, status.error) == ("failed", "The PDF is empty.")
+    assert failed_events(runs, status.id) == ["the session failed"]
+
+
+def test_after_a_failure_a_failed_output_check_gets_its_repair_rounds(tmp_path):
+    exits = iter([1, 1, 0])
+
+    async def check_fails(results, folder, model, timings, focus, on_event, stop_at_b=False):
+        check = {"items": [{"id": "M7", "level": "FAIL", "message": "not snake_case"}]}
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "check.json").write_text(json.dumps(check))
+        return AnalysisResult("sid", "Analysed.", 2.0, False, "RUNLOG", next(exits))
+
+    async def repair(folder, model, session_id, failed, on_event, runlog):
+        return AnalysisResult("sid", "Repaired.", 3.0, False, "RUNLOG", next(exits))
+
+    supervisor = FailingSupervisor()
+    runs = RunManager(
+        Settings(tmp_path / "data", "a", "r"),
+        RecordedReader(lambda *_: PROPOSAL),
+        skill,
+        analyse=check_fails,
+        repair=repair,
+        supervise=supervisor,
+    )
+    status = full_run(runs)
+
+    assert status.state == "done"
+    repairs = [event.text for event in runs.events(status.id) if event.kind == "repair_started"]
+    assert repairs == ["repair 1/2: M7", "repair 2/2: M7"]
+    assert len(failed_events(runs, status.id)) == len(supervisor.turns) == 8
+
+
 def run_to_end(runs, start):
     async def scenario():
         run_id = start(runs).id

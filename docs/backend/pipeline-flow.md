@@ -50,7 +50,8 @@ After every step the run asks the Supervisor whether to continue, retry or stop 
 - Session: one Supervisor session per run, started at the first boundary and resumed at every later one. Its id is `supervisor_session_id` in `run.json`. The session kind `supervisor` in `backend/app/claude.py` gives it `Read`, `Grep` and `Glob` on the run folder behind the guard, no other tools, effort medium and a budget of 2 dollars per run. Model: `INNERGAMES_SUPERVISOR_MODEL`, `sonnet` by default. Its brief, with a short check list per step, is `backend/app/run/supervisor_prompt.md`.
 - Answer: `decision` (`continue`, `retry` or `stop`), `reason` and an optional `note`. Each answer is a `supervisor_decision` event and an entry in `supervisor_decisions`.
 - Stop: the run ends as `failed`, with the Supervisor's `reason` as `error` and a `run_failed` event, and no later step starts. This holds after any step, also after one that passed its fixed checks, for example when the components do not fit the rules text, and also when the fixed rule would start a repair round. A stop is not a new run state.
-- For `continue` and `retry` the run still follows its fixed rule. When the Supervisor gives no decision (a crash, a timeout, an answer outside its schema, a used-up budget), the run follows the fixed rule too, and the next boundary resumes the same session.
+- For `continue` and `retry` the run still follows its fixed rule.
+- Fallback: the Supervisor fails when its session crashes, times out, answers outside its schema or uses up its budget. The run then records a `supervisor_failed` event with the cause and follows the fixed rule of today: continue after a step that passed its fixed checks, a repair round after a failed output check within the limit of two, stop after an error. A failure is not a decision: it is not in `supervisor_decisions`. The next boundary asks the Supervisor again and resumes the same session. A run whose Supervisor fails at every boundary ends as a run without a Supervisor does.
 - Run kinds: every run has a Supervisor. A run with a source run does not check the extraction again: it has no extraction boundary, and its first boundary is after the first analysis round.
 
   | Run kind | Started by | Boundaries |
@@ -251,6 +252,7 @@ Every event has `index`, `at`, `kind` and `text`. `kind` is one of the kinds bel
 | `text` | A session writes a text block | The text | |
 | `repair_started` | A repair round starts after a failed output check | `repair <n>/2: <failed ids>`, e.g. `repair 1/2: M7, H7` | |
 | `supervisor_decision` | The Supervisor decided at a step boundary | `<step>: <decision>: <reason>`, e.g. `output_check: retry: M7 is a naming error the session can fix` | |
+| `supervisor_failed` | The Supervisor gave no decision at a step boundary; the run followed its fixed rule | The cause, e.g. `the session failed: no answer after 600 s` | |
 | `run_finished` | The run is done | `done` | |
 | `run_failed` | The run failed | The error | |
 | `run_cancelled` | The run was cancelled | `cancelled` | |
