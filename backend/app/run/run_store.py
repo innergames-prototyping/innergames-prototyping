@@ -2,11 +2,13 @@
 `events.jsonl` (the paths are in `Workspace`). These functions read and write the files; only
 `RunManager` (`runs.py`) decides the state of a run."""
 
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ..claude import RunningCost
 from ..events import EventKind
-from ..workspace import Workspace
+from ..workspace import Workspace, save_json
 from .run_models import RUN_ID, RunEvent, RunNotFoundError, RunStatus
 
 
@@ -56,8 +58,22 @@ class EventLog:
         self.path = path
         self.count = len(path.read_text().splitlines()) if path.exists() else 0
 
-    def add(self, kind: EventKind, text: str) -> None:
+    def add(self, kind: EventKind, text: str) -> RunEvent:
         self.count += 1
         event = RunEvent(index=self.count, at=now(), kind=kind, text=text)
         with self.path.open("a") as file:
             file.write(event.model_dump_json() + "\n")
+        return event
+
+
+def read_supervisor_cost(workspace: Workspace, status: RunStatus) -> RunningCost:
+    """What the Supervisor session cost so far. `run.json` has the latest total; the largest total
+    is in `work/supervisor.json`, so that it survives a restart when the latest is unknown."""
+    largest = status.supervisor_cost_usd
+    if workspace.supervisor.exists():
+        largest = json.loads(workspace.supervisor.read_text()).get("largest_cost_usd")
+    return RunningCost(status.supervisor_cost_usd, largest)
+
+
+def write_supervisor_cost(workspace: Workspace, cost: RunningCost) -> None:
+    save_json(workspace.supervisor, {"largest_cost_usd": cost.largest_usd})

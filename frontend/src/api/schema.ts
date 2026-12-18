@@ -1335,6 +1335,8 @@ export interface components {
             activity: string;
             /** Events */
             events: components["schemas"]["RunEvent"][];
+            /** Supervisor Decisions */
+            supervisor_decisions: components["schemas"]["SupervisorDecisionRecord"][];
         };
         /**
          * ResultFile
@@ -1397,7 +1399,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "phase_started" | "step_started" | "checkpoint_reached" | "checkpoint_continued" | "extraction_reused" | "tool_call" | "text" | "repair_started" | "run_finished" | "run_failed" | "run_cancelled";
+            kind: "phase_started" | "step_started" | "checkpoint_reached" | "checkpoint_continued" | "extraction_reused" | "tool_call" | "text" | "repair_started" | "supervisor_decision" | "run_finished" | "run_failed" | "run_cancelled";
             /** Text */
             text: string;
             /** Phase */
@@ -1500,6 +1502,20 @@ export interface components {
             kit_version?: string | null;
             /** Analysis Model */
             analysis_model?: string | null;
+            /**
+             * Supervisor Decisions
+             * @default []
+             */
+            supervisor_decisions: components["schemas"]["SupervisorDecisionRecord"][];
+            /** Supervisor Session Id */
+            supervisor_session_id?: string | null;
+            /** Supervisor Model */
+            supervisor_model?: string | null;
+            /**
+             * Supervisor Cost Usd
+             * @default 0
+             */
+            supervisor_cost_usd: number | null;
         };
         /** ScaleFactors */
         ScaleFactors: {
@@ -1561,6 +1577,29 @@ export interface components {
             representative: boolean | null;
             /** Reason */
             reason: string;
+        };
+        /**
+         * SupervisorDecisionRecord
+         * @description One decision of the Supervisor at a step boundary (ADR 0008).
+         */
+        SupervisorDecisionRecord: {
+            /**
+             * Step
+             * @enum {string}
+             */
+            step: "extraction_session" | "game_model_proposal" | "analysis_round" | "output_check";
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "continue" | "retry" | "stop";
+            /** Reason */
+            reason: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
         };
         /** Targets */
         Targets: {

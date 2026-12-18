@@ -34,8 +34,9 @@ PROMPT = (
 """The prompt of the skill's test runs, as its `batch.sh` gives it."""
 RESULTS = {"rules.txt": "rules.md", "components.json": "components.json"}
 
-EventSink = Callable[[EventKind, str], None]
-"""`on_event(kind, text)`: the session sends `tool_call` and `text` events."""
+EventSink = Callable[[EventKind, str], object]
+"""`on_event(kind, text)`: the session sends `tool_call` and `text` events. Its return value is
+not used."""
 
 
 @dataclass(frozen=True)

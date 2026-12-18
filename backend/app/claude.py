@@ -410,8 +410,9 @@ async def _last_result(messages: AsyncIterator[Message]) -> ResultMessage:
 
 
 SessionEventKind = Literal["tool_call", "text"]
-SessionEventSink = Callable[[SessionEventKind, str], None]
-"""`on_event(kind, text)`: a tool call with a short description, or a text block."""
+SessionEventSink = Callable[[SessionEventKind, str], object]
+"""`on_event(kind, text)`: a tool call with a short description, or a text block. Its return
+value is not used."""
 
 
 @dataclass(frozen=True)

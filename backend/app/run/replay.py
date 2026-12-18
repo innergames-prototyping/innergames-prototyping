@@ -8,7 +8,14 @@ from datetime import timedelta
 
 from pydantic import BaseModel
 
-from .run_models import Checkpoint, RunEvent, RunState, RunStatus
+from .run_models import (
+    Checkpoint,
+    RunEvent,
+    RunState,
+    RunStatus,
+    SupervisorDecisionRecord,
+    supervisor_decision,
+)
 
 ENDED: tuple[RunState, ...] = ("done", "failed", "cancelled", "interrupted")
 
@@ -24,6 +31,8 @@ class ReplayFrame(BaseModel):
     activity: str
     events: list[RunEvent]
     """Every event up to `elapsed_s`. Each event's `at` is the original time."""
+    supervisor_decisions: list[SupervisorDecisionRecord]
+    """The Supervisor's decisions up to `elapsed_s`, from its `supervisor_decision` events."""
 
 
 def frame(status: RunStatus, events: list[RunEvent], elapsed_s: float) -> ReplayFrame:
@@ -59,4 +68,7 @@ def frame(status: RunStatus, events: list[RunEvent], elapsed_s: float) -> Replay
         checkpoint=None if ended else checkpoint,
         activity=status.activity if ended else activity,
         events=visible,
+        supervisor_decisions=[
+            decision for event in visible if (decision := supervisor_decision(event)) is not None
+        ],
     )

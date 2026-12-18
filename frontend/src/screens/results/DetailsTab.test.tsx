@@ -86,6 +86,12 @@ describe('the details tab', () => {
     expect(fact(behind, 'Cost')).toHaveTextContent('at least $4.52');
   });
 
+  it("adds the Supervisor's cost to the total", async () => {
+    showDetails(sampleHeadline, sampleRun({ supervisor_cost_usd: 0.4 }));
+
+    expect(fact(await card('Behind this result'), 'Cost')).toHaveTextContent('$7.58');
+  });
+
   it('shows the reading cost as a lower bound when the analysis cost is unknown', async () => {
     showDetails(sampleHeadline, sampleRun({ analysis_cost_usd: null }));
 

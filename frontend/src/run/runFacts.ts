@@ -55,15 +55,20 @@ export function readingCost(run: RunStatus): number | null {
   return sumKnown(run.reads_cost_usd, run.agent_cost_usd);
 }
 
-/** The cost so far. An unknown analysis cost makes a known reading cost a lower bound. */
+/**
+ * The cost so far, with the Supervisor's. An unknown analysis cost makes a known reading cost a
+ * lower bound, and so does an unknown Supervisor cost.
+ */
 export function runCost(run: RunStatus): string | null {
+  const supervisor = run.supervisor_cost_usd;
   if (run.analysis_cost_usd === null) {
     const reading = run.source_run ? null : readingCost(run);
-    return reading === null ? null : `at least ${formatCost(reading)}`;
+    return reading === null ? null : `at least ${formatCost(reading + (supervisor ?? 0))}`;
   }
 
-  const total = sumKnown(readingCost(run), run.analysis_cost_usd || null);
-  return total === null ? null : formatCost(total);
+  const total = sumKnown(readingCost(run), run.analysis_cost_usd || null, supervisor);
+  if (total === null) return null;
+  return supervisor === null ? `at least ${formatCost(total)}` : formatCost(total);
 }
 
 /** When the run last reached `checkpoint`. */

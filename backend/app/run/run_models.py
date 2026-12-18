@@ -10,11 +10,13 @@ from pydantic import BaseModel, model_validator
 
 from ..analysis.kit import AnalysisError as AnalysisError
 from ..analysis.session import Steering as Steering
+from ..claude import SupervisorDecision
 from ..events import EventKind
 from ..json_types import JsonObject
 
 RunState = Literal["running", "waiting", "done", "failed", "cancelled", "interrupted"]
 Checkpoint = Literal["A", "B"]
+StepName = Literal["extraction_session", "game_model_proposal", "analysis_round", "output_check"]
 RUN_ID = re.compile(r"^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$")
 
 
@@ -28,6 +30,15 @@ class RunNotFoundError(Exception):
 
 class RunNotWaitingError(Exception):
     """The run is not at a checkpoint."""
+
+
+class SupervisorDecisionRecord(BaseModel):
+    """One decision of the Supervisor at a step boundary (ADR 0008)."""
+
+    step: StepName
+    decision: SupervisorDecision
+    reason: str
+    at: datetime
 
 
 class RunStatus(BaseModel):
@@ -79,6 +90,15 @@ class RunStatus(BaseModel):
     """The analysis kit's version in its `kit_hashes.json`."""
     analysis_model: str | None = None
     """Model of the analysis session."""
+    supervisor_decisions: list[SupervisorDecisionRecord] = []
+    """Every decision of the Supervisor, in order; the same as its `supervisor_decision` events."""
+    supervisor_session_id: str | None = None
+    """The Supervisor session, resumed at every step boundary of the run."""
+    supervisor_model: str | None = None
+    """Model of the Supervisor session; None until the run first asks it."""
+    supervisor_cost_usd: float | None = 0.0
+    """What the Supervisor session cost: the latest running total it reported, the larger one when
+    a turn reports less; None when the latest turn reported none (ADR 0015)."""
 
 
 @dataclass(frozen=True)
@@ -146,3 +166,14 @@ class RunEvent(BaseModel):
         if event.get("kind") in ("checkpoint_reached", "checkpoint_continued"):
             return {"checkpoint": event.get("text"), **event}
         return event
+
+
+def supervisor_decision(event: RunEvent) -> SupervisorDecisionRecord | None:
+    """The decision a `supervisor_decision` event records: its text is `<step>: <decision>:
+    <reason>`. None for an event of another kind."""
+    if event.kind != "supervisor_decision":
+        return None
+    step, decision, reason = event.text.split(": ", 2)
+    return SupervisorDecisionRecord.model_validate(
+        {"step": step, "decision": decision, "reason": reason, "at": event.at}
+    )

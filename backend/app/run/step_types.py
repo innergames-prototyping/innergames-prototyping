@@ -1,0 +1,100 @@
+"""The types of the Steps of a run: the functions behind the Steps, one Step, the decision at a
+step boundary, and the run a walk takes the Steps of. `run_steps.py` takes the Steps;
+`supervisor.py` asks the Supervisor at the step boundary."""
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from ..analysis.repair import CheckItem
+from ..analysis.session import AnalysisResult, Steering
+from ..claude import NEW_SESSION_COST, RunningCost, SupervisorDecision
+from ..events import EventKind
+from ..extraction.skill import EventSink, SkillResult
+from ..json_types import JsonObject
+from ..reader import Reader
+from ..settings import Settings
+from ..workspace import Workspace
+from .run_models import AnalysisRequest, Checkpoint, RunEvent, RunStatus, StepName
+from .run_store import read_supervisor_cost
+
+SkillFunction = Callable[[Workspace, Settings, EventSink], Awaitable[SkillResult]]
+ProposeFunction = Callable[[Workspace, Reader], Awaitable[object]]
+AnalysisFunction = Callable[
+    [Path, Path, str, JsonObject | None, JsonObject | None, EventSink, bool],
+    Awaitable[AnalysisResult],
+]
+ResumeFunction = Callable[[Path, str, str, Steering, EventSink], Awaitable[AnalysisResult]]
+RepairFunction = Callable[
+    [Path, str, str, list[CheckItem], EventSink, str | None], Awaitable[AnalysisResult]
+]
+RunEventSink = Callable[[EventKind, str], RunEvent]
+"""Adds an event to the run and returns it."""
+
+
+class RunStopped(Exception):
+    """The step boundary stopped the run. The message is the reason, the error of the run."""
+
+
+@dataclass(frozen=True)
+class Decision:
+    """What the step boundary decided after a Step."""
+
+    decision: SupervisorDecision
+    reason: str = ""
+
+
+CONTINUE = Decision("continue")
+
+
+@dataclass(frozen=True)
+class Step[T]:
+    """One Step: how to take it, the fixed rule that judges its result, what it cost, and how to
+    retry it."""
+
+    name: StepName
+    take: Callable[[], Awaitable[T]]
+    rule: Callable[[T], Decision]
+    """The fixed rule of the run: the decision when nothing else decides."""
+    cost: Callable[[T], float | None]
+    """What the Step cost, for the Supervisor's summary; None when unknown."""
+    retry: Callable[[T], Awaitable[T]] | None = None
+    """None when the Step has no retry: a retry stops the run."""
+
+
+@dataclass(frozen=True)
+class Entry:
+    """Where a walk starts: the start of the run, or the checkpoint a person continued."""
+
+    continued_at: Checkpoint | None = None
+    analysis: AnalysisRequest | None = None
+    """The designer numbers of a run that has an analysis, for its first analysis round."""
+    steering: Steering | None = None
+    """What the person gave at checkpoint B."""
+
+
+@dataclass(frozen=True)
+class Waiting:
+    """The checkpoint a run waits at, and the files the person checks there."""
+
+    checkpoint: Checkpoint
+    files: list[str]
+
+
+@dataclass
+class ActiveRun:
+    """The run a walk takes the Steps of."""
+
+    workspace: Workspace
+    status: RunStatus
+    on_event: RunEventSink
+    largest_analysis_cost: float | None = field(init=False)
+    """The largest running total an analysis round reported (ADR 0015)."""
+    supervisor_cost: RunningCost = field(init=False, default=NEW_SESSION_COST)
+    """What the Supervisor session cost so far (ADR 0015)."""
+
+    def __post_init__(self) -> None:
+        # Before this walk the session had at most one round (it stops at B only in its first),
+        # so the stored cost is the largest total it reported, if any.
+        self.largest_analysis_cost = self.status.analysis_cost_usd
+        self.supervisor_cost = read_supervisor_cost(self.workspace, self.status)

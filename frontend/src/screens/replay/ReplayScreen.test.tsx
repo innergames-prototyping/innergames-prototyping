@@ -21,6 +21,7 @@ function frame(elapsed: number, changes: Partial<ReplayFrame> = {}): ReplayFrame
     checkpoint: null,
     activity: '',
     events: [],
+    supervisor_decisions: [],
     ...changes,
   };
 }

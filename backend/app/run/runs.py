@@ -35,18 +35,19 @@ from .run_models import (
     RunStatus,
 )
 from .run_request import copy_results, load_request, new_workspace, replace_results, save_request
-from .run_steps import (
+from .run_steps import RunSteps
+from .run_store import EventLog, now, read_events, read_status, run_folder, run_ids
+from .step_types import (
     ActiveRun,
     AnalysisFunction,
     Entry,
     ProposeFunction,
     RepairFunction,
     ResumeFunction,
-    RunSteps,
     RunStopped,
     SkillFunction,
 )
-from .run_store import EventLog, now, read_events, read_status, run_folder, run_ids
+from .supervisor import SuperviseFunction, supervise
 
 log = logging.getLogger(__name__)
 
@@ -63,10 +64,11 @@ class RunManager:
         analyse: AnalysisFunction = analyse_results,
         resume: ResumeFunction = resume_analysis,
         repair: RepairFunction = repair_analysis,
+        supervise: SuperviseFunction = supervise,
     ) -> None:
         self.settings = settings
         self.reader = reader
-        self._steps = RunSteps(settings, reader, skill, propose, analyse, resume, repair)
+        self._steps = RunSteps(settings, reader, skill, propose, analyse, resume, repair, supervise)
         self._active_id: str | None = None
         self._task: asyncio.Task[None] | None = None
         self._costs = CostSum()
@@ -275,10 +277,11 @@ class RunManager:
             self._end(workspace, status)
             return
 
-        def on_event(kind: EventKind, text: str) -> None:
-            counter.add(kind, text)
+        def on_event(kind: EventKind, text: str) -> RunEvent:
+            event = counter.add(kind, text)
             status.activity = f"{kind}: {text}"[:200]
             self._save(workspace, status)
+            return event
 
         try:
             waiting = await self._steps.walk(ActiveRun(workspace, status, on_event), entry)

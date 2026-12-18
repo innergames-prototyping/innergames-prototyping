@@ -219,6 +219,7 @@ def test_openapi_lists_the_event_kinds(runs):
         "tool_call",
         "text",
         "repair_started",
+        "supervisor_decision",
         "run_finished",
         "run_failed",
         "run_cancelled",
