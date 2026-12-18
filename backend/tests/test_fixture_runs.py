@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pdfs import pdf_bytes
 
+import app.claude
 from app.main import create_app
 from app.reader import RecordedReader
 from app.run.runs import RunManager
@@ -104,6 +105,14 @@ def wait_for(client, run_id, state):
 def test_the_fixture_server_runs_a_whole_run_without_a_model(tmp_path, monkeypatch):
     monkeypatch.setenv("INNERGAMES_DATA_DIR", str(tmp_path))
     monkeypatch.setattr(server, "PAUSE_S", 0)
+    sessions = []
+
+    async def spy(*, prompt, options):
+        sessions.append(prompt)
+        raise RuntimeError("the fixture server called a model")
+        yield
+
+    monkeypatch.setattr(app.claude, "query", spy)
     pdf = ("Board.pdf", pdf_bytes(), "application/pdf")
 
     with TestClient(server.create_fixture_app()) as client:
@@ -116,6 +125,10 @@ def test_the_fixture_server_runs_a_whole_run_without_a_model(tmp_path, monkeypat
 
         assert at_b["checkpoint"] == "B"
         assert client.get(f"{API}/{started['id']}/headline").status_code == 200
+        events = client.get(f"{API}/{started['id']}/events").json()
+
+    assert sessions == []
+    assert [event for event in events if event["kind"] == "supervisor_failed"] == []
 
 
 def test_the_fixtures_refuse_a_folder_with_real_runs(tmp_path):

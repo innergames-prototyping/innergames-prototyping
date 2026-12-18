@@ -17,12 +17,14 @@ from fastapi import FastAPI
 from app.analysis.kit import AnalysisError
 from app.analysis.repair import RoundFix
 from app.analysis.session import AnalysisResult, ResumedRound, Steering
+from app.claude import SupervisorAnswer
 from app.extraction.skill import EventSink, SkillResult
 from app.json_types import JsonObject
 from app.main import create_app
 from app.reader import Reader, RecordedReader
 from app.run.runs import RunManager
 from app.run.step_functions import StepFunctions
+from app.run.supervisor import SupervisorTurn
 from app.settings import Settings, load_settings
 from app.workspace import Workspace, save_json
 
@@ -33,6 +35,7 @@ PAUSE_S = float(os.environ.get("INNERGAMES_FIXTURE_PAUSE_S", "1.5"))
 """Seconds between two events of a fake session."""
 
 SESSION = "fixture-session"
+SUPERVISOR_SESSION = "fixture-supervisor-session"
 
 
 async def _play(steps: list[t.Step], on_event: EventSink) -> None:
@@ -93,12 +96,20 @@ async def fix(resumed: ResumedRound, fix: RoundFix) -> AnalysisResult:
     raise AnalysisError("the fixture server does not repair")
 
 
+async def supervise(turn: SupervisorTurn, settings: Settings) -> SupervisorAnswer:
+    """The Supervisor: continues at every step boundary. Each turn adds $0.05 to the session's
+    running total."""
+    total = round((turn.cost.largest_usd or 0.0) + 0.05, 2)
+    reason = f"{turn.summary.step} looks as the fixture expects."
+    return SupervisorAnswer("continue", reason, None, SUPERVISOR_SESSION, turn.cost.after(total))
+
+
 def create_fixture_app() -> FastAPI:
     """The app, on the data folder in `INNERGAMES_DATA_DIR`. Never on `~/.innergames`."""
     if "INNERGAMES_DATA_DIR" not in os.environ:
         raise SystemExit("Set INNERGAMES_DATA_DIR to the folder of the fixture runs.")
     settings = load_settings()
     reader = RecordedReader(lambda *_: {})
-    functions = StepFunctions(skill, propose, analyse, resume, fix)
+    functions = StepFunctions(skill, propose, analyse, resume, fix, supervise)
     runs = RunManager(settings, reader, functions)
     return create_app(settings, runs)
