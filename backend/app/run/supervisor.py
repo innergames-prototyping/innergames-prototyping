@@ -51,6 +51,9 @@ class StepSummary:
     cost_usd: float | None
     files: list[str]
     """The files the Step wrote or changed, relative to the run folder."""
+    source_run: str | None = None
+    """The run whose extraction this run reuses (ADR 0014). Only in the summary that starts the
+    Supervisor session: later turns resume a session that already knows it."""
     steering: list[str] = field(default_factory=list)
     """What the person changed at the checkpoint the run continued at, when this is the first
     summary the Supervisor gets after it."""
@@ -61,6 +64,7 @@ class StepSummary:
         shown = self.files[:MAX_LISTED_FILES]
         lines = [
             f"Step: {self.step}",
+            *_source_run_lines(self.source_run),
             f"Outcome: {self.outcome}",
             "Fixed checks:",
             *([f"- {check}" for check in self.checks] or ["- none for this step"]),
@@ -73,6 +77,15 @@ class StepSummary:
         if self.steering:
             lines += ["Steering by the person:", *[f"- {line}" for line in self.steering]]
         return "\n".join(lines)
+
+
+def _source_run_lines(source_run: str | None) -> list[str]:
+    if source_run is None:
+        return []
+    return [
+        f"Source run: {source_run}. This run did not extract: it uses the extraction results "
+        f"of that run, copied to {Workspace.RESULTS}/."
+    ]
 
 
 @dataclass(frozen=True)
@@ -181,6 +194,8 @@ async def ask(
     events and status. None when the Supervisor gave no decision."""
     status = run.status
     status.supervisor_model = settings.supervisor_model
+    if status.supervisor_session_id is None and status.source_run is not None:
+        summary = replace(summary, source_run=status.source_run)
     if run.steering:
         summary = replace(summary, steering=run.steering)
     turn = SupervisorTurn(

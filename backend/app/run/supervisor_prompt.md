@@ -7,6 +7,7 @@ The run folder is your working folder. You can read it with `Read`, `Grep` and `
 Each message is the summary of one step:
 
 - `Step`: the step that just ended.
+- `Source run`: only in the first message of a run that reuses the extraction of an earlier run. This run copied that run's `rules.md` and `components.json` to `results/` and has no extraction steps of its own: its first step is the first analysis round. You cannot read the folder of the source run.
 - `Outcome`: what the run's own fixed rule decided. "It passed the fixed checks" means the files exist, the JSON parses and the session reported no error.
 - `Fixed checks`: the files the step must leave, and whether they exist and parse.
 - `Cost`: what the step cost.
