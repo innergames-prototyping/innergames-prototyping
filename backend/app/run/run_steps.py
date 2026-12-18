@@ -10,101 +10,38 @@ assign the run state: it returns the checkpoint the run waits at, and a stop rai
 `RunStopped`. `RunManager` turns that into the state of the run.
 """
 
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Literal
+import json
+from collections.abc import Awaitable
+from dataclasses import dataclass
 
 from ..analysis.kit import AnalysisError
-from ..analysis.repair import MAX_REPAIR_ROUNDS, CheckItem, failed_check_items
+from ..analysis.repair import MAX_REPAIR_ROUNDS, failed_check_items
 from ..analysis.session import (
     CHECKPOINT_FILES,
     AnalysisResult,
     Steering,
     validator_error,
 )
-from ..claude import SupervisorDecision
-from ..extraction.skill import EventSink, SkillResult
-from ..json_types import JsonObject
+from ..extraction.skill import SkillResult
 from ..reader import Reader
 from ..settings import Settings
 from ..workspace import Workspace
-from .run_models import AnalysisRequest, Checkpoint, RunStatus
-
-SkillFunction = Callable[[Workspace, Settings, EventSink], Awaitable[SkillResult]]
-ProposeFunction = Callable[[Workspace, Reader], Awaitable[object]]
-AnalysisFunction = Callable[
-    [Path, Path, str, JsonObject | None, JsonObject | None, EventSink, bool],
-    Awaitable[AnalysisResult],
-]
-ResumeFunction = Callable[[Path, str, str, Steering, EventSink], Awaitable[AnalysisResult]]
-RepairFunction = Callable[
-    [Path, str, str, list[CheckItem], EventSink, str | None], Awaitable[AnalysisResult]
-]
-
-StepName = Literal["extraction_session", "game_model_proposal", "analysis_round", "output_check"]
-
-
-class RunStopped(Exception):
-    """The step boundary stopped the run. The message is the reason, the error of the run."""
-
-
-@dataclass(frozen=True)
-class Decision:
-    """What the step boundary decided after a Step."""
-
-    decision: SupervisorDecision
-    reason: str = ""
-
-
-CONTINUE = Decision("continue")
-
-
-@dataclass(frozen=True)
-class Step[T]:
-    """One Step: how to take it, the fixed rule that judges its result, and how to retry it."""
-
-    name: StepName
-    take: Callable[[], Awaitable[T]]
-    rule: Callable[[T], Decision]
-    """The fixed rule of the run: the decision when nothing else decides."""
-    retry: Callable[[T], Awaitable[T]] | None = None
-    """None when the Step has no retry: a retry stops the run."""
-
-
-@dataclass(frozen=True)
-class Entry:
-    """Where a walk starts: the start of the run, or the checkpoint a person continued."""
-
-    continued_at: Checkpoint | None = None
-    analysis: AnalysisRequest | None = None
-    """The designer numbers of a run that has an analysis, for its first analysis round."""
-    steering: Steering | None = None
-    """What the person gave at checkpoint B."""
-
-
-@dataclass(frozen=True)
-class Waiting:
-    """The checkpoint a run waits at, and the files the person checks there."""
-
-    checkpoint: Checkpoint
-    files: list[str]
-
-
-@dataclass
-class ActiveRun:
-    """The run a walk takes the Steps of."""
-
-    workspace: Workspace
-    status: RunStatus
-    on_event: EventSink
-    largest_analysis_cost: float | None = field(init=False)
-    """The largest running total an analysis round reported (ADR 0015)."""
-
-    def __post_init__(self) -> None:
-        # Before this walk the session had at most one round (it stops at B only in its first),
-        # so the stored cost is the largest total it reported, if any.
-        self.largest_analysis_cost = self.status.analysis_cost_usd
+from .run_models import AnalysisRequest
+from .step_types import (
+    CONTINUE,
+    ActiveRun,
+    AnalysisFunction,
+    Decision,
+    Entry,
+    ProposeFunction,
+    RepairFunction,
+    ResumeFunction,
+    RunStopped,
+    SkillFunction,
+    Step,
+    Waiting,
+)
+from .supervisor import StepSummary, SuperviseFunction, ask, file_stamps, summarise
 
 
 @dataclass(frozen=True)
@@ -118,6 +55,7 @@ class RunSteps:
     analyse: AnalysisFunction
     resume: ResumeFunction
     repair: RepairFunction
+    supervise: SuperviseFunction
 
     async def walk(self, run: ActiveRun, entry: Entry) -> Waiting | None:
         """Takes the Steps of `run` in order, from the start or from the checkpoint it continued
@@ -145,19 +83,24 @@ class RunSteps:
 
     async def _step[T](self, run: ActiveRun, step: Step[T]) -> T:
         """Takes one Step and passes the step boundary after it, until the boundary continues."""
+        before = file_stamps(run.workspace)
         result = await step.take()
         while True:
-            decision = await self._boundary(run, step.name, step.rule(result))
+            fixed = step.rule(result)
+            summary = summarise(run.workspace, step.name, fixed, step.cost(result), before)
+            decision = await self._boundary(run, summary, fixed)
             if decision.decision == "continue":
                 return result
             if decision.decision == "stop" or step.retry is None:
                 raise RunStopped(decision.reason)
+            before = file_stamps(run.workspace)
             result = await step.retry(result)
 
-    async def _boundary(self, run: ActiveRun, step: StepName, fixed: Decision) -> Decision:
+    async def _boundary(self, run: ActiveRun, summary: StepSummary, fixed: Decision) -> Decision:
         """The step boundary: the one place between two Steps, where the run decides to
-        continue, retry or stop. The Supervisor (ADR 0008) is to decide here; until it is built,
-        the fixed rule of the Step decides."""
+        continue, retry or stop. It asks the Supervisor (ADR 0008) and records its decision, but
+        the fixed rule of the Step still decides what the run does."""
+        await ask(self.supervise, self.settings, run, summary)
         return fixed
 
     # ------------------------------------------------------------ extraction
@@ -168,13 +111,20 @@ class RunSteps:
             run.on_event("extraction_reused", status.source_run)
             return
         run.on_event("phase_started", "extraction")
-        await self._step(run, Step("extraction_session", lambda: self._skill(run), _skill_rule))
+        await self._step(
+            run, Step("extraction_session", lambda: self._skill(run), _skill_rule, _skill_cost)
+        )
         if not workspace.components.exists():
             return
         run.on_event("step_started", "propose_model")
         await self._step(
             run,
-            Step("game_model_proposal", lambda: self.propose(workspace, self.reader), _continue),
+            Step(
+                "game_model_proposal",
+                lambda: self.propose(workspace, self.reader),
+                _continue,
+                lambda _: _proposal_cost(workspace),
+            ),
         )
 
     async def _skill(self, run: ActiveRun) -> SkillResult:
@@ -197,7 +147,7 @@ class RunSteps:
             )
             return _analysis_round(run, session)
 
-        return Step("analysis_round", take, _round_rule)
+        return Step("analysis_round", take, _round_rule, _round_cost)
 
     def _resumed_round(self, run: ActiveRun, steering: Steering) -> Step[AnalysisResult]:
         def take() -> Awaitable[AnalysisResult]:
@@ -213,7 +163,7 @@ class RunSteps:
             )
             return _analysis_round(run, session)
 
-        return Step("analysis_round", take, _round_rule)
+        return Step("analysis_round", take, _round_rule, _round_cost)
 
     def _repair_round(self, run: ActiveRun, session_id: str) -> Step[AnalysisResult]:
         """Resumes the session with the items that failed the output check."""
@@ -237,7 +187,7 @@ class RunSteps:
             )
             return _analysis_round(run, session)
 
-        return Step("analysis_round", take, _round_rule)
+        return Step("analysis_round", take, _round_rule, _round_cost)
 
     def _output_check(self, run: ActiveRun, result: AnalysisResult) -> Step[AnalysisResult]:
         """The kit's validator ran at the end of the analysis round; this Step judges its exit.
@@ -263,7 +213,7 @@ class RunSteps:
         async def retry(checked: AnalysisResult) -> AnalysisResult:
             return await self._step(run, self._repair_round(run, checked.session_id))
 
-        return Step("output_check", take, rule, retry)
+        return Step("output_check", take, rule, lambda _: 0.0, retry)
 
 
 def _continue(_: object) -> Decision:
@@ -274,6 +224,22 @@ def _skill_rule(result: SkillResult) -> Decision:
     if result.is_error:
         return Decision("stop", result.reply or "the skill session failed")
     return CONTINUE
+
+
+def _skill_cost(result: SkillResult) -> float | None:
+    return result.cost_usd
+
+
+def _proposal_cost(workspace: Workspace) -> float | None:
+    """What the game model proposal cost, from the `work/proposal.json` it wrote."""
+    if not workspace.proposal.is_file():
+        return None
+    cost = json.loads(workspace.proposal.read_text()).get("cost_usd")
+    return cost if isinstance(cost, float | int) else None
+
+
+def _round_cost(result: AnalysisResult) -> float | None:
+    return result.cost_usd
 
 
 def _round_rule(result: AnalysisResult) -> Decision:

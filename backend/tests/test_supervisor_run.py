@@ -1,0 +1,258 @@
+"""A run asks the Supervisor after every Step (ADR 0008). In this tracer the run still follows
+its fixed rule; it records each decision in its events and status."""
+
+import asyncio
+import json
+
+import pytest
+from fake_results import PROPOSAL, write_results
+from fastapi.testclient import TestClient
+
+from app.analysis.session import AnalysisResult
+from app.claude import RunningCost, SupervisorAnswer, SupervisorError
+from app.extraction.skill import SkillResult
+from app.main import create_app
+from app.reader import RecordedReader
+from app.run.replay import frame
+from app.run.run_models import AnalysisRequest
+from app.run.runs import RunManager
+from app.run.supervisor import SupervisorTurn
+from app.settings import Settings
+
+
+class FakeSupervisor:
+    """Answers `decisions[step]` (default continue) and records every turn it got. Each turn
+    adds $0.10 to the session's running total."""
+
+    def __init__(self, decisions=None):
+        self.decisions = decisions or {}
+        self.turns: list[SupervisorTurn] = []
+
+    async def __call__(self, turn, settings):
+        self.turns.append(turn)
+        total = round(0.1 * len(self.turns), 2)
+        decision = self.decisions.get(turn.summary.step, "continue")
+        reason = f"{turn.summary.step} looks {len(self.turns)}"
+        return SupervisorAnswer(decision, reason, None, "sup-1", RunningCost(total, total))
+
+    @property
+    def steps(self):
+        return [turn.summary.step for turn in self.turns]
+
+
+async def skill(ws, settings, on_event):
+    write_results(ws)
+    return SkillResult("Extracted.", 0.5, is_error=False)
+
+
+async def analyse(results, folder, model, timings, focus, on_event, stop_at_b=False):
+    (folder / "out").mkdir(parents=True, exist_ok=True)
+    (folder / "out" / "REPORT.md").write_text("# Report")
+    return AnalysisResult("sid", "Analysed.", 2.0, False, "RUNLOG: phases=9", 0)
+
+
+def manager(tmp_path, supervisor, skill=skill, analyse=analyse):
+    settings = Settings(tmp_path / "data", "a", "r", supervisor_model="s")
+    return RunManager(
+        settings,
+        RecordedReader(lambda *_: PROPOSAL),
+        skill,
+        analyse=analyse,
+        supervise=supervisor,
+    )
+
+
+def full_run(runs):
+    async def scenario():
+        run_id = runs.start({"a.png": b"x"}, AnalysisRequest()).id
+        await runs.wait()
+        return runs.get(run_id)
+
+    return asyncio.run(scenario())
+
+
+STEPS = ["extraction_session", "game_model_proposal", "analysis_round", "output_check"]
+
+
+def test_a_full_run_asks_the_supervisor_once_after_each_step_in_one_session(tmp_path):
+    supervisor = FakeSupervisor()
+    status = full_run(manager(tmp_path, supervisor))
+
+    assert status.state == "done"
+    assert supervisor.steps == STEPS
+    assert [turn.session_id for turn in supervisor.turns] == [None, "sup-1", "sup-1", "sup-1"]
+
+
+def test_each_decision_is_an_event_and_in_the_status_the_api_returns(tmp_path):
+    runs = manager(tmp_path, FakeSupervisor())
+    status = full_run(runs)
+
+    texts = [event.text for event in runs.events(status.id) if event.kind == "supervisor_decision"]
+    assert texts == [
+        "extraction_session: continue: extraction_session looks 1",
+        "game_model_proposal: continue: game_model_proposal looks 2",
+        "analysis_round: continue: analysis_round looks 3",
+        "output_check: continue: output_check looks 4",
+    ]
+    with TestClient(create_app(runs.settings, runs)) as client:
+        body = client.get(f"/api/v1/runs/{status.id}").json()
+    assert [(d["step"], d["decision"]) for d in body["supervisor_decisions"]] == [
+        (step, "continue") for step in STEPS
+    ]
+    assert body["supervisor_decisions"][0]["reason"] == "extraction_session looks 1"
+    assert body["supervisor_decisions"][0]["at"]
+    assert body["supervisor_session_id"] == "sup-1"
+    assert body["supervisor_model"] == "s"
+    assert body["supervisor_cost_usd"] == 0.4
+    on_disk = json.loads(runs.workspace(status.id).status_file.read_text())
+    assert on_disk["supervisor_decisions"] == body["supervisor_decisions"]
+
+
+def test_the_summary_holds_the_step_its_outcome_checks_cost_and_files(tmp_path):
+    supervisor = FakeSupervisor()
+    full_run(manager(tmp_path, supervisor))
+    extraction, proposal, analysis_round, output_check = (turn.summary for turn in supervisor.turns)
+
+    assert extraction.outcome == "it passed the fixed checks"
+    assert extraction.checks == [
+        "results/rules.md: exists",
+        "results/components.json: exists, parses as JSON",
+    ]
+    assert extraction.cost_usd == 0.5
+    assert extraction.files == ["results/components.json", "results/rules.md"]
+    assert proposal.checks == ["results/game_model_v1.json: exists, parses as JSON"]
+    assert proposal.files == ["results/game_model_v1.json", "work/proposal.json"]
+    assert proposal.cost_usd == 0.001
+    assert analysis_round.cost_usd == 2.0
+    assert "analysis/out/REPORT.md" in analysis_round.files
+    assert output_check.files == []
+    prompt = extraction.prompt()
+    assert "Step: extraction_session" in prompt
+    assert "- results/components.json: exists, parses as JSON" in prompt
+    assert "Cost: $0.50" in prompt
+    assert "- results/rules.md" in prompt
+
+
+def test_a_failed_step_goes_to_the_supervisor_with_its_failure(tmp_path):
+    async def failing_skill(ws, settings, on_event):
+        return SkillResult("The PDF is empty.", 0.2, is_error=True)
+
+    supervisor = FakeSupervisor()
+    status = full_run(manager(tmp_path, supervisor, skill=failing_skill))
+
+    assert (status.state, status.error) == ("failed", "The PDF is empty.")
+    [summary] = [turn.summary for turn in supervisor.turns]
+    assert summary.outcome == "the fixed rule says stop: The PDF is empty."
+    assert summary.checks == ["results/rules.md: missing", "results/components.json: missing"]
+
+
+@pytest.mark.parametrize("answer", ["retry", "stop"])
+def test_the_run_follows_its_fixed_rule_whatever_the_supervisor_answers(tmp_path, answer):
+    supervisor = FakeSupervisor(dict.fromkeys(STEPS, answer))
+    status = full_run(manager(tmp_path, supervisor))
+
+    assert status.state == "done"
+    assert supervisor.steps == STEPS
+    assert [record.decision for record in status.supervisor_decisions] == [answer] * 4
+
+
+def test_a_failed_output_check_asks_the_supervisor_after_the_repair_round(tmp_path):
+    exits = iter([1, 0])
+
+    async def check_once(results, folder, model, timings, focus, on_event, stop_at_b=False):
+        check = {"items": [{"id": "M7", "level": "FAIL", "message": "not snake_case"}]}
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "check.json").write_text(json.dumps(check))
+        return AnalysisResult("sid", "Analysed.", 2.0, False, "RUNLOG", next(exits))
+
+    async def repair(folder, model, session_id, failed, on_event, runlog):
+        return AnalysisResult("sid", "Repaired.", 3.0, False, "RUNLOG", next(exits))
+
+    supervisor = FakeSupervisor()
+    settings = Settings(tmp_path / "data", "a", "r")
+    runs = RunManager(
+        settings,
+        RecordedReader(lambda *_: PROPOSAL),
+        skill,
+        analyse=check_once,
+        repair=repair,
+        supervise=supervisor,
+    )
+    status = full_run(runs)
+
+    assert status.state == "done"
+    assert supervisor.steps == [*STEPS, "analysis_round", "output_check"]
+    assert supervisor.turns[3].summary.outcome == (
+        "the fixed rule says retry: the output check failed"
+    )
+
+
+class FailingSupervisor:
+    """Gives no decision: as a session that reported $0.30 and then crashed."""
+
+    def __init__(self):
+        self.turns: list[SupervisorTurn] = []
+
+    async def __call__(self, turn, settings):
+        self.turns.append(turn)
+        raise SupervisorError("the session failed", "sup-9", turn.cost.after(0.3).after(None))
+
+
+def test_a_failing_supervisor_does_not_break_the_run(tmp_path):
+    supervisor = FailingSupervisor()
+    status = full_run(manager(tmp_path, supervisor))
+
+    assert status.state == "done"
+    assert len(supervisor.turns) == 4
+    assert status.supervisor_decisions == []
+    assert status.supervisor_session_id == "sup-9"
+    assert supervisor.turns[1].session_id == "sup-9"
+    # The latest turn reported no cost, so the cost is unknown (ADR 0015).
+    assert status.supervisor_cost_usd is None
+
+
+def test_the_supervisor_cost_survives_a_restart_at_a_checkpoint(tmp_path):
+    supervisor = FailingSupervisor()
+    runs = manager(tmp_path, supervisor)
+
+    async def wait_at_a():
+        run_id = runs.start({"a.png": b"x"}, AnalysisRequest(), verify=["A"]).id
+        await runs.wait()
+        return run_id
+
+    run_id = asyncio.run(wait_at_a())
+    assert runs.get(run_id).state == "waiting"
+
+    after_restart = FakeSupervisor()
+    restarted = manager(tmp_path, after_restart)
+
+    async def continue_run():
+        restarted.continue_run(run_id)
+        await restarted.wait()
+
+    asyncio.run(continue_run())
+
+    first = after_restart.turns[0]
+    assert first.session_id == "sup-9"
+    assert first.cost == RunningCost(None, 0.3)
+
+
+def test_replay_gives_the_same_supervisor_decisions_as_the_status(tmp_path):
+    runs = manager(tmp_path, FakeSupervisor({"analysis_round": "retry"}))
+    status = full_run(runs)
+
+    replayed = frame(status, runs.events(status.id), 1e9)
+
+    assert len(status.supervisor_decisions) == 4
+    assert replayed.supervisor_decisions == status.supervisor_decisions
+    assert frame(status, runs.events(status.id), 0).supervisor_decisions == []
+
+
+def test_the_default_supervisor_that_cannot_start_leaves_the_run_as_it_is(tmp_path):
+    settings = Settings(tmp_path / "data", "a", "r", supervisor_model="s")
+    runs = RunManager(settings, RecordedReader(lambda *_: PROPOSAL), skill, analyse=analyse)
+    status = full_run(runs)
+
+    assert status.state == "done"
+    assert status.supervisor_model == "s"
+    assert (status.supervisor_session_id, status.supervisor_decisions) == (None, [])

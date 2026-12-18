@@ -469,6 +469,7 @@ class Workspace:
     """What the skill's `extract.py` writes, its reader calls among them."""
     SESSION_LOG = f"{WORK}/session.jsonl"
     PROPOSAL = f"{WORK}/proposal.json"
+    SUPERVISOR = f"{WORK}/supervisor.json"
     RULES = f"{RESULTS}/rules.md"
     COMPONENTS = f"{RESULTS}/components.json"
     GAME_MODEL = f"{RESULTS}/game_model_v1.json"
@@ -493,6 +494,8 @@ class Workspace:
         folder."""
         self.proposal = self.root / self.PROPOSAL
         """What the game model proposal cost, and its model."""
+        self.supervisor = self.root / self.SUPERVISOR
+        """The largest running total the Supervisor session reported (ADR 0015)."""
         self.rules = self.root / self.RULES
         self.components = self.root / self.COMPONENTS
         self.game_model = self.root / self.GAME_MODEL

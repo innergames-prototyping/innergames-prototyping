@@ -1,0 +1,188 @@
+"""The Supervisor at the step boundary (ADR 0008): the summary of a Step that the run gives it, the
+default Supervisor that starts or resumes its session, and `ask`, which records its decision in
+the run. The Supervisor only judges; `run_steps.py` decides what the run does next."""
+
+import json
+import logging
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from ..claude import RunningCost, SupervisorAnswer, SupervisorError, supervisor_session
+from ..settings import Settings
+from ..workspace import Workspace
+from .run_models import StepName, SupervisorDecisionRecord
+from .run_store import write_supervisor_cost
+from .step_types import ActiveRun, Decision
+
+log = logging.getLogger(__name__)
+
+SYSTEM_PROMPT = Path(__file__).with_name("supervisor_prompt.md")
+"""The Supervisor's brief, with a short check list per Step."""
+MAX_LISTED_FILES = 40
+"""A summary names at most this many written files; the Supervisor can list the rest itself."""
+
+FileStamps = dict[str, tuple[int, int]]
+"""Time and size of each file of a run folder, by its path relative to the folder."""
+
+_CHECKED_FILES: dict[StepName, tuple[str, ...]] = {
+    "extraction_session": (Workspace.RULES, Workspace.COMPONENTS),
+    "game_model_proposal": (Workspace.GAME_MODEL,),
+}
+"""The files a Step must leave, which the fixed checks look at."""
+
+_COST_OF: dict[StepName, str] = {
+    "extraction_session": "the skill session",
+    "game_model_proposal": "the reader call",
+    "analysis_round": "the analysis session so far",
+    "output_check": "the check itself",
+}
+
+
+@dataclass(frozen=True)
+class StepSummary:
+    """What the run tells the Supervisor about one Step."""
+
+    step: StepName
+    outcome: str
+    """What the fixed rule of the run decided, and why."""
+    checks: list[str]
+    """The fixed checks of the files the Step must leave."""
+    cost_usd: float | None
+    files: list[str]
+    """The files the Step wrote or changed, relative to the run folder."""
+
+    def prompt(self) -> str:
+        """The summary as the message of one Supervisor turn."""
+        cost = "unknown" if self.cost_usd is None else f"${self.cost_usd:.2f}"
+        shown = self.files[:MAX_LISTED_FILES]
+        lines = [
+            f"Step: {self.step}",
+            f"Outcome: {self.outcome}",
+            "Fixed checks:",
+            *([f"- {check}" for check in self.checks] or ["- none for this step"]),
+            f"Cost: {cost} ({_COST_OF[self.step]})",
+            "Files written:",
+            *([f"- {name}" for name in shown] or ["- none"]),
+        ]
+        if len(self.files) > len(shown):
+            lines.append(f"- and {len(self.files) - len(shown)} more")
+        return "\n".join(lines)
+
+
+@dataclass(frozen=True)
+class SupervisorTurn:
+    """One question to the Supervisor: the summary, and the session to resume."""
+
+    summary: StepSummary
+    folder: Path
+    """The run folder, which the Supervisor can read."""
+    session_id: str | None
+    """None at the first boundary of the run: the turn starts the session."""
+    cost: RunningCost
+    """What the session cost before this turn."""
+
+
+SuperviseFunction = Callable[[SupervisorTurn, Settings], Awaitable[SupervisorAnswer]]
+
+
+async def supervise(turn: SupervisorTurn, settings: Settings) -> SupervisorAnswer:
+    """The Supervisor: starts or resumes its session with the summary. Raises `SupervisorError`
+    when no decision comes."""
+    return await supervisor_session(
+        turn.summary.prompt(),
+        system_prompt=SYSTEM_PROMPT.read_text(),
+        folder=turn.folder,
+        model=settings.supervisor_model,
+        resume=turn.session_id,
+        cost=turn.cost,
+    )
+
+
+def file_stamps(workspace: Workspace) -> FileStamps:
+    """The files of the run folder now, without the run's own status, events and Supervisor
+    file."""
+    own = {workspace.status_file, workspace.events_file, workspace.supervisor}
+    stamps: FileStamps = {}
+    for path in workspace.root.rglob("*"):
+        if path in own:
+            continue
+        try:
+            if path.is_file():
+                stat = path.stat()
+                stamps[workspace.rel(path)] = (stat.st_mtime_ns, stat.st_size)
+        except OSError:
+            continue  # A file a session removed while the run lists them.
+    return stamps
+
+
+def summarise(
+    workspace: Workspace,
+    step: StepName,
+    fixed: Decision,
+    cost_usd: float | None,
+    before: FileStamps,
+) -> StepSummary:
+    """The summary of a Step that ended, from the decision of its fixed rule and the files of the
+    run folder `before` it started."""
+    after = file_stamps(workspace)
+    written = sorted(name for name, stamp in after.items() if before.get(name) != stamp)
+    if fixed.decision == "continue":
+        outcome = "it passed the fixed checks"
+    else:
+        outcome = f"the fixed rule says {fixed.decision}: {fixed.reason}"
+    checks = [_file_check(workspace, name) for name in _CHECKED_FILES.get(step, ())]
+    return StepSummary(step, outcome, checks, cost_usd, written)
+
+
+def _file_check(workspace: Workspace, name: str) -> str:
+    path = workspace.root / name
+    if not path.is_file():
+        return f"{name}: missing"
+    if path.suffix != ".json":
+        return f"{name}: exists"
+    try:
+        json.loads(path.read_text())
+    except ValueError:
+        return f"{name}: exists, does not parse as JSON"
+    return f"{name}: exists, parses as JSON"
+
+
+async def ask(
+    supervise: SuperviseFunction, settings: Settings, run: ActiveRun, summary: StepSummary
+) -> SupervisorAnswer | None:
+    """Asks the Supervisor about the Step of `summary`, and records its decision in the run's
+    events and status. None when the Supervisor gave no decision."""
+    status = run.status
+    status.supervisor_model = settings.supervisor_model
+    turn = SupervisorTurn(
+        summary, run.workspace.root, status.supervisor_session_id, run.supervisor_cost
+    )
+    try:
+        answer = await supervise(turn, settings)
+    except SupervisorError as error:
+        log.warning("run %s: the Supervisor gave no decision: %s", status.id, error)
+        _keep_session(run, error.session_id, error.cost)
+        return None
+    except BaseException:
+        # A turn that did not end, such as on a cancel, did not say what it cost (ADR 0015).
+        _keep_session(run, None, run.supervisor_cost.after(None))
+        raise
+    _keep_session(run, answer.session_id, answer.cost)
+    text = f"{summary.step}: {answer.decision}: {answer.reason}"
+    event = run.on_event("supervisor_decision", text)
+    status.supervisor_decisions.append(
+        SupervisorDecisionRecord(
+            step=summary.step, decision=answer.decision, reason=answer.reason, at=event.at
+        )
+    )
+    return answer
+
+
+def _keep_session(run: ActiveRun, session_id: str | None, cost: RunningCost) -> None:
+    """Records the session to resume at the next boundary, and what it cost so far."""
+    if session_id is not None:
+        run.status.supervisor_session_id = session_id
+    run.supervisor_cost = cost
+    run.status.supervisor_cost_usd = cost.total_usd
+    write_supervisor_cost(run.workspace, cost)

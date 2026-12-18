@@ -26,6 +26,8 @@ export function sampleRun(changes: Partial<RunStatus> = {}): RunStatus {
     analysis_cost_usd: 4.87,
     analysis_validator: 0,
     analysis_repair_rounds: 0,
+    supervisor_decisions: [],
+    supervisor_cost_usd: 0,
     ...changes,
   };
 }

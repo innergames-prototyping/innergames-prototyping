@@ -35,6 +35,14 @@ describe('the state of a run', () => {
 });
 
 describe('run cost', () => {
+  it("includes the Supervisor's cost", () => {
+    expect(runCost(sampleRun({ supervisor_cost_usd: 0.4 }))).toBe('$7.58');
+  });
+
+  it("shows the cost as a lower bound when the Supervisor's cost is unknown", () => {
+    expect(runCost(sampleRun({ supervisor_cost_usd: null }))).toBe('at least $7.18');
+  });
+
   it('shows the reading cost as a lower bound when the analysis cost is unknown', () => {
     expect(runCost(sampleRun({ analysis_cost_usd: null }))).toBe('at least $2.31');
   });

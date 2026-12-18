@@ -11,6 +11,7 @@ EventKind = Literal[
     "tool_call",
     "text",
     "repair_started",
+    "supervisor_decision",
     "run_finished",
     "run_failed",
     "run_cancelled",
