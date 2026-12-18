@@ -45,5 +45,7 @@ The run enforces the retry limits. Do not stop a run for a small flaw that the n
 
 ### `output_check`
 
-- `analysis/check.json` lists the items of the output check. A FAIL item is a reason for a repair round when the session can fix it in its code; it is a reason to stop when the cause is upstream, such as a wrong component count.
+- `analysis/check.json` lists the items of the output check. A FAIL item is a reason for a repair round (`retry`) when the session can fix it in its code; it is a reason to stop when the cause is upstream, such as a wrong component count.
+- A repair round gets the FAIL items. Use the note for what the items do not say, such as the cause you found in the code. A run gets at most two repair rounds.
+- A repair round needs FAIL items: after a check that passed or could not run, the run ignores a `retry`.
 - WARN items alone are no reason for a retry.

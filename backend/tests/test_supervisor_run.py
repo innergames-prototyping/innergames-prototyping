@@ -230,7 +230,7 @@ def test_a_failed_output_check_asks_the_supervisor_after_the_repair_round(tmp_pa
         (folder / "check.json").write_text(json.dumps(check))
         return AnalysisResult("sid", "Analysed.", 2.0, False, "RUNLOG", next(exits))
 
-    async def repair(folder, model, session_id, failed, on_event, runlog):
+    async def repair(folder, model, session_id, failed, on_event, runlog, note):
         return AnalysisResult("sid", "Repaired.", 3.0, False, "RUNLOG", next(exits))
 
     supervisor = FakeSupervisor()
@@ -381,7 +381,7 @@ def test_after_a_failure_a_failed_output_check_gets_its_repair_rounds(tmp_path):
         (folder / "check.json").write_text(json.dumps(check))
         return AnalysisResult("sid", "Analysed.", 2.0, False, "RUNLOG", next(exits))
 
-    async def repair(folder, model, session_id, failed, on_event, runlog):
+    async def repair(folder, model, session_id, failed, on_event, runlog, note):
         return AnalysisResult("sid", "Repaired.", 3.0, False, "RUNLOG", next(exits))
 
     supervisor = FailingSupervisor()

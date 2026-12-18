@@ -94,7 +94,8 @@ class RunSteps:
         while True:
             fixed = step.rule(result)
             summary = summarise(run.workspace, step.name, fixed, step.cost(result), before)
-            decision = await self._boundary(run, summary, fixed, retries)
+            tries = retries if step.retries(result) else None
+            decision = await self._boundary(run, summary, fixed, tries)
             if decision.decision == "continue":
                 return result
             if decision.decision == "stop" or step.retry is None:
@@ -104,7 +105,7 @@ class RunSteps:
             result = await step.retry(result, decision.note)
 
     async def _boundary(
-        self, run: ActiveRun, summary: StepSummary, fixed: Decision, retries: int
+        self, run: ActiveRun, summary: StepSummary, fixed: Decision, retries: int | None
     ) -> Decision:
         """The step boundary: the one place between two Steps, where the run decides to
         continue, retry or stop. It asks the Supervisor (ADR 0008) and records its decision. A
@@ -179,8 +180,10 @@ class RunSteps:
 
         return self._round(run, take, stop_at_b=False)
 
-    def _repair_round(self, run: ActiveRun, session_id: str) -> Step[AnalysisResult]:
-        """Resumes the session with the items that failed the output check."""
+    def _repair_round(
+        self, run: ActiveRun, session_id: str, note: str | None
+    ) -> Step[AnalysisResult]:
+        """Resumes the session with the items that failed the output check, and the note."""
 
         def take() -> Awaitable[AnalysisResult]:
             status, folder = run.status, run.workspace.analysis
@@ -191,14 +194,8 @@ class RunSteps:
                 "repair_started",
                 f"repair {status.analysis_repair_rounds}/{MAX_REPAIR_ROUNDS}: {ids}",
             )
-            session = self.repair(
-                folder,
-                self.settings.analysis_model,
-                session_id,
-                failed,
-                run.on_event,
-                status.analysis_runlog,
-            )
+            model, runlog = self.settings.analysis_model, status.analysis_runlog
+            session = self.repair(folder, model, session_id, failed, run.on_event, runlog, note)
             return _analysis_round(run, session)
 
         return self._round(run, take, stop_at_b=False)
@@ -216,7 +213,8 @@ class RunSteps:
 
     def _output_check(self, run: ActiveRun, result: AnalysisResult) -> Step[AnalysisResult]:
         """The kit's validator ran at the end of the analysis round; this Step judges its exit.
-        Its retry is a repair round, which ends in a new output check."""
+        Its retry is a repair round, which ends in a new output check. Only a failed check (exit
+        1) has items to repair."""
 
         async def take() -> AnalysisResult:
             return result
@@ -235,10 +233,12 @@ class RunSteps:
                 f"the output check still fails after {MAX_REPAIR_ROUNDS} repair rounds: {ids}",
             )
 
-        async def retry(checked: AnalysisResult, _: str | None) -> AnalysisResult:
-            return await self._step(run, self._repair_round(run, checked.session_id))
+        async def retry(checked: AnalysisResult, note: str | None) -> AnalysisResult:
+            return await self._step(run, self._repair_round(run, checked.session_id, note))
 
-        return Step("output_check", take, rule, lambda _: 0.0, retry)
+        return Step(
+            "output_check", take, rule, lambda _: 0.0, retry, lambda r: r.validator_exit == 1
+        )
 
 
 def _continue(_: object) -> Decision:

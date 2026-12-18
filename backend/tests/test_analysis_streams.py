@@ -280,7 +280,7 @@ class RoundCosts:
     async def resume(self, folder, model, session_id, steering, on_event):
         return self._result(folder)
 
-    async def repair(self, folder, model, session_id, failed, on_event, runlog=None):
+    async def repair(self, folder, model, session_id, failed, on_event, runlog=None, note=None):
         return self._result(folder)
 
 
@@ -391,7 +391,7 @@ class FailedRepair(RoundCosts):
         super().__init__([cost], exits=[1])
         self.error = error
 
-    async def repair(self, folder, model, session_id, failed, on_event, runlog=None):
+    async def repair(self, folder, model, session_id, failed, on_event, runlog=None, note=None):
         raise self.error
 
 
