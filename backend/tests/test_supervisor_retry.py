@@ -8,13 +8,14 @@ from claude_agent_sdk import ResultMessage
 from fake_results import PROPOSAL, write_results
 
 from app.analysis import session
-from app.analysis.repair import retry_analysis
-from app.analysis.session import CHECKPOINT_NOTE, AnalysisResult
+from app.analysis.repair import RoundFix, fix_analysis
+from app.analysis.session import CHECKPOINT_NOTE, AnalysisResult, ResumedRound
 from app.claude import RunningCost, SessionError, SupervisorAnswer
 from app.extraction.skill import SkillResult
 from app.reader import RecordedReader
 from app.run.run_models import AnalysisRequest
 from app.run.runs import RunManager
+from app.run.step_functions import StepFunctions
 from app.run.supervisor import SupervisorTurn
 from app.settings import Settings
 from app.workspace import save_json
@@ -64,16 +65,13 @@ async def analyse(results, folder, model, timings, focus, on_event, stop_at_b=Fa
     return AnalysisResult("sid", "Analysed.", 2.0, False, "RUNLOG: phases=9", 0)
 
 
-def full_run(supervisor, tmp_path, skill=None, reader=None, retry_round=None):
+def full_run(supervisor, tmp_path, skill=None, reader=None, fix=None):
     settings = Settings(tmp_path / "data", "a", "r", supervisor_model="s")
-    extras = {} if retry_round is None else {"retry_round": retry_round}
+    extras = {} if fix is None else {"fix": fix}
     runs = RunManager(
         settings,
         reader or RecordedReader(lambda *_: PROPOSAL),
-        skill or Skill(),
-        analyse=analyse,
-        supervise=supervisor,
-        **extras,
+        StepFunctions(skill=skill or Skill(), analyse=analyse, supervise=supervisor, **extras),
     )
 
     async def scenario():
@@ -168,16 +166,16 @@ class RetryRound:
     def __init__(self):
         self.calls = []
 
-    async def __call__(self, folder, model, session_id, note, stop_at_b, on_event, runlog):
-        self.calls.append((session_id, note, stop_at_b, runlog))
-        (folder / "out" / "REPORT.md").write_text("# Report, again")
-        return AnalysisResult(session_id, "Analysed again.", 2.5, False, runlog, 0)
+    async def __call__(self, resumed, fix):
+        self.calls.append((resumed.session_id, fix.note, fix.stop_at_b, resumed.runlog))
+        (resumed.folder / "out" / "REPORT.md").write_text("# Report, again")
+        return AnalysisResult(resumed.session_id, "Analysed again.", 2.5, False, resumed.runlog, 0)
 
 
 def test_a_retried_analysis_round_resumes_the_same_session_with_the_note(tmp_path):
     supervisor = ScriptedSupervisor({"analysis_round": ["retry"]}, note="D3 misses a phase")
     retry_round = RetryRound()
-    status = full_run(supervisor, tmp_path, retry_round=retry_round)
+    status = full_run(supervisor, tmp_path, fix=retry_round)
 
     assert status.state == "done"
     assert retry_round.calls == [("sid", "D3 misses a phase", False, "RUNLOG: phases=9")]
@@ -195,7 +193,7 @@ def test_a_retried_analysis_round_resumes_the_same_session_with_the_note(tmp_pat
 @pytest.mark.parametrize("step", ["extraction_session", "game_model_proposal", "analysis_round"])
 def test_a_second_retry_of_a_step_ends_the_run_with_the_limit_as_reason(tmp_path, step):
     supervisor = ScriptedSupervisor({step: ["retry", "retry"]})
-    status = full_run(supervisor, tmp_path, retry_round=RetryRound())
+    status = full_run(supervisor, tmp_path, fix=RetryRound())
 
     assert status.state == "failed"
     assert status.error == (
@@ -230,8 +228,10 @@ def test_the_analysis_retry_resumes_the_session_with_the_note(tmp_path, monkeypa
 
     monkeypatch.setattr(session, "validate", fake_validate)
     result = asyncio.run(
-        retry_analysis(
-            tmp_path, "m", "sid", "D3 misses a phase", stop_at_b, lambda *_: None, None, fake_query
+        fix_analysis(
+            ResumedRound(tmp_path, "m", "sid", lambda *_: None),
+            RoundFix("D3 misses a phase", stop_at_b=stop_at_b),
+            fake_query,
         )
     )
 
@@ -247,19 +247,21 @@ def test_a_retried_first_round_of_a_run_that_verifies_b_may_stop_at_b_again(tmp_
         return AnalysisResult("sid", "CHECKPOINT B", 1.0, False, None, None, at_checkpoint=True)
 
     class StopsAtBAgain(RetryRound):
-        async def __call__(self, folder, model, session_id, note, stop_at_b, on_event, runlog):
-            self.calls.append((session_id, note, stop_at_b, runlog))
-            return AnalysisResult(session_id, "CHECKPOINT B", 1.5, False, None, None, True)
+        async def __call__(self, resumed, fix):
+            self.calls.append((resumed.session_id, fix.note, fix.stop_at_b, resumed.runlog))
+            return AnalysisResult(resumed.session_id, "CHECKPOINT B", 1.5, False, None, None, True)
 
     settings = Settings(tmp_path / "data", "a", "r", supervisor_model="s")
     retry_round = StopsAtBAgain()
     runs = RunManager(
         settings,
         RecordedReader(lambda *_: PROPOSAL),
-        Skill(),
-        analyse=stops_at_b,
-        retry_round=retry_round,
-        supervise=ScriptedSupervisor({"analysis_round": ["retry"]}, note="redo D1"),
+        StepFunctions(
+            skill=Skill(),
+            analyse=stops_at_b,
+            fix=retry_round,
+            supervise=ScriptedSupervisor({"analysis_round": ["retry"]}, note="redo D1"),
+        ),
     )
 
     async def scenario():

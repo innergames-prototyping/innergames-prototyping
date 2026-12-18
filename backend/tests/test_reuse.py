@@ -14,6 +14,7 @@ from app.run.replay import frame
 from app.run.reuse import REUSED_FILES
 from app.run.run_models import AnalysisRequest, CheckpointASteering
 from app.run.runs import RunManager
+from app.run.step_functions import StepFunctions
 
 
 def test_a_second_run_on_the_same_pdfs_reuses_the_extraction(tmp_path):
@@ -79,7 +80,9 @@ def test_a_failed_extraction_is_no_source_run(tmp_path):
     async def failing_skill(ws, settings, on_event):
         return SkillResult("No PDFs readable.", 0.1, is_error=True)
 
-    failing = RunManager(runs.settings, runs.reader, failing_skill, analyse=fakes.analyse)
+    failing = RunManager(
+        runs.settings, runs.reader, StepFunctions(skill=failing_skill, analyse=fakes.analyse)
+    )
     failed = asyncio.run(finish(failing, PDFS, AnalysisRequest()))
     second = asyncio.run(finish(runs, PDFS, AnalysisRequest()))
 
@@ -129,7 +132,9 @@ def test_a_cancelled_extraction_is_no_source_run(tmp_path):
             write_results(ws)
             await gate.wait()
 
-        stuck = RunManager(runs.settings, runs.reader, stuck_skill, analyse=fakes.analyse)
+        stuck = RunManager(
+            runs.settings, runs.reader, StepFunctions(skill=stuck_skill, analyse=fakes.analyse)
+        )
         cancelled = stuck.start(PDFS, AnalysisRequest()).id
         await asyncio.sleep(0)
         stuck.cancel(cancelled)

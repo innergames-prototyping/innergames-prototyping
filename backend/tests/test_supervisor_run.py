@@ -16,6 +16,7 @@ from app.reader import RecordedReader
 from app.run.replay import frame
 from app.run.run_models import AnalysisRequest
 from app.run.runs import RunManager
+from app.run.step_functions import StepFunctions
 from app.run.supervisor import SupervisorTurn
 from app.settings import Settings
 
@@ -56,9 +57,7 @@ def manager(tmp_path, supervisor, skill=skill, analyse=analyse):
     return RunManager(
         settings,
         RecordedReader(lambda *_: PROPOSAL),
-        skill,
-        analyse=analyse,
-        supervise=supervisor,
+        StepFunctions(skill=skill, analyse=analyse, supervise=supervisor),
     )
 
 
@@ -224,7 +223,7 @@ def test_a_supervisor_stop_wins_over_a_repair_round_of_the_fixed_rule(tmp_path):
         (folder / "check.json").write_text(json.dumps(check))
         return AnalysisResult("sid", "Analysed.", 2.0, False, "RUNLOG", 1)
 
-    async def repair(*args):
+    async def fix(*args):
         repairs.append(args)
         return AnalysisResult("sid", "Repaired.", 3.0, False, "RUNLOG", 0)
 
@@ -233,10 +232,7 @@ def test_a_supervisor_stop_wins_over_a_repair_round_of_the_fixed_rule(tmp_path):
     runs = RunManager(
         settings,
         RecordedReader(lambda *_: PROPOSAL),
-        skill,
-        analyse=failing_check,
-        repair=repair,
-        supervise=supervisor,
+        StepFunctions(skill=skill, analyse=failing_check, fix=fix, supervise=supervisor),
     )
     status = full_run(runs)
 
@@ -254,7 +250,7 @@ def test_a_failed_output_check_asks_the_supervisor_after_the_repair_round(tmp_pa
         (folder / "check.json").write_text(json.dumps(check))
         return AnalysisResult("sid", "Analysed.", 2.0, False, "RUNLOG", next(exits))
 
-    async def repair(folder, model, session_id, failed, on_event, runlog, note):
+    async def fix(resumed, fix):
         return AnalysisResult("sid", "Repaired.", 3.0, False, "RUNLOG", next(exits))
 
     supervisor = FakeSupervisor()
@@ -262,10 +258,7 @@ def test_a_failed_output_check_asks_the_supervisor_after_the_repair_round(tmp_pa
     runs = RunManager(
         settings,
         RecordedReader(lambda *_: PROPOSAL),
-        skill,
-        analyse=check_once,
-        repair=repair,
-        supervise=supervisor,
+        StepFunctions(skill=skill, analyse=check_once, fix=fix, supervise=supervisor),
     )
     status = full_run(runs)
 
@@ -339,7 +332,9 @@ def test_replay_gives_the_same_supervisor_decisions_as_the_status(tmp_path):
 
 def test_the_default_supervisor_that_cannot_start_leaves_the_run_as_it_is(tmp_path):
     settings = Settings(tmp_path / "data", "a", "r", supervisor_model="s")
-    runs = RunManager(settings, RecordedReader(lambda *_: PROPOSAL), skill, analyse=analyse)
+    runs = RunManager(
+        settings, RecordedReader(lambda *_: PROPOSAL), StepFunctions(skill=skill, analyse=analyse)
+    )
     status = full_run(runs)
 
     assert status.state == "done"
@@ -405,17 +400,14 @@ def test_after_a_failure_a_failed_output_check_gets_its_repair_rounds(tmp_path):
         (folder / "check.json").write_text(json.dumps(check))
         return AnalysisResult("sid", "Analysed.", 2.0, False, "RUNLOG", next(exits))
 
-    async def repair(folder, model, session_id, failed, on_event, runlog, note):
+    async def fix(resumed, fix):
         return AnalysisResult("sid", "Repaired.", 3.0, False, "RUNLOG", next(exits))
 
     supervisor = FailingSupervisor()
     runs = RunManager(
         Settings(tmp_path / "data", "a", "r"),
         RecordedReader(lambda *_: PROPOSAL),
-        skill,
-        analyse=check_fails,
-        repair=repair,
-        supervise=supervisor,
+        StepFunctions(skill=skill, analyse=check_fails, fix=fix, supervise=supervisor),
     )
     status = full_run(runs)
 

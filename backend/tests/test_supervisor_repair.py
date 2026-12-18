@@ -12,6 +12,7 @@ from test_supervisor_run import FailingSupervisor
 from app.reader import RecordedReader
 from app.run.run_models import AnalysisRequest
 from app.run.runs import RunManager
+from app.run.step_functions import StepFunctions
 from app.settings import Settings
 
 
@@ -22,20 +23,22 @@ class NotedAnalysis(FakeAnalysis):
         super().__init__(exits, **kwargs)
         self.notes = []
 
-    async def repair(self, folder, model, session_id, failed, on_event, runlog=None, note=None):
-        self.notes.append(note)
-        return await super().repair(folder, model, session_id, failed, on_event, runlog, note)
+    async def fix(self, resumed, fix):
+        self.notes.append(fix.note)
+        return await super().fix(resumed, fix)
 
 
 def full_run(tmp_path, fake, supervisor):
     runs = RunManager(
         Settings(tmp_path / "data", "a", "r", supervisor_model="s"),
         RecordedReader(lambda *_: PROPOSAL),
-        skill,
-        analyse=fake.analyse,
-        resume=fake.resume,
-        repair=fake.repair,
-        supervise=supervisor,
+        StepFunctions(
+            skill=skill,
+            analyse=fake.analyse,
+            resume=fake.resume,
+            fix=fake.fix,
+            supervise=supervisor,
+        ),
     )
 
     async def scenario():

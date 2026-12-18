@@ -14,12 +14,10 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from ..analysis.kit import UPSTREAM, AnalysisError, check_designer_numbers, kit_version
-from ..analysis.repair import repair_analysis, retry_analysis
-from ..analysis.session import Steering, analyse_results, check_steering, resume_analysis
+from ..analysis.session import Steering, check_steering
 from ..claude import SessionError
 from ..events import EventKind
-from ..extraction.proposal import propose_model
-from ..extraction.skill import run_skill, skill_version
+from ..extraction.skill import skill_version
 from ..reader import Reader
 from ..settings import Settings
 from ..workspace import ExtractionError, Workspace
@@ -37,18 +35,8 @@ from .run_models import (
 from .run_request import copy_results, load_request, new_workspace, replace_results, save_request
 from .run_steps import RunSteps
 from .run_store import EventLog, now, read_events, read_status, run_folder, run_ids
-from .step_types import (
-    ActiveRun,
-    AnalysisFunction,
-    Entry,
-    ProposeFunction,
-    RepairFunction,
-    ResumeFunction,
-    RetryRoundFunction,
-    RunStopped,
-    SkillFunction,
-)
-from .supervisor import SuperviseFunction, supervise
+from .step_functions import STEP_FUNCTIONS, StepFunctions
+from .step_types import ActiveRun, Entry, RunStopped
 
 log = logging.getLogger(__name__)
 
@@ -57,22 +45,11 @@ class RunManager:
     """Starts, continues and cancels runs, one at a time, and reads the runs on disk."""
 
     def __init__(
-        self,
-        settings: Settings,
-        reader: Reader,
-        skill: SkillFunction = run_skill,
-        propose: ProposeFunction = propose_model,
-        analyse: AnalysisFunction = analyse_results,
-        resume: ResumeFunction = resume_analysis,
-        repair: RepairFunction = repair_analysis,
-        retry_round: RetryRoundFunction = retry_analysis,
-        supervise: SuperviseFunction = supervise,
+        self, settings: Settings, reader: Reader, functions: StepFunctions = STEP_FUNCTIONS
     ) -> None:
         self.settings = settings
         self.reader = reader
-        self._steps = RunSteps(
-            settings, reader, skill, propose, analyse, resume, repair, retry_round, supervise
-        )
+        self._steps = RunSteps(settings, reader, functions)
         self._active_id: str | None = None
         self._task: asyncio.Task[None] | None = None
         self._costs = CostSum()

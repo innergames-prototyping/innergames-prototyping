@@ -12,6 +12,7 @@ from app.reader import RecordedReader
 from app.run.replay import frame
 from app.run.run_models import AnalysisRequest
 from app.run.runs import RunManager
+from app.run.step_functions import StepFunctions
 from app.settings import Settings
 
 RUN_ID = "20261122-120000-abcd"
@@ -101,14 +102,16 @@ async def analyse(results, folder, model, timings, focus, on_event, stop_at_b=Fa
     return AnalysisResult("sid", "CHECKPOINT B", 1.0, False, None, None, True)
 
 
-async def resume(folder, model, session_id, steering, on_event):
-    return AnalysisResult(session_id, "Done", 2.0, False, "RUNLOG: x", 0)
+async def resume(resumed, steering):
+    return AnalysisResult(resumed.session_id, "Done", 2.0, False, "RUNLOG: x", 0)
 
 
 def manager(tmp_path, run_skill=skill):
     settings = Settings(tmp_path / "data", "a", "r")
     return RunManager(
-        settings, RecordedReader(lambda *_: PROPOSAL), run_skill, analyse=analyse, resume=resume
+        settings,
+        RecordedReader(lambda *_: PROPOSAL),
+        StepFunctions(skill=run_skill, analyse=analyse, resume=resume),
     )
 
 

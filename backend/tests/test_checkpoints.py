@@ -25,6 +25,7 @@ from app.run.run_models import (
     RunNotWaitingError,
 )
 from app.run.runs import RunManager
+from app.run.step_functions import StepFunctions
 from app.settings import Settings
 
 
@@ -43,9 +44,9 @@ class FakeAnalysis:
             return AnalysisResult("sid", "CHECKPOINT B", 1.0, False, None, None, True)
         return AnalysisResult("sid", "Done", 3.0, False, "RUNLOG: x", 0)
 
-    async def resume(self, folder, model, session_id, steering, on_event):
-        self.resumed.append((session_id, steering))
-        return AnalysisResult(session_id, "Done", 3.0, False, "RUNLOG: x", 0)
+    async def resume(self, resumed, steering):
+        self.resumed.append((resumed.session_id, steering))
+        return AnalysisResult(resumed.session_id, "Done", 3.0, False, "RUNLOG: x", 0)
 
 
 def manager(tmp_path, fake):
@@ -53,9 +54,7 @@ def manager(tmp_path, fake):
     return RunManager(
         settings,
         RecordedReader(lambda *_: PROPOSAL),
-        skill,
-        analyse=fake.analyse,
-        resume=fake.resume,
+        StepFunctions(skill=skill, analyse=fake.analyse, resume=fake.resume),
     )
 
 
@@ -362,7 +361,9 @@ def test_continued_run_records_the_analysis_model_it_continues_with(tmp_path, ch
         await runs.wait()
         settings = Settings(tmp_path / "data", "a", "r", analysis_model="newer-model")
         reader = RecordedReader(lambda *_: PROPOSAL)
-        restarted = RunManager(settings, reader, skill, analyse=fake.analyse, resume=fake.resume)
+        restarted = RunManager(
+            settings, reader, StepFunctions(skill=skill, analyse=fake.analyse, resume=fake.resume)
+        )
         restarted.continue_run(run_id)
         await restarted.wait()
         return restarted.get(run_id)

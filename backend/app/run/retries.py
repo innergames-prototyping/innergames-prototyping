@@ -5,15 +5,13 @@ import shutil
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
-from ..analysis.kit import AnalysisError
 from ..analysis.repair import MAX_REPAIR_ROUNDS
-from ..analysis.session import AnalysisResult
 from ..claude import SupervisorAnswer
 from ..extraction.models import GameModel
 from ..extraction.skill import SkillResult
 from ..workspace import Workspace
 from .run_models import StepName
-from .step_types import ActiveRun, Decision, RetryRoundFunction, StepFailed
+from .step_types import ActiveRun, Decision, StepFailed
 
 RETRY_LIMITS: dict[StepName, int] = {
     "extraction_session": 1,
@@ -87,22 +85,5 @@ def proposal_retry(
     async def retry(_: GameModel | StepFailed, __: str | None) -> GameModel:
         set_aside(workspace, workspace.proposal)
         return await take()
-
-    return retry
-
-
-def round_retry(
-    run: ActiveRun, again: RetryRoundFunction, model: str, stop_at_b: bool
-) -> Callable[[str | None], Awaitable[AnalysisResult]]:
-    """The retry of an analysis round: resumes the session of the run with the Supervisor's note.
-    A round that may stop at checkpoint B may stop there again."""
-
-    def retry(note: str | None) -> Awaitable[AnalysisResult]:
-        status = run.status
-        session_id = status.analysis_session_id
-        if session_id is None:
-            raise AnalysisError("the run has no analysis session to continue")
-        folder, runlog = run.workspace.analysis, status.analysis_runlog
-        return again(folder, model, session_id, note, stop_at_b, run.on_event, runlog)
 
     return retry

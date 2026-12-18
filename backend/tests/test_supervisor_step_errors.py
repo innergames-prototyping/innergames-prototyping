@@ -12,19 +12,17 @@ from app.claude import SessionError
 from app.reader import RecordedReader
 from app.run.run_models import AnalysisRequest
 from app.run.runs import RunManager
+from app.run.step_functions import StepFunctions
 from app.settings import Settings
 
 
-def run(tmp_path, supervisor, skill=None, reader=None, analysis=analyse, retry_round=None):
+def run(tmp_path, supervisor, skill=None, reader=None, analysis=analyse, fix=None):
     settings = Settings(tmp_path / "data", "a", "r", supervisor_model="s")
-    extras = {} if retry_round is None else {"retry_round": retry_round}
+    extras = {} if fix is None else {"fix": fix}
     runs = RunManager(
         settings,
         reader or RecordedReader(lambda *_: PROPOSAL),
-        skill or Skill(),
-        analyse=analysis,
-        supervise=supervisor,
-        **extras,
+        StepFunctions(skill=skill or Skill(), analyse=analysis, supervise=supervisor, **extras),
     )
 
     async def scenario():
@@ -94,12 +92,12 @@ def test_a_first_analysis_round_that_raises_has_no_session_to_retry(tmp_path):
     async def raises(*args, **kwargs):
         raise SessionError("the session ended without a result")
 
-    async def retry_round(*args):
+    async def fix(*args):
         retried.append(args)
         return AnalysisResult("sid", "Analysed.", 2.0, False, "RUNLOG", 0)
 
     supervisor = ScriptedSupervisor({"analysis_round": ["retry"]})
-    status = run(tmp_path, supervisor, analysis=raises, retry_round=retry_round)
+    status = run(tmp_path, supervisor, analysis=raises, fix=fix)
 
     assert (status.state, status.error) == ("failed", "the session ended without a result")
     assert retried == []
@@ -116,7 +114,11 @@ def test_a_cancel_while_a_step_runs_still_cancels_the_run(tmp_path):
 
     supervisor = ScriptedSupervisor({})
     settings = Settings(tmp_path / "data", "a", "r", supervisor_model="s")
-    runs = RunManager(settings, RecordedReader(lambda *_: PROPOSAL), Hangs(), supervise=supervisor)
+    runs = RunManager(
+        settings,
+        RecordedReader(lambda *_: PROPOSAL),
+        StepFunctions(skill=Hangs(), supervise=supervisor),
+    )
 
     async def scenario():
         run_id = runs.start({"a.png": b"x"}, AnalysisRequest()).id

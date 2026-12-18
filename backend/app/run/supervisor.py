@@ -141,23 +141,28 @@ def file_stamps(workspace: Workspace) -> FileStamps:
     return stamps
 
 
-def summarise(
-    workspace: Workspace,
-    step: StepName,
-    fixed: Decision,
-    cost_usd: float | None,
-    before: FileStamps,
-) -> StepSummary:
-    """The summary of a Step that ended, from the decision of its fixed rule and the files of the
-    run folder `before` it started."""
+@dataclass(frozen=True)
+class StepEnd:
+    """How a Step ended, before the Supervisor judges it."""
+
+    step: StepName
+    fixed: Decision
+    """What the fixed rule of the Step decided, after its fixed checks."""
+    cost_usd: float | None
+
+
+def summarise(workspace: Workspace, end: StepEnd, before: FileStamps) -> StepSummary:
+    """The summary of a Step that ended, from how it ended and the files of the run folder
+    `before` it started."""
     after = file_stamps(workspace)
     written = sorted(name for name, stamp in after.items() if before.get(name) != stamp)
+    fixed = end.fixed
     if fixed.decision == "continue":
         outcome = "it passed the fixed checks"
     else:
         outcome = f"the fixed rule says {fixed.decision}: {fixed.reason}"
-    checks = [check.text for check in file_checks(workspace, step)]
-    return StepSummary(step, outcome, checks, cost_usd, written)
+    checks = [check.text for check in file_checks(workspace, end.step)]
+    return StepSummary(end.step, outcome, checks, end.cost_usd, written)
 
 
 @dataclass(frozen=True)

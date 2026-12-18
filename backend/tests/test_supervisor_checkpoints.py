@@ -15,6 +15,7 @@ from app.main import create_app
 from app.reader import RecordedReader
 from app.run.run_models import AnalysisRequest, CheckpointASteering
 from app.run.runs import RunManager
+from app.run.step_functions import StepFunctions
 from app.settings import Settings
 
 
@@ -35,8 +36,8 @@ class FakeAnalysis:
             return AnalysisResult("sid", "CHECKPOINT B", 1.0, False, None, None, True)
         return AnalysisResult("sid", "Done", 3.0, False, "RUNLOG: x", 0)
 
-    async def resume(self, folder, model, session_id, steering, on_event):
-        return AnalysisResult(session_id, "Done", 3.0, False, "RUNLOG: x", 0)
+    async def resume(self, resumed, steering):
+        return AnalysisResult(resumed.session_id, "Done", 3.0, False, "RUNLOG: x", 0)
 
 
 def manager(tmp_path, supervisor, analysis=None):
@@ -45,10 +46,9 @@ def manager(tmp_path, supervisor, analysis=None):
     return RunManager(
         settings,
         RecordedReader(lambda *_: PROPOSAL),
-        skill,
-        analyse=analysis.analyse,
-        resume=analysis.resume,
-        supervise=supervisor,
+        StepFunctions(
+            skill=skill, analyse=analysis.analyse, resume=analysis.resume, supervise=supervisor
+        ),
     )
 
 

@@ -7,8 +7,9 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..analysis.repair import CheckItem
-from ..analysis.session import AnalysisResult, Steering
+from ..analysis.kit import AnalysisError
+from ..analysis.repair import RoundFix
+from ..analysis.session import AnalysisResult, ResumedRound, Steering
 from ..claude import NEW_SESSION_COST, RunningCost, SupervisorDecision
 from ..events import EventKind
 from ..extraction.models import GameModel
@@ -26,13 +27,8 @@ AnalysisFunction = Callable[
     [Path, Path, str, JsonObject | None, JsonObject | None, EventSink, bool],
     Awaitable[AnalysisResult],
 ]
-ResumeFunction = Callable[[Path, str, str, Steering, EventSink], Awaitable[AnalysisResult]]
-RepairFunction = Callable[
-    [Path, str, str, list[CheckItem], EventSink, str | None, str | None], Awaitable[AnalysisResult]
-]
-RetryRoundFunction = Callable[
-    [Path, str, str, str | None, bool, EventSink, str | None], Awaitable[AnalysisResult]
-]
+ResumeFunction = Callable[[ResumedRound, Steering], Awaitable[AnalysisResult]]
+FixFunction = Callable[[ResumedRound, RoundFix], Awaitable[AnalysisResult]]
 RunEventSink = Callable[[EventKind, str], RunEvent]
 """Adds an event to the run and returns it."""
 
@@ -134,8 +130,8 @@ class ActiveRun:
     workspace: Workspace
     status: RunStatus
     on_event: RunEventSink
-    largest_analysis_cost: float | None = field(init=False)
-    """The largest running total an analysis round reported (ADR 0015)."""
+    analysis_cost: RunningCost = field(init=False, default=NEW_SESSION_COST)
+    """What the analysis session cost so far (ADR 0015)."""
     supervisor_cost: RunningCost = field(init=False, default=NEW_SESSION_COST)
     """What the Supervisor session cost so far (ADR 0015)."""
     is_supervisor_budget_used: bool = field(init=False, default=False)
@@ -144,10 +140,19 @@ class ActiveRun:
     """What the person changed at the checkpoint the run continued at, for the next summary
     the Supervisor gets."""
 
+    def resumed_round(self, model: str) -> ResumedRound:
+        """The analysis session of the run, for a round that resumes it."""
+        session_id = self.status.analysis_session_id
+        if session_id is None:
+            raise AnalysisError("the run has no analysis session to continue")
+        folder, runlog = self.workspace.analysis, self.status.analysis_runlog
+        return ResumedRound(folder, model, session_id, self.on_event, runlog)
+
     def __post_init__(self) -> None:
         # Before this walk the session had at most one round (it stops at B only in its first),
         # so the stored cost is the largest total it reported, if any.
-        self.largest_analysis_cost = self.status.analysis_cost_usd
+        stored = self.status.analysis_cost_usd
+        self.analysis_cost = RunningCost(stored, stored)
         self.supervisor_cost = read_supervisor_cost(self.workspace, self.status)
         saved = read_supervisor_file(self.workspace)
         self.is_supervisor_budget_used = saved is not None and saved.is_budget_used
