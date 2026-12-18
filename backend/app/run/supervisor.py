@@ -19,7 +19,7 @@ from ..claude import (
 )
 from ..settings import Settings
 from ..workspace import Workspace
-from .run_models import StepName, SupervisorDecisionRecord
+from .run_models import StepName
 from .run_store import write_supervisor_file
 from .step_types import ActiveRun, Decision
 
@@ -235,13 +235,8 @@ async def ask(
     _keep_session(run, answer.session_id, answer.cost)
     # The Supervisor knows the steering now; until it answers, each summary repeats it.
     run.steering = []
-    text = f"{summary.step}: {answer.decision}: {answer.reason}"
-    event = run.on_event("supervisor_decision", text)
-    status.supervisor_decisions.append(
-        SupervisorDecisionRecord(
-            step=summary.step, decision=answer.decision, reason=answer.reason, at=event.at
-        )
-    )
+    # The event sink adds the decision to `supervisor_decisions` before it saves the status.
+    run.on_event("supervisor_decision", f"{summary.step}: {answer.decision}: {answer.reason}")
     return answer
 
 

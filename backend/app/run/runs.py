@@ -30,6 +30,7 @@ from .run_models import (
     RunEvent,
     RunNotWaitingError,
     RunStatus,
+    supervisor_decision,
 )
 from .run_request import load_request, new_run_folder, replace_results, save_request
 from .run_steps import RunSteps
@@ -266,11 +267,14 @@ class RunManager:
     def _event_sink(
         self, workspace: Workspace, status: RunStatus, counter: EventLog
     ) -> RunEventSink:
-        """Adds an event to the run, and saves its status with the event as its activity."""
+        """Adds an event to the run, and saves its status with the event as its activity and,
+        for a decision of the Supervisor, in `supervisor_decisions`, as replay reads it."""
 
         def on_event(kind: EventKind, text: str) -> RunEvent:
             event = counter.add(kind, text)
             status.activity = f"{kind}: {text}"[:200]
+            if (decision := supervisor_decision(event)) is not None:
+                status.supervisor_decisions.append(decision)
             self._save(workspace, status)
             return event
 

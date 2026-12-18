@@ -14,6 +14,7 @@ from supervisor_fakes import (
     manager,
     skill,
 )
+from test_supervisor_retry import ScriptedSupervisor
 
 from app.analysis.session import AnalysisResult
 from app.extraction.skill import SkillResult
@@ -237,3 +238,26 @@ def test_a_failed_output_check_asks_the_supervisor_after_the_repair_round(tmp_pa
     assert supervisor.turns[3].summary.outcome == (
         "the fixed rule says retry: the output check failed"
     )
+
+
+def test_a_decision_is_in_run_json_as_soon_as_its_event_is(tmp_path):
+    saved = []
+
+    async def propose(ws, reader):
+        ws.game_model.write_text(json.dumps(PROPOSAL))
+        status = json.loads(ws.status_file.read_text())
+        events = [line for line in ws.events_file.read_text().splitlines() if "decision" in line]
+        saved.append((len(status["supervisor_decisions"]), len(events)))
+
+    settings = Settings(tmp_path / "data", "a", "r", supervisor_model="s")
+    supervisor = ScriptedSupervisor({"game_model_proposal": ["retry"]})
+    runs = RunManager(
+        settings,
+        RecordedReader(lambda *_: PROPOSAL),
+        StepFunctions(skill=skill, propose=propose, analyse=analyse, supervise=supervisor),
+    )
+    status = full_run(runs)
+
+    assert status.state == "done"
+    # The retried proposal starts right after the retry decision, with no event in between.
+    assert saved == [(1, 1), (2, 2)]
