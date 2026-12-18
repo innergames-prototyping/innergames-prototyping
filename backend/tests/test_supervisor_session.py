@@ -86,6 +86,7 @@ def test_a_valid_answer_gives_the_decision_reason_note_session_and_cost(tmp_path
         {"decision": "wait", "reason": "x"},
         {"decision": "continue"},
         {"decision": "continue", "reason": ""},
+        {"decision": "stop", "reason": " \n\t"},
         {"decision": "continue", "reason": 7},
         {"decision": "retry", "reason": "x", "note": ["a"]},
         {"decision": "stop", "reason": "x", "verdict": "bad"},
@@ -224,6 +225,7 @@ def test_the_supervisor_reads_the_run_folder_and_nothing_else(tmp_path):
     assert options.resume == "supervisor-sid"
     assert options.output_format is not None
     assert options.output_format["schema"]["required"] == ["decision", "reason"]
+    assert options.output_format["schema"]["properties"]["reason"]["pattern"] == "\\S"
 
 
 def guard_decision(folder, tool, args):

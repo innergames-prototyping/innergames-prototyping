@@ -568,11 +568,13 @@ SUPERVISOR_BUDGET_USED = (
 )
 SUPERVISOR_TIMEOUT_SECONDS = 600.0
 """A turn that gives no answer in this time fails, as one try of a reader call does."""
+NON_BLANK = r"\S"
+"""Text with at least one character that is not white space."""
 SUPERVISOR_SCHEMA: JsonObject = {
     "type": "object",
     "properties": {
         "decision": {"type": "string", "enum": list(SUPERVISOR_DECISIONS)},
-        "reason": {"type": "string", "minLength": 1},
+        "reason": {"type": "string", "minLength": 1, "pattern": NON_BLANK},
         "note": {"type": "string"},
     },
     "required": ["decision", "reason"],
@@ -616,7 +618,7 @@ class SupervisorOutput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     decision: SupervisorDecision
-    reason: str = Field(min_length=1)
+    reason: str = Field(min_length=1, pattern=NON_BLANK)
     note: str | None = None
 
 
