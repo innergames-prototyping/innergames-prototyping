@@ -5,7 +5,7 @@ the run. The Supervisor only judges; `run_steps.py` decides what the run does ne
 import json
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ..claude import RunningCost, SupervisorAnswer, SupervisorError, supervisor_session
@@ -51,6 +51,9 @@ class StepSummary:
     cost_usd: float | None
     files: list[str]
     """The files the Step wrote or changed, relative to the run folder."""
+    source_run: str | None = None
+    """The run whose extraction this run reuses (ADR 0014). Only in the summary that starts the
+    Supervisor session: later turns resume a session that already knows it."""
 
     def prompt(self) -> str:
         """The summary as the message of one Supervisor turn."""
@@ -58,6 +61,7 @@ class StepSummary:
         shown = self.files[:MAX_LISTED_FILES]
         lines = [
             f"Step: {self.step}",
+            *_source_run_lines(self.source_run),
             f"Outcome: {self.outcome}",
             "Fixed checks:",
             *([f"- {check}" for check in self.checks] or ["- none for this step"]),
@@ -68,6 +72,15 @@ class StepSummary:
         if len(self.files) > len(shown):
             lines.append(f"- and {len(self.files) - len(shown)} more")
         return "\n".join(lines)
+
+
+def _source_run_lines(source_run: str | None) -> list[str]:
+    if source_run is None:
+        return []
+    return [
+        f"Source run: {source_run}. This run did not extract: it uses the extraction results "
+        f"of that run, copied to {Workspace.RESULTS}/."
+    ]
 
 
 @dataclass(frozen=True)
@@ -155,6 +168,8 @@ async def ask(
     events and status. None when the Supervisor gave no decision."""
     status = run.status
     status.supervisor_model = settings.supervisor_model
+    if status.supervisor_session_id is None and status.source_run is not None:
+        summary = replace(summary, source_run=status.source_run)
     turn = SupervisorTurn(
         summary, run.workspace.root, status.supervisor_session_id, run.supervisor_cost
     )

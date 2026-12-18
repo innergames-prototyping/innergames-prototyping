@@ -14,6 +14,8 @@ flowchart TD
     s1 --> proposal["propose_model<br/>results/game_model_v1.json"]
     proposal --> s2{{"Supervisor"}}
     s2 --> a{"A in verify?"}
+    extractions["POST /api/v1/extractions<br/>files"] --> extraction
+    s2 -- "extraction-only run" --> done
     a -- yes --> waitA["waiting at checkpoint A<br/>rules.md, components.json"]
     waitA -- "continue: approve or replace files" --> copy
     a -- no --> copy["prepare<br/>hash-check kit, copy 00 and 01 files"]
@@ -47,6 +49,16 @@ After every step the run asks the Supervisor whether to continue, retry or stop 
 - Session: one Supervisor session per run, started at the first boundary and resumed at every later one. Its id is `supervisor_session_id` in `run.json`. The session kind `supervisor` in `backend/app/claude.py` gives it `Read`, `Grep` and `Glob` on the run folder behind the guard, no other tools, effort medium and a budget of 2 dollars per run. Model: `INNERGAMES_SUPERVISOR_MODEL`, `sonnet` by default. Its brief, with a short check list per step, is `backend/app/run/supervisor_prompt.md`.
 - Answer: `decision` (`continue`, `retry` or `stop`), `reason` and an optional `note`. Each answer is a `supervisor_decision` event and an entry in `supervisor_decisions`.
 - For now the run records the decision and still follows its fixed rule. When the Supervisor gives no decision (a crash, a timeout, an answer outside its schema, a used-up budget), the run follows the fixed rule too, and the next boundary resumes the same session.
+- Run kinds: every run has a Supervisor. A run with a source run does not check the extraction again: it has no extraction boundary, and its first boundary is after the first analysis round.
+
+  | Run kind | Started by | Boundaries |
+  | --- | --- | --- |
+  | Full run | `POST /api/v1/runs` | extraction session, game model proposal, each analysis round, output check |
+  | Run that reuses an extraction | `POST /api/v1/runs`, with a source run (see [Reuse of an extraction](#reuse-of-an-extraction)) | each analysis round, output check |
+  | Analysis-only run | `POST /api/v1/runs/analysis` | each analysis round, output check |
+  | Extraction-only run | `POST /api/v1/extractions` | extraction session, game model proposal |
+
+- Source run: the summary that starts the Supervisor session of a run with a source run names that run, and says that its `rules.md` and `components.json` are copies in `results/`. The Supervisor cannot read the source run's folder. When the first turn starts no session, the next summary names the source run again.
 - Cost: `supervisor_cost_usd` is the latest running total the session reported, as for the analysis session (ADR 0015); `null` when the latest turn reported none. The largest total is also kept in `work/supervisor.json`, so a run that waits at a checkpoint keeps it across a restart. The run's total cost in the frontend includes `supervisor_cost_usd`.
 
 ## Run states
