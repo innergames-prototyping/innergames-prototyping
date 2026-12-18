@@ -8,6 +8,7 @@ import pytest
 from fake_results import PROPOSAL, write_results
 from fastapi.testclient import TestClient
 from supervisor_fakes import FakeSupervisor
+from test_supervisor_retry import ScriptedSupervisor
 
 from app.analysis.session import AnalysisResult, Steering
 from app.extraction.skill import SkillResult
@@ -231,3 +232,35 @@ def test_a_run_without_verify_never_waits_whatever_the_supervisor_answers(tmp_pa
     assert status.checkpoint is None
     assert "checkpoint_reached" not in [event.kind for event in events]
     assert True not in analysis.stop_at_b
+
+
+def test_the_largest_analysis_cost_survives_checkpoint_b_after_a_retry_without_a_cost(tmp_path):
+    class RetriedBeforeB(FakeAnalysis):
+        async def analyse(self, results, folder, model, timings, focus, on_event, stop_at_b=False):
+            return AnalysisResult("sid", "CHECKPOINT B", 1.5, False, None, None, True)
+
+        async def fix(self, resumed, fix):
+            return AnalysisResult("sid", "CHECKPOINT B", None, False, None, None, True)
+
+        async def resume(self, resumed, steering):
+            return AnalysisResult("sid", "Done", 0.8, False, "RUNLOG: x", 0)
+
+    analysis = RetriedBeforeB()
+    settings = Settings(tmp_path / "data", "a", "r", supervisor_model="s")
+    functions = StepFunctions(
+        skill=skill,
+        analyse=analysis.analyse,
+        fix=analysis.fix,
+        resume=analysis.resume,
+        supervise=ScriptedSupervisor({"analysis_round": ["retry"]}),
+    )
+    runs = RunManager(settings, RecordedReader(lambda *_: PROPOSAL), functions)
+    run_id = wait_at(runs, ["B"])
+    assert runs.get(run_id).analysis_cost_usd is None
+
+    # A restart at B must not lose the largest total either.
+    restarted = RunManager(settings, RecordedReader(lambda *_: PROPOSAL), functions)
+    status = continue_at(restarted, run_id)
+
+    assert status.state == "done"
+    assert status.analysis_cost_usd == 1.5

@@ -568,11 +568,13 @@ SUPERVISOR_BUDGET_USED = (
 )
 SUPERVISOR_TIMEOUT_SECONDS = 600.0
 """A turn that gives no answer in this time fails, as one try of a reader call does."""
+NON_BLANK = r"\S"
+"""Text with at least one character that is not white space."""
 SUPERVISOR_SCHEMA: JsonObject = {
     "type": "object",
     "properties": {
         "decision": {"type": "string", "enum": list(SUPERVISOR_DECISIONS)},
-        "reason": {"type": "string", "minLength": 1},
+        "reason": {"type": "string", "minLength": 1, "pattern": NON_BLANK},
         "note": {"type": "string"},
     },
     "required": ["decision", "reason"],
@@ -616,7 +618,7 @@ class SupervisorOutput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     decision: SupervisorDecision
-    reason: str = Field(min_length=1)
+    reason: str = Field(min_length=1, pattern=NON_BLANK)
     note: str | None = None
 
 
@@ -666,7 +668,7 @@ async def supervisor_session(
     decision. `cost` is the session's cost before this turn.
 
     Raises `SupervisorError` when no decision comes, also without a session when nothing is left
-    of the budget for the run."""
+    of the budget for the run, and for an answer whose cost goes over that budget."""
     left = cost.left_of(SUPERVISOR_BUDGET_USD)
     if left <= 0:
         raise SupervisorError(SUPERVISOR_BUDGET_USED, resume, cost, has_hit_budget=True)
@@ -685,6 +687,14 @@ async def supervisor_session(
     cost = cost.after(outcome.cost_usd)
     if outcome.error is not None:
         raise SupervisorError(outcome.error, outcome.session_id, cost, outcome.has_hit_budget)
+    if cost.left_of(SUPERVISOR_BUDGET_USD) < 0:
+        raise SupervisorError(
+            f"the Supervisor went over its budget of ${SUPERVISOR_BUDGET_USD:g} for the run: "
+            f"the session cost ${cost.largest_usd:.2f}",
+            outcome.session_id,
+            cost,
+            has_hit_budget=True,
+        )
     parsed = _supervisor_answer(outcome.output)
     if parsed is None:
         raise SupervisorError(

@@ -14,6 +14,7 @@ from supervisor_fakes import (
     manager,
     skill,
 )
+from test_supervisor_retry import ScriptedSupervisor
 
 from app.analysis.session import AnalysisResult
 from app.extraction.skill import SkillResult
@@ -81,6 +82,25 @@ def test_the_summary_holds_the_step_its_outcome_checks_cost_and_files(tmp_path):
     assert "- results/components.json: exists, parses as JSON" in prompt
     assert "Cost: $0.50" in prompt
     assert "- results/rules.md" in prompt
+
+
+def test_a_link_to_a_file_outside_the_run_folder_is_listed_by_its_own_path(tmp_path):
+    outside = tmp_path / "outside.txt"
+    outside.write_text("scratch")
+
+    async def skill_with_link(ws, settings, on_event):
+        (ws.work / "scratch.txt").symlink_to(outside)
+        result = await skill(ws, settings, on_event)
+        (ws.results / "scratch.md").symlink_to(outside)
+        return result
+
+    supervisor = FakeSupervisor()
+    status = full_run(manager(tmp_path, supervisor, skill=skill_with_link))
+
+    assert (status.state, status.error) == ("done", "")
+    assert "results/scratch.md" not in status.results
+    assert "work/scratch.txt" in supervisor.turns[0].summary.files
+    assert not any(str(tmp_path) in name for name in supervisor.turns[0].summary.files)
 
 
 def test_a_failed_step_goes_to_the_supervisor_with_its_failure(tmp_path):
@@ -218,3 +238,26 @@ def test_a_failed_output_check_asks_the_supervisor_after_the_repair_round(tmp_pa
     assert supervisor.turns[3].summary.outcome == (
         "the fixed rule says retry: the output check failed"
     )
+
+
+def test_a_decision_is_in_run_json_as_soon_as_its_event_is(tmp_path):
+    saved = []
+
+    async def propose(ws, reader):
+        ws.game_model.write_text(json.dumps(PROPOSAL))
+        status = json.loads(ws.status_file.read_text())
+        events = [line for line in ws.events_file.read_text().splitlines() if "decision" in line]
+        saved.append((len(status["supervisor_decisions"]), len(events)))
+
+    settings = Settings(tmp_path / "data", "a", "r", supervisor_model="s")
+    supervisor = ScriptedSupervisor({"game_model_proposal": ["retry"]})
+    runs = RunManager(
+        settings,
+        RecordedReader(lambda *_: PROPOSAL),
+        StepFunctions(skill=skill, propose=propose, analyse=analyse, supervise=supervisor),
+    )
+    status = full_run(runs)
+
+    assert status.state == "done"
+    # The retried proposal starts right after the retry decision, with no event in between.
+    assert saved == [(1, 1), (2, 2)]

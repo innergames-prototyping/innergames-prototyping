@@ -30,6 +30,7 @@ from .run_models import (
     RunEvent,
     RunNotWaitingError,
     RunStatus,
+    supervisor_decision,
 )
 from .run_request import load_request, new_run_folder, replace_results, save_request
 from .run_steps import RunSteps
@@ -266,11 +267,14 @@ class RunManager:
     def _event_sink(
         self, workspace: Workspace, status: RunStatus, counter: EventLog
     ) -> RunEventSink:
-        """Adds an event to the run, and saves its status with the event as its activity."""
+        """Adds an event to the run, and saves its status with the event as its activity and,
+        for a decision of the Supervisor, in `supervisor_decisions`, as replay reads it."""
 
         def on_event(kind: EventKind, text: str) -> RunEvent:
             event = counter.add(kind, text)
             status.activity = f"{kind}: {text}"[:200]
+            if (decision := supervisor_decision(event)) is not None:
+                status.supervisor_decisions.append(decision)
             self._save(workspace, status)
             return event
 
@@ -286,8 +290,11 @@ class RunManager:
             self._active_id = None
 
     def _save(self, workspace: Workspace, status: RunStatus) -> None:
+        # A link is no result: the API serves no file outside the run folder.
         status.results = sorted(
-            workspace.rel(path) for path in workspace.results.iterdir() if path.is_file()
+            path.relative_to(workspace.root).as_posix()
+            for path in workspace.results.iterdir()
+            if path.is_file() and not path.is_symlink()
         )
         status.reads_cost_usd = self._costs.total(workspace)
         workspace.status_file.write_text(status.model_dump_json(indent=1))

@@ -7,6 +7,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from stat import S_ISLNK, S_ISREG
 
 from ..claude import (
     SUPERVISOR_BUDGET_USD,
@@ -18,7 +19,7 @@ from ..claude import (
 )
 from ..settings import Settings
 from ..workspace import Workspace
-from .run_models import StepName, SupervisorDecisionRecord
+from .run_models import StepName
 from .run_store import write_supervisor_file
 from .step_types import ActiveRun, Decision
 
@@ -125,19 +126,26 @@ async def supervise(turn: SupervisorTurn, settings: Settings) -> SupervisorAnswe
 
 
 def file_stamps(workspace: Workspace) -> FileStamps:
-    """The files of the run folder now, without the run's own status, events and Supervisor
-    file, and without the first tries that retries set aside."""
-    own = {workspace.status_file, workspace.events_file, workspace.supervisor}
+    """The files of the run folder now, without the run's own status, events and cost files,
+    and without the first tries that retries set aside. A link counts as a file of its own, by
+    its own path: the run never follows it out of the run folder."""
+    own = {
+        workspace.status_file,
+        workspace.events_file,
+        workspace.supervisor,
+        workspace.analysis_cost,
+    }
     stamps: FileStamps = {}
     for path in workspace.root.rglob("*"):
         if path in own or path.is_relative_to(workspace.earlier):
             continue
         try:
-            if path.is_file():
-                stat = path.stat()
-                stamps[workspace.rel(path)] = (stat.st_mtime_ns, stat.st_size)
+            stat = path.lstat()
         except FileNotFoundError:
             continue  # A file a session removed while the run lists them.
+        if S_ISREG(stat.st_mode) or S_ISLNK(stat.st_mode):
+            name = path.relative_to(workspace.root).as_posix()
+            stamps[name] = (stat.st_mtime_ns, stat.st_size)
     return stamps
 
 
@@ -209,7 +217,8 @@ async def ask(
     """Asks the Supervisor about the Step of `summary`, and records its decision in the run's
     events and status. None when the Supervisor gave no decision: then the run records a
     `supervisor_failed` event with the cause, follows the fixed rule of the Step, and asks again
-    at the next boundary. A failure is not a decision: it is not in `supervisor_decisions`."""
+    at the next boundary while budget is left. A failure is not a decision: it is not in
+    `supervisor_decisions`. A cancel passes through."""
     status = run.status
     status.supervisor_model = settings.supervisor_model
     if _has_used_its_budget(run):
@@ -221,11 +230,8 @@ async def ask(
     )
     try:
         answer = await supervise(turn, settings)
-    except SupervisorError as error:
-        log.warning("run %s: the Supervisor gave no decision: %s", status.id, error)
-        run.is_supervisor_budget_used = run.is_supervisor_budget_used or error.has_hit_budget
-        _keep_session(run, error.session_id, error.cost)
-        run.on_event("supervisor_failed", str(error))
+    except Exception as error:
+        _record_failure(run, error)
         return None
     except BaseException:
         # A turn that did not end, such as on a cancel, did not say what it cost (ADR 0015).
@@ -234,14 +240,25 @@ async def ask(
     _keep_session(run, answer.session_id, answer.cost)
     # The Supervisor knows the steering now; until it answers, each summary repeats it.
     run.steering = []
-    text = f"{summary.step}: {answer.decision}: {answer.reason}"
-    event = run.on_event("supervisor_decision", text)
-    status.supervisor_decisions.append(
-        SupervisorDecisionRecord(
-            step=summary.step, decision=answer.decision, reason=answer.reason, at=event.at
-        )
-    )
+    # The event sink adds the decision to `supervisor_decisions` before it saves the status.
+    run.on_event("supervisor_decision", f"{summary.step}: {answer.decision}: {answer.reason}")
     return answer
+
+
+def _record_failure(run: ActiveRun, error: Exception) -> None:
+    """Records that the Supervisor gave no decision, with the cause. Any error of the Supervisor
+    falls back to the fixed rule; only a cancel passes through."""
+    log.warning("run %s: the Supervisor gave no decision: %s", run.status.id, error)
+    if isinstance(error, SupervisorError):
+        cause = str(error)
+        run.is_supervisor_budget_used = run.is_supervisor_budget_used or error.has_hit_budget
+        _keep_session(run, error.session_id, error.cost)
+    else:
+        # An error outside the session, such as a recording that cannot start or a brief that
+        # cannot be read: the turn did not say what it cost.
+        cause = f"the Supervisor failed: {type(error).__name__}: {error}"
+        _keep_session(run, None, run.supervisor_cost.after(None))
+    run.on_event("supervisor_failed", cause)
 
 
 def _with_run_context(run: ActiveRun, summary: StepSummary) -> StepSummary:
@@ -257,15 +274,19 @@ def _with_run_context(run: ActiveRun, summary: StepSummary) -> StepSummary:
 
 def _has_used_its_budget(run: ActiveRun) -> bool:
     """Whether the Supervisor used up its budget for the run: by the cost it reported, or by a
-    turn that hit the budget without saying what it cost."""
+    turn that hit the budget or did not say what it cost."""
     is_spent = run.supervisor_cost.left_of(SUPERVISOR_BUDGET_USD) <= 0
     return is_spent or run.is_supervisor_budget_used
 
 
 def _keep_session(run: ActiveRun, session_id: str | None, cost: RunningCost) -> None:
-    """Records the session to resume at the next boundary, and what it cost so far."""
+    """Records the session to resume at the next boundary, and what it cost so far. A turn that
+    did not say what it cost counts as having spent all it was given, which is all that was left
+    of the budget: the run does not ask the Supervisor again, so its cost stays unknown."""
     if session_id is not None:
         run.status.supervisor_session_id = session_id
+    if cost.total_usd is None:
+        run.is_supervisor_budget_used = True
     run.supervisor_cost = cost
     run.status.supervisor_cost_usd = cost.total_usd
     write_supervisor_file(run.workspace, cost, run.is_supervisor_budget_used)

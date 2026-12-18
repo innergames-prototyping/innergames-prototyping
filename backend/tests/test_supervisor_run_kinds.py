@@ -59,7 +59,7 @@ def test_the_source_run_is_named_again_when_the_first_turn_started_no_session(tm
         async def __call__(self, turn, settings):
             if not self.turns:
                 self.turns.append(turn)
-                raise SupervisorError("the session did not start", None, turn.cost.after(None))
+                raise SupervisorError("the session did not start", None, turn.cost.after(0.0))
             return await super().__call__(turn, settings)
 
     supervisor = NoSessionAtFirst()

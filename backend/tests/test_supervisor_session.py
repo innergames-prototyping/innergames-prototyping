@@ -86,6 +86,7 @@ def test_a_valid_answer_gives_the_decision_reason_note_session_and_cost(tmp_path
         {"decision": "wait", "reason": "x"},
         {"decision": "continue"},
         {"decision": "continue", "reason": ""},
+        {"decision": "stop", "reason": " \n\t"},
         {"decision": "continue", "reason": 7},
         {"decision": "retry", "reason": "x", "note": ["a"]},
         {"decision": "stop", "reason": "x", "verdict": "bad"},
@@ -224,6 +225,7 @@ def test_the_supervisor_reads_the_run_folder_and_nothing_else(tmp_path):
     assert options.resume == "supervisor-sid"
     assert options.output_format is not None
     assert options.output_format["schema"]["required"] == ["decision", "reason"]
+    assert options.output_format["schema"]["properties"]["reason"]["pattern"] == "\\S"
 
 
 def guard_decision(folder, tool, args):
@@ -266,6 +268,9 @@ def test_the_guard_lets_reads_in_the_run_folder_through(tmp_path, tool, args):
         ("Glob", {"pattern": "*.json", "path": "/home/someone"}),
         ("Glob", {"pattern": "{..,x}/*"}),
         ("Glob", {"pattern": "*/{a,..}/../**/run.json"}),
+        ("Glob", {"pattern": "{/etc,/var}/*"}),
+        ("Glob", {"pattern": "{~/.ssh,x}/*"}),
+        ("Glob", {"pattern": "RUN/results/*", "path": "/etc"}),
         ("Read", {"file_path": "PROJECTS/0f1e/tool-results/b5p7g3tun.txt"}),
     ],
 )
@@ -273,7 +278,10 @@ def test_the_guard_denies_reads_outside_the_run_folder(tmp_path, tool, args):
     run = tmp_path / "run"
     run.mkdir()
     projects = str(claude_projects(run.resolve()))
-    args = {key: value.replace("PROJECTS", projects) for key, value in args.items()}
+    args = {
+        key: value.replace("PROJECTS", projects).replace("RUN", str(run.resolve()))
+        for key, value in args.items()
+    }
 
     assert guard_decision(run, tool, args) == "deny"
 

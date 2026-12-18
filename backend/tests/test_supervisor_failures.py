@@ -17,9 +17,10 @@ from supervisor_fakes import (
 )
 
 from app.analysis.session import AnalysisResult
-from app.claude import RunningCost, SupervisorAnswer, SupervisorError
+from app.claude import RecordingError, RunningCost, SupervisorAnswer, SupervisorError
 from app.extraction.skill import SkillResult
 from app.reader import RecordedReader
+from app.run import supervisor as supervisor_module
 from app.run.replay import frame
 from app.run.run_models import AnalysisRequest
 from app.run.runs import RunManager
@@ -36,8 +37,7 @@ def test_a_failing_supervisor_does_not_break_the_run(tmp_path):
     assert status.supervisor_decisions == []
     assert status.supervisor_session_id == "sup-9"
     assert supervisor.turns[1].session_id == "sup-9"
-    # The latest turn reported no cost, so the cost is unknown (ADR 0015).
-    assert status.supervisor_cost_usd is None
+    assert status.supervisor_cost_usd == 0.3
 
 
 def test_the_supervisor_cost_survives_a_restart_at_a_checkpoint(tmp_path):
@@ -63,7 +63,7 @@ def test_the_supervisor_cost_survives_a_restart_at_a_checkpoint(tmp_path):
 
     first = after_restart.turns[0]
     assert first.session_id == "sup-9"
-    assert first.cost == RunningCost(None, 0.3)
+    assert first.cost == RunningCost(0.3, 0.3)
 
 
 def test_replay_gives_the_same_supervisor_decisions_as_the_status(tmp_path):
@@ -222,3 +222,30 @@ def test_a_turn_that_hit_the_budget_with_an_unknown_cost_ends_the_supervisor(tmp
         "the session failed (error_max_budget_usd)",
         *[BUDGET_USED] * 3,
     ]
+
+
+def test_a_supervisor_that_cannot_read_its_brief_falls_back_to_the_fixed_rule(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(supervisor_module, "SYSTEM_PROMPT", tmp_path / "missing.md")
+    runs = manager(tmp_path, supervisor_module.supervise)
+    status = full_run(runs)
+
+    assert status.state == "done"
+    assert failed_events(runs, status.id)[0].startswith(
+        "the Supervisor failed: FileNotFoundError: "
+    )
+
+
+def test_a_recording_error_of_the_supervisor_falls_back_to_the_fixed_rule(tmp_path):
+    async def cannot_record(turn, settings):
+        raise RecordingError("the recording cannot start: disk full")
+
+    runs = manager(tmp_path, cannot_record)
+    status = full_run(runs)
+
+    assert status.state == "done"
+    assert failed_events(runs, status.id)[0] == (
+        "the Supervisor failed: RecordingError: the recording cannot start: disk full"
+    )
+    assert status.supervisor_cost_usd is None

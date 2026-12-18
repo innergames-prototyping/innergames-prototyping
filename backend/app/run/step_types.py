@@ -19,7 +19,12 @@ from ..reader import Reader
 from ..settings import Settings
 from ..workspace import Workspace
 from .run_models import AnalysisRequest, Checkpoint, RunEvent, RunStatus, StepName
-from .run_store import read_supervisor_cost, read_supervisor_file
+from .run_store import (
+    read_analysis_cost,
+    read_supervisor_cost,
+    read_supervisor_file,
+    write_analysis_cost,
+)
 
 SkillFunction = Callable[[Workspace, Settings, EventSink], Awaitable[SkillResult]]
 ProposeFunction = Callable[[Workspace, Reader], Awaitable[GameModel]]
@@ -53,8 +58,9 @@ CONTINUE = Decision("continue")
 @dataclass(frozen=True)
 class StepFailed:
     """A Step that raised a step error instead of giving a result: a session that ended without
-    one, or a game model proposal that was not valid. It goes to the step boundary as a Step whose
-    fixed checks fail: the fixed rule stops the run with the error."""
+    one, a game model proposal that was not valid, or an analysis error such as a missing kit. It
+    goes to the step boundary as a Step whose fixed checks fail: the fixed rule stops the run with
+    the error."""
 
     error: Exception
 
@@ -148,11 +154,15 @@ class ActiveRun:
         folder, runlog = self.workspace.analysis, self.status.analysis_runlog
         return ResumedRound(folder, model, session_id, self.on_event, runlog)
 
+    def keep_analysis_cost(self, reported: float | None) -> None:
+        """Records the running total the latest analysis round reported, None when it did not
+        say (ADR 0015). The largest total is saved too, for the walk after checkpoint B."""
+        self.analysis_cost = self.analysis_cost.after(reported)
+        self.status.analysis_cost_usd = self.analysis_cost.total_usd
+        write_analysis_cost(self.workspace, self.analysis_cost)
+
     def __post_init__(self) -> None:
-        # Before this walk the session had at most one round (it stops at B only in its first),
-        # so the stored cost is the largest total it reported, if any.
-        stored = self.status.analysis_cost_usd
-        self.analysis_cost = RunningCost(stored, stored)
+        self.analysis_cost = read_analysis_cost(self.workspace, self.status)
         self.supervisor_cost = read_supervisor_cost(self.workspace, self.status)
         saved = read_supervisor_file(self.workspace)
         self.is_supervisor_budget_used = saved is not None and saved.is_budget_used

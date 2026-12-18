@@ -28,6 +28,9 @@ from .parts import MissingSourceError, Skipped
 SKILL = f"{Workspace.SKILL}/"
 WORK = f"{Workspace.SKILL_WORK}/"
 """What the script writes, in the run folder."""
+EARLIER_SKILL = f"{Workspace.EARLIER}/{PurePosixPath(Workspace.SKILL).relative_to(Workspace.WORK)}/"
+"""The skill folder of a first try the Supervisor retried, set aside."""
+EARLIER_WORK = f"{EARLIER_SKILL}work/"
 LAYOUT = (
     "items.json",
     "groups.json",
