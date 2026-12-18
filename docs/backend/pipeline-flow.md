@@ -46,7 +46,16 @@ After every step the run asks the Supervisor whether to continue, retry or stop 
 - Summary: the run then sends the Supervisor the step, its outcome (the fixed rule's decision and reason), the fixed checks, the step's cost and the files the step wrote or changed in the run folder (at most 40 names).
 - Session: one Supervisor session per run, started at the first boundary and resumed at every later one. Its id is `supervisor_session_id` in `run.json`. The session kind `supervisor` in `backend/app/claude.py` gives it `Read`, `Grep` and `Glob` on the run folder behind the guard, no other tools, effort medium and a budget of 2 dollars per run. Model: `INNERGAMES_SUPERVISOR_MODEL`, `sonnet` by default. Its brief, with a short check list per step, is `backend/app/run/supervisor_prompt.md`.
 - Answer: `decision` (`continue`, `retry` or `stop`), `reason` and an optional `note`. Each answer is a `supervisor_decision` event and an entry in `supervisor_decisions`.
-- For now the run records the decision and still follows its fixed rule. When the Supervisor gives no decision (a crash, a timeout, an answer outside its schema, a used-up budget), the run follows the fixed rule too, and the next boundary resumes the same session.
+- Retry: the run takes the step again and asks the Supervisor again after it, within a retry limit per step that the run code enforces (`backend/app/run/retries.py`):
+
+  | Step | Retry | Limit |
+  | --- | --- | --- |
+  | Extraction session | Starts it again with the same prompt, without the note. The first session's `work/skill/` moves to `work/earlier/skill/`, and its `rules.md` and `components.json` leave `results/`. | 1 |
+  | Game model proposal | Runs it again. The first `work/proposal.json` moves to `work/earlier/proposal.json`. | 1 |
+  | Analysis round | Resumes the same analysis session with the note. A first round of a run that verifies at B may stop at checkpoint B again. | 1 |
+
+  The limit counts per step: each analysis round (the first, the one after checkpoint B, each repair round) gets its own retry. A retry past the limit ends the run as `failed`, with an error that names the step and its limit, such as `analysis_round reached its retry limit of 1, and the Supervisor asked for another retry: <reason>`. The cost of a first try still counts: `agent_cost_usd` adds both skill sessions, and `reads_cost_usd` includes the reader calls and the proposal in `work/earlier/`. The output check keeps its fixed rule for now.
+- Apart from a retry, the run records the decision and still follows its fixed rule. When the Supervisor gives no decision (a crash, a timeout, an answer outside its schema, a used-up budget), the run follows the fixed rule too, and the next boundary resumes the same session.
 - Cost: `supervisor_cost_usd` is the latest running total the session reported, as for the analysis session (ADR 0015); `null` when the latest turn reported none. The largest total is also kept in `work/supervisor.json`, so a run that waits at a checkpoint keeps it across a restart. The run's total cost in the frontend includes `supervisor_cost_usd`.
 
 ## Run states
@@ -356,6 +365,7 @@ Each call lists the folder once. A file that is parsed is kept, by its time and 
   work/session.failed    when a message could not be recorded: its time and error
   work/proposal.json     cost of the game model proposal; not when the run reuses
   work/supervisor.json   the largest running total of the Supervisor session
+  work/earlier/          the first try of a step the Supervisor retried: skill/, proposal.json
   results/               rules.md, components.json, game_model_v1.json; no game_model_v1.json when the run reuses
   analysis/
     00*, 01_*            session input
