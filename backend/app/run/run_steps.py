@@ -10,7 +10,6 @@ assign the run state: it returns the checkpoint the run waits at, and a stop rai
 `RunStopped`. `RunManager` turns that into the state of the run.
 """
 
-import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from functools import partial
@@ -28,6 +27,7 @@ from ..extraction.skill import SkillResult
 from ..reader import Reader
 from ..settings import Settings
 from ..workspace import ExtractionError, Workspace
+from .cost import COST_RECORD
 from .retries import decide, extraction_retry, proposal_retry, round_retry
 from .run_models import AnalysisRequest
 from .step_types import (
@@ -291,8 +291,7 @@ def _proposal_cost(workspace: Workspace) -> float | None:
     """What the game model proposal cost, from the `work/proposal.json` it wrote."""
     if not workspace.proposal.is_file():
         return None
-    cost = json.loads(workspace.proposal.read_text()).get("cost_usd")
-    return cost if isinstance(cost, float | int) else None
+    return COST_RECORD.validate_json(workspace.proposal.read_text()).get("cost_usd")
 
 
 def _round_cost(result: AnalysisResult) -> float | None:

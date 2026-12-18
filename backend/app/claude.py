@@ -13,7 +13,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal, TextIO, cast, get_args
+from typing import Literal, TextIO, get_args
 
 from claude_agent_sdk import (
     AssistantMessage,
@@ -28,6 +28,7 @@ from claude_agent_sdk import (
 )
 from claude_agent_sdk import types as sdk_types
 from claude_agent_sdk.types import McpServerConfig, SystemPromptPreset
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .guard import SUPERVISOR_REACH, guard
 from .json_types import JsonObject
@@ -609,16 +610,22 @@ class SupervisorError(SessionError):
         """Whether the Supervisor used up its budget for the run: it is not asked again."""
 
 
-def _supervisor_answer(output: object) -> tuple[SupervisorDecision, str, str | None] | None:
-    """The decision, reason and note of an answer, or None when it is outside the schema."""
-    if not isinstance(output, dict) or not output.keys() <= {"decision", "reason", "note"}:
+class SupervisorOutput(BaseModel):
+    """The structured output of a Supervisor turn, as `SUPERVISOR_SCHEMA` describes it."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    decision: SupervisorDecision
+    reason: str = Field(min_length=1)
+    note: str | None = None
+
+
+def _supervisor_answer(output: object) -> SupervisorOutput | None:
+    """The answer of a turn, or None when it is outside the schema."""
+    try:
+        return SupervisorOutput.model_validate(output)
+    except ValidationError:
         return None
-    decision, reason, note = output.get("decision"), output.get("reason"), output.get("note")
-    if decision not in SUPERVISOR_DECISIONS or not isinstance(reason, str) or not reason:
-        return None
-    if note is not None and not isinstance(note, str):
-        return None
-    return cast(SupervisorDecision, decision), reason, note
 
 
 def supervisor_options(
@@ -685,8 +692,7 @@ async def supervisor_session(
             outcome.session_id,
             cost,
         )
-    decision, reason, note = parsed
-    return SupervisorAnswer(decision, reason, note, outcome.session_id, cost)
+    return SupervisorAnswer(parsed.decision, parsed.reason, parsed.note, outcome.session_id, cost)
 
 
 async def _run_session(

@@ -15,7 +15,8 @@ class CostRecord(TypedDict, total=False):
     cost_usd: float
 
 
-_COST_RECORD = TypeAdapter(CostRecord)
+COST_RECORD = TypeAdapter(CostRecord)
+"""Parses a reader call file or `work/proposal.json`."""
 
 
 class CostSum:
@@ -60,6 +61,6 @@ class CostSum:
         known = self._known.get(path)
         if known is not None and known[0] == written:
             return known[1]
-        record = _COST_RECORD.validate_python(json.loads(path.read_text()))
+        record = COST_RECORD.validate_python(json.loads(path.read_text()))
         self._known[path] = (written, record)
         return record
