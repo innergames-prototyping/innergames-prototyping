@@ -9,6 +9,7 @@ from ..analysis.kit import AnalysisError
 from ..analysis.repair import MAX_REPAIR_ROUNDS
 from ..analysis.session import AnalysisResult
 from ..claude import SupervisorAnswer
+from ..extraction.models import GameModel
 from ..extraction.skill import SkillResult
 from ..workspace import Workspace
 from .run_models import StepName
@@ -78,12 +79,12 @@ def extraction_retry(
 
 
 def proposal_retry(
-    workspace: Workspace, take: Callable[[], Awaitable[object]]
-) -> Callable[[object, str | None], Awaitable[object]]:
+    workspace: Workspace, take: Callable[[], Awaitable[GameModel]]
+) -> Callable[[GameModel | StepFailed, str | None], Awaitable[GameModel]]:
     """The retry of the game model proposal: runs it again, with the first proposal's cost file
     set aside."""
 
-    async def retry(*_: object) -> object:
+    async def retry(_: GameModel | StepFailed, __: str | None) -> GameModel:
         set_aside(workspace, workspace.proposal)
         return await take()
 

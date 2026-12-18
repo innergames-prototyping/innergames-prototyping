@@ -2,6 +2,7 @@
 step boundary, and the run a walk takes the Steps of. `run_steps.py` takes the Steps;
 `supervisor.py` asks the Supervisor at the step boundary."""
 
+import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -10,6 +11,7 @@ from ..analysis.repair import CheckItem
 from ..analysis.session import AnalysisResult, Steering
 from ..claude import NEW_SESSION_COST, RunningCost, SupervisorDecision
 from ..events import EventKind
+from ..extraction.models import GameModel
 from ..extraction.skill import EventSink, SkillResult
 from ..json_types import JsonObject
 from ..reader import Reader
@@ -19,7 +21,7 @@ from .run_models import AnalysisRequest, Checkpoint, RunEvent, RunStatus, StepNa
 from .run_store import read_supervisor_cost, read_supervisor_file
 
 SkillFunction = Callable[[Workspace, Settings, EventSink], Awaitable[SkillResult]]
-ProposeFunction = Callable[[Workspace, Reader], Awaitable[object]]
+ProposeFunction = Callable[[Workspace, Reader], Awaitable[GameModel]]
 AnalysisFunction = Callable[
     [Path, Path, str, JsonObject | None, JsonObject | None, EventSink, bool],
     Awaitable[AnalysisResult],
@@ -75,7 +77,7 @@ class Step[T]:
     retry: Callable[[T | StepFailed, str | None], Awaitable[T]] | None = None
     """Takes the Step again, given its last result and the note of the decision. None when the
     Step has no retry: a retry stops the run."""
-    retries: Callable[[T | StepFailed], bool] = lambda _: True
+    can_retry: Callable[[T | StepFailed], bool] = lambda _: True
     """Whether a retry fits the result. When it does not, a retry of the Supervisor leaves the
     decision to the fixed rule."""
 
@@ -91,6 +93,30 @@ class Entry:
     """What the person gave at checkpoint B."""
     replaced: list[str] = field(default_factory=list)
     """The files the person replaced at checkpoint A, relative to the run folder."""
+
+    def steering_lines(self) -> list[str]:
+        """What the person changed at the checkpoint this walk continued at, as lines of the next
+        summary, so the Supervisor does not judge the person's files as a Step's own."""
+        if self.continued_at is None:
+            return []
+        lines = [f"the person replaced {name}" for name in self.replaced]
+        if self.steering is not None:
+            lines += _steering_lines(self.steering)
+        if not lines:
+            lines = ["the person approved the files as they were"]
+        return [f"checkpoint {self.continued_at}: {line}" for line in lines]
+
+
+def _steering_lines(steering: Steering) -> list[str]:
+    lines = []
+    if steering.timings is not None:
+        lines.append(f"new timings: {json.dumps(steering.timings, ensure_ascii=False)}")
+    if steering.focus is not None:
+        lines.append(f"new focus: {json.dumps(steering.focus, ensure_ascii=False)}")
+    lines += [f"answer to a designer question: {answer}" for answer in steering.answers]
+    if steering.note:
+        lines.append(f"note: {steering.note}")
+    return lines
 
 
 @dataclass(frozen=True)

@@ -20,7 +20,7 @@ from ..settings import Settings
 from ..workspace import Workspace
 from .run_models import StepName, SupervisorDecisionRecord
 from .run_store import write_supervisor_file
-from .step_types import ActiveRun, Decision, Entry
+from .step_types import ActiveRun, Decision
 
 log = logging.getLogger(__name__)
 
@@ -183,27 +183,6 @@ def checked_rule(workspace: Workspace, step: StepName, fixed: Decision) -> Decis
     if failed:
         return Decision("stop", "; ".join(failed))
     return fixed
-
-
-def steering_lines(entry: Entry) -> list[str]:
-    """What the person changed at the checkpoint `entry` continued at, as lines of the next
-    summary, so the Supervisor does not judge the person's files as a Step's own."""
-    checkpoint = entry.continued_at
-    if checkpoint is None:
-        return []
-    lines = [f"the person replaced {name}" for name in entry.replaced]
-    steering = entry.steering
-    if steering is not None:
-        if steering.timings is not None:
-            lines.append(f"new timings: {json.dumps(steering.timings, ensure_ascii=False)}")
-        if steering.focus is not None:
-            lines.append(f"new focus: {json.dumps(steering.focus, ensure_ascii=False)}")
-        lines += [f"answer to a designer question: {answer}" for answer in steering.answers]
-        if steering.note:
-            lines.append(f"note: {steering.note}")
-    if not lines:
-        lines = ["the person approved the files as they were"]
-    return [f"checkpoint {checkpoint}: {line}" for line in lines]
 
 
 def _file_check(workspace: Workspace, name: str) -> FileCheck:

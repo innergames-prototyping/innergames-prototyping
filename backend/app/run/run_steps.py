@@ -52,7 +52,6 @@ from .supervisor import (
     ask,
     checked_rule,
     file_stamps,
-    steering_lines,
     summarise,
 )
 
@@ -77,7 +76,7 @@ class RunSteps:
         status = run.status
         if entry.continued_at is not None:
             run.on_event("checkpoint_continued", entry.continued_at)
-            run.steering = steering_lines(entry)
+            run.steering = entry.steering_lines()
         if entry.continued_at is None and status.phase == "extraction":
             await self._extraction(run)
             if entry.analysis is not None and "A" in status.verify:
@@ -109,7 +108,7 @@ class RunSteps:
                 fixed = checked_rule(run.workspace, step.name, step.rule(result))
                 cost = step.cost(result)
             summary = summarise(run.workspace, step.name, fixed, cost, before)
-            tries = retries if step.retries(result) else None
+            tries = retries if step.can_retry(result) else None
             decision = await self._boundary(run, summary, fixed, tries)
             if decision.decision == "continue" and not isinstance(result, StepFailed):
                 return result
