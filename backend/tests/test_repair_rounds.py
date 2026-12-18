@@ -76,6 +76,15 @@ def test_repair_prompt_gives_the_fix_when_the_item_has_one():
     assert "- M9: manifest has no 'files' list\n  Fix: Add the list." in prompt
 
 
+def test_repair_prompt_gives_the_supervisors_note_after_the_items_when_there_is_one():
+    failed = [CheckItem("M7", "not snake_case")]
+
+    noted = repair_prompt(failed, "The runner writes the names.")
+
+    assert noted.index("- M7: not snake_case") < noted.index("The runner writes the names.")
+    assert "Supervisor" not in repair_prompt(failed)
+
+
 @pytest.mark.parametrize("content", [None, "not json", '{"items": []}'])
 def test_check_json_without_fail_items_is_an_error(tmp_path, content):
     if content is not None:
@@ -140,7 +149,9 @@ def test_repair_reply_without_runlog_checks_with_the_earlier_runlog(tmp_path, mo
     failed = [CheckItem("L1", "games_simulated differs", None)]
 
     result = asyncio.run(
-        repair_analysis(tmp_path, "m", "sid", failed, lambda *_: None, "RUNLOG: first", fake_query)
+        repair_analysis(
+            tmp_path, "m", "sid", failed, lambda *_: None, "RUNLOG: first", stream=fake_query
+        )
     )
 
     assert checked == ["RUNLOG: first"]
@@ -171,7 +182,7 @@ def test_repair_reply_with_a_runlog_uses_its_own(tmp_path, monkeypatch):
 
     asyncio.run(
         repair_analysis(
-            tmp_path, "m", "sid", [CheckItem("L1", "x")], print, "RUNLOG: first", fake_query
+            tmp_path, "m", "sid", [CheckItem("L1", "x")], print, "RUNLOG: first", stream=fake_query
         )
     )
 
@@ -223,7 +234,7 @@ class FakeAnalysis:
     async def resume(self, folder, model, session_id, steering, on_event):
         return self._result(folder, session_id, "Done", 2.0)
 
-    async def repair(self, folder, model, session_id, failed, on_event, runlog=None):
+    async def repair(self, folder, model, session_id, failed, on_event, runlog=None, note=None):
         self.repaired.append((session_id, [item.id for item in failed]))
         self.repair_runlogs.append(runlog)
         return self._result(folder, session_id, "Repaired", 0.5, runlog or self.repair_runlog)
@@ -370,7 +381,7 @@ def test_cancelling_during_a_repair_round_cancels_the_run(tmp_path):
     fake = FakeAnalysis([1])
     repairing = asyncio.Event()
 
-    async def endless_repair(folder, model, session_id, failed, on_event, runlog):
+    async def endless_repair(folder, model, session_id, failed, on_event, runlog, note):
         repairing.set()
         await asyncio.Event().wait()
 
@@ -407,7 +418,7 @@ class RunningTotalAnalysis:
     async def resume(self, folder, model, session_id, steering, on_event):
         return self._finish(folder, session_id, self.resume_cost)
 
-    async def repair(self, folder, model, session_id, failed, on_event, runlog=None):
+    async def repair(self, folder, model, session_id, failed, on_event, runlog=None, note=None):
         return self._finish(folder, session_id, self.repair_cost, runlog or "RUNLOG: x")
 
     def _finish(self, folder, session_id, cost, runlog="RUNLOG: x"):

@@ -5,6 +5,7 @@ import shutil
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
+from ..analysis.repair import MAX_REPAIR_ROUNDS
 from ..analysis.session import AnalysisResult
 from ..claude import SupervisorAnswer
 from ..extraction.skill import SkillResult
@@ -16,19 +17,20 @@ RETRY_LIMITS: dict[StepName, int] = {
     "extraction_session": 1,
     "game_model_proposal": 1,
     "analysis_round": 1,
+    "output_check": MAX_REPAIR_ROUNDS,
 }
 """How many times the run takes a Step again when the Supervisor answers retry. A Step that is
-not here follows its fixed rule."""
+not here follows its fixed rule. The retry of the output check is a repair round."""
 
 
 def decide(
-    answer: SupervisorAnswer | None, step: StepName, fixed: Decision, retries: int
+    answer: SupervisorAnswer | None, step: StepName, fixed: Decision, retries: int | None
 ) -> Decision:
     """What the run does after `step`, which it already retried `retries` times: a retry the
     Supervisor asks for within the retry limit of the Step, a stop past the limit, else the
-    fixed rule."""
+    fixed rule. `retries` is None when a retry does not fit the result of the Step."""
     limit = RETRY_LIMITS.get(step)
-    if answer is None or answer.decision != "retry" or limit is None:
+    if answer is None or answer.decision != "retry" or limit is None or retries is None:
         return fixed
     if retries >= limit:
         return Decision(

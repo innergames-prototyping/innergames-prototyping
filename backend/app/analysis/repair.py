@@ -44,17 +44,20 @@ def _check_item(item: dict[str, object]) -> CheckItem:
     return CheckItem(str(item["id"]), str(item["message"]), str(fix) if fix else None)
 
 
-def repair_prompt(failed: list[CheckItem]) -> str:
-    """The message that asks the session to fix only the failed items."""
+def repair_prompt(failed: list[CheckItem], note: str | None = None) -> str:
+    """The message that asks the session to fix only the failed items, with the note of the
+    run's Supervisor when it gave one."""
     lines = []
     for item in failed:
         lines.append(f"- {item.id}: {item.message}")
         if item.fix:
             lines.append(f"  Fix: {item.fix}")
+    supervisor = [f"The Supervisor of the run adds this note:\n{note}"] if note else []
     return "\n\n".join(
         [
             "The output check of out/ failed on these items:",
             "\n".join(lines),
+            *supervisor,
             "Fix the engine, the runner or the code that writes the output, and run again what it "
             "produces. Change parameters if needed. Never edit per-game records, zips, ledger "
             "batches or computed numbers directly. Regenerate the summary files and "
@@ -71,13 +74,15 @@ async def repair_analysis(
     failed: list[CheckItem],
     on_event: EventSink,
     runlog: str | None = None,
+    note: str | None = None,
     stream: MessageStream | None = None,
 ) -> AnalysisResult:
-    """Resumes the session with the failed items. Checks the output again when it ends.
+    """Resumes the session with the failed items and the Supervisor's note. Checks the output
+    again when it ends.
 
     `runlog` is the earlier RUNLOG. A reply without a RUNLOG line falls back to it, so the check
     still runs L1 to L3."""
-    start = SessionStart(repair_prompt(failed), resume=session_id, earlier_runlog=runlog)
+    start = SessionStart(repair_prompt(failed, note), resume=session_id, earlier_runlog=runlog)
     return await run_session(folder, model, on_event, start, stream)
 
 

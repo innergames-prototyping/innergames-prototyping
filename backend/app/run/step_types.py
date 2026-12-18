@@ -26,7 +26,7 @@ AnalysisFunction = Callable[
 ]
 ResumeFunction = Callable[[Path, str, str, Steering, EventSink], Awaitable[AnalysisResult]]
 RepairFunction = Callable[
-    [Path, str, str, list[CheckItem], EventSink, str | None], Awaitable[AnalysisResult]
+    [Path, str, str, list[CheckItem], EventSink, str | None, str | None], Awaitable[AnalysisResult]
 ]
 RetryRoundFunction = Callable[
     [Path, str, str, str | None, bool, EventSink, str | None], Awaitable[AnalysisResult]
@@ -66,6 +66,9 @@ class Step[T]:
     retry: Callable[[T, str | None], Awaitable[T]] | None = None
     """Takes the Step again, given its last result and the note of the decision. None when the
     Step has no retry: a retry stops the run."""
+    retries: Callable[[T], bool] = lambda _: True
+    """Whether a retry fits the result. When it does not, a retry of the Supervisor leaves the
+    decision to the fixed rule."""
 
 
 @dataclass(frozen=True)
