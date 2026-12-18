@@ -19,6 +19,13 @@ COST_RECORD = TypeAdapter(CostRecord)
 """Parses a reader call file or `work/proposal.json`."""
 
 
+def proposal_cost(workspace: Workspace) -> float | None:
+    """What the game model proposal cost, from the `work/proposal.json` it wrote."""
+    if not workspace.proposal.is_file():
+        return None
+    return COST_RECORD.validate_json(workspace.proposal.read_text()).get("cost_usd")
+
+
 class CostSum:
     """Sums the cost of a run's model calls, for the status the run saves on every event.
 

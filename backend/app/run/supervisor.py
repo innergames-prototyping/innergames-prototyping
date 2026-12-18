@@ -215,10 +215,7 @@ async def ask(
     if _has_used_its_budget(run):
         run.on_event("supervisor_failed", SUPERVISOR_BUDGET_USED)
         return None
-    if status.supervisor_session_id is None and status.source_run is not None:
-        summary = replace(summary, source_run=status.source_run)
-    if run.steering:
-        summary = replace(summary, steering=run.steering)
+    summary = _with_run_context(run, summary)
     turn = SupervisorTurn(
         summary, run.workspace.root, status.supervisor_session_id, run.supervisor_cost
     )
@@ -245,6 +242,17 @@ async def ask(
         )
     )
     return answer
+
+
+def _with_run_context(run: ActiveRun, summary: StepSummary) -> StepSummary:
+    """`summary` with what the Supervisor does not know yet: the source run on its first turn,
+    and the steering it has not answered."""
+    status = run.status
+    if status.supervisor_session_id is None and status.source_run is not None:
+        summary = replace(summary, source_run=status.source_run)
+    if run.steering:
+        summary = replace(summary, steering=run.steering)
+    return summary
 
 
 def _has_used_its_budget(run: ActiveRun) -> bool:

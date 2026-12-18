@@ -26,7 +26,7 @@ from ..extraction.skill import SkillResult
 from ..reader import Reader
 from ..settings import Settings
 from ..workspace import ExtractionError, Workspace
-from .cost import COST_RECORD
+from .cost import proposal_cost
 from .retries import decide, extraction_retry, proposal_retry
 from .run_models import AnalysisRequest
 from .step_functions import StepFunctions
@@ -135,7 +135,7 @@ class RunSteps:
                 "game_model_proposal",
                 propose,
                 _continue,
-                lambda _: _proposal_cost(workspace),
+                lambda _: proposal_cost(workspace),
                 proposal_retry(workspace, propose),
             ),
         )
@@ -273,13 +273,6 @@ def _session_rule(
 
 def _session_cost(result: SkillResult | AnalysisResult) -> float | None:
     return result.cost_usd
-
-
-def _proposal_cost(workspace: Workspace) -> float | None:
-    """What the game model proposal cost, from the `work/proposal.json` it wrote."""
-    if not workspace.proposal.is_file():
-        return None
-    return COST_RECORD.validate_json(workspace.proposal.read_text()).get("cost_usd")
 
 
 async def _analysis_round(run: ActiveRun, session: Awaitable[AnalysisResult]) -> AnalysisResult:
