@@ -286,8 +286,11 @@ class RunManager:
             self._active_id = None
 
     def _save(self, workspace: Workspace, status: RunStatus) -> None:
+        # A link is no result: the API serves no file outside the run folder.
         status.results = sorted(
-            workspace.rel(path) for path in workspace.results.iterdir() if path.is_file()
+            path.relative_to(workspace.root).as_posix()
+            for path in workspace.results.iterdir()
+            if path.is_file() and not path.is_symlink()
         )
         status.reads_cost_usd = self._costs.total(workspace)
         workspace.status_file.write_text(status.model_dump_json(indent=1))

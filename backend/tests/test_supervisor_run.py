@@ -83,6 +83,25 @@ def test_the_summary_holds_the_step_its_outcome_checks_cost_and_files(tmp_path):
     assert "- results/rules.md" in prompt
 
 
+def test_a_link_to_a_file_outside_the_run_folder_is_listed_by_its_own_path(tmp_path):
+    outside = tmp_path / "outside.txt"
+    outside.write_text("scratch")
+
+    async def skill_with_link(ws, settings, on_event):
+        (ws.work / "scratch.txt").symlink_to(outside)
+        result = await skill(ws, settings, on_event)
+        (ws.results / "scratch.md").symlink_to(outside)
+        return result
+
+    supervisor = FakeSupervisor()
+    status = full_run(manager(tmp_path, supervisor, skill=skill_with_link))
+
+    assert (status.state, status.error) == ("done", "")
+    assert "results/scratch.md" not in status.results
+    assert "work/scratch.txt" in supervisor.turns[0].summary.files
+    assert not any(str(tmp_path) in name for name in supervisor.turns[0].summary.files)
+
+
 def test_a_failed_step_goes_to_the_supervisor_with_its_failure(tmp_path):
     async def failing_skill(ws, settings, on_event):
         return SkillResult("The PDF is empty.", 0.2, is_error=True)

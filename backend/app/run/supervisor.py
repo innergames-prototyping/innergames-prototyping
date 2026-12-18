@@ -7,6 +7,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from stat import S_ISLNK, S_ISREG
 
 from ..claude import (
     SUPERVISOR_BUDGET_USD,
@@ -126,18 +127,20 @@ async def supervise(turn: SupervisorTurn, settings: Settings) -> SupervisorAnswe
 
 def file_stamps(workspace: Workspace) -> FileStamps:
     """The files of the run folder now, without the run's own status, events and Supervisor
-    file, and without the first tries that retries set aside."""
+    file, and without the first tries that retries set aside. A link counts as a file of its own,
+    by its own path: the run never follows it out of the run folder."""
     own = {workspace.status_file, workspace.events_file, workspace.supervisor}
     stamps: FileStamps = {}
     for path in workspace.root.rglob("*"):
         if path in own or path.is_relative_to(workspace.earlier):
             continue
         try:
-            if path.is_file():
-                stat = path.stat()
-                stamps[workspace.rel(path)] = (stat.st_mtime_ns, stat.st_size)
+            stat = path.lstat()
         except FileNotFoundError:
             continue  # A file a session removed while the run lists them.
+        if S_ISREG(stat.st_mode) or S_ISLNK(stat.st_mode):
+            name = path.relative_to(workspace.root).as_posix()
+            stamps[name] = (stat.st_mtime_ns, stat.st_size)
     return stamps
 
 
