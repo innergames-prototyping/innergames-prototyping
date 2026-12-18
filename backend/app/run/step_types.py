@@ -71,6 +71,8 @@ class Entry:
     """The designer numbers of a run that has an analysis, for its first analysis round."""
     steering: Steering | None = None
     """What the person gave at checkpoint B."""
+    replaced: list[str] = field(default_factory=list)
+    """The files the person replaced at checkpoint A, relative to the run folder."""
 
 
 @dataclass(frozen=True)
@@ -92,6 +94,9 @@ class ActiveRun:
     """The largest running total an analysis round reported (ADR 0015)."""
     supervisor_cost: RunningCost = field(init=False, default=NEW_SESSION_COST)
     """What the Supervisor session cost so far (ADR 0015)."""
+    steering: list[str] = field(init=False, default_factory=list)
+    """What the person changed at the checkpoint the run continued at, for the next summary
+    the Supervisor gets."""
 
     def __post_init__(self) -> None:
         # Before this walk the session had at most one round (it stops at B only in its first),

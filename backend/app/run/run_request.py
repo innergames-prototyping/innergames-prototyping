@@ -50,10 +50,11 @@ def load_request(workspace: Workspace) -> AnalysisRequest:
     return AnalysisRequest(request.get("timings"), request.get("focus"))
 
 
-def replace_results(workspace: Workspace, steering: CheckpointASteering | None) -> bool:
-    """Writes the files a person replaced at checkpoint A. True when there was one."""
+def replace_results(workspace: Workspace, steering: CheckpointASteering | None) -> list[str]:
+    """Writes the files a person replaced at checkpoint A, and returns their paths relative to
+    the run folder."""
     if steering is None or (steering.rules is None and steering.components is None):
-        return False
+        return []
     if steering.components is not None:
         try:
             if not isinstance(json.loads(steering.components), dict):
@@ -69,4 +70,5 @@ def replace_results(workspace: Workspace, steering: CheckpointASteering | None) 
         workspace.rules.write_bytes(steering.rules)
     if steering.components is not None:
         workspace.components.write_bytes(steering.components)
-    return True
+    replaced = [(Workspace.RULES, steering.rules), (Workspace.COMPONENTS, steering.components)]
+    return [name for name, data in replaced if data is not None]
