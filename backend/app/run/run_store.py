@@ -2,9 +2,10 @@
 `events.jsonl` (the paths are in `Workspace`). These functions read and write the files; only
 `RunManager` (`runs.py`) decides the state of a run."""
 
-import json
 from datetime import UTC, datetime
 from pathlib import Path
+
+from pydantic import BaseModel
 
 from ..claude import RunningCost
 from ..events import EventKind
@@ -66,14 +67,31 @@ class EventLog:
         return event
 
 
+class SupervisorFile(BaseModel):
+    """`work/supervisor.json`: what the run keeps of its Supervisor session besides `run.json`,
+    so that it survives a restart."""
+
+    largest_cost_usd: float | None = None
+    """The largest running total of the session, also when the latest is unknown."""
+    is_budget_used: bool = False
+    """Whether the session used up its budget for the run: the run does not ask it again."""
+
+
+def read_supervisor_file(workspace: Workspace) -> SupervisorFile | None:
+    """The run's `work/supervisor.json`; None before the first Supervisor turn."""
+    if not workspace.supervisor.exists():
+        return None
+    return SupervisorFile.model_validate_json(workspace.supervisor.read_text())
+
+
 def read_supervisor_cost(workspace: Workspace, status: RunStatus) -> RunningCost:
     """What the Supervisor session cost so far. `run.json` has the latest total; the largest total
     is in `work/supervisor.json`, so that it survives a restart when the latest is unknown."""
-    largest = status.supervisor_cost_usd
-    if workspace.supervisor.exists():
-        largest = json.loads(workspace.supervisor.read_text()).get("largest_cost_usd")
+    saved = read_supervisor_file(workspace)
+    largest = status.supervisor_cost_usd if saved is None else saved.largest_cost_usd
     return RunningCost(status.supervisor_cost_usd, largest)
 
 
-def write_supervisor_cost(workspace: Workspace, cost: RunningCost) -> None:
-    save_json(workspace.supervisor, {"largest_cost_usd": cost.largest_usd})
+def write_supervisor_file(workspace: Workspace, cost: RunningCost, is_budget_used: bool) -> None:
+    saved = SupervisorFile(largest_cost_usd=cost.largest_usd, is_budget_used=is_budget_used)
+    save_json(workspace.supervisor, saved.model_dump(mode="json"))

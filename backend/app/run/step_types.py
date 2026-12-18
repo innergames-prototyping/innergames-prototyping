@@ -16,7 +16,7 @@ from ..reader import Reader
 from ..settings import Settings
 from ..workspace import Workspace
 from .run_models import AnalysisRequest, Checkpoint, RunEvent, RunStatus, StepName
-from .run_store import read_supervisor_cost
+from .run_store import read_supervisor_cost, read_supervisor_file
 
 SkillFunction = Callable[[Workspace, Settings, EventSink], Awaitable[SkillResult]]
 ProposeFunction = Callable[[Workspace, Reader], Awaitable[object]]
@@ -112,6 +112,8 @@ class ActiveRun:
     """The largest running total an analysis round reported (ADR 0015)."""
     supervisor_cost: RunningCost = field(init=False, default=NEW_SESSION_COST)
     """What the Supervisor session cost so far (ADR 0015)."""
+    is_supervisor_budget_used: bool = field(init=False, default=False)
+    """Whether the Supervisor used up its budget for the run: it is not asked again."""
     steering: list[str] = field(init=False, default_factory=list)
     """What the person changed at the checkpoint the run continued at, for the next summary
     the Supervisor gets."""
@@ -121,3 +123,5 @@ class ActiveRun:
         # so the stored cost is the largest total it reported, if any.
         self.largest_analysis_cost = self.status.analysis_cost_usd
         self.supervisor_cost = read_supervisor_cost(self.workspace, self.status)
+        saved = read_supervisor_file(self.workspace)
+        self.is_supervisor_budget_used = saved is not None and saved.is_budget_used

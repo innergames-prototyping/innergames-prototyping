@@ -428,6 +428,8 @@ class SessionOutcome:
     """Why an error result ended the session; None when it succeeded."""
     output: object = None
     """The result's structured output: the answer of a session with an answer schema."""
+    has_hit_budget: bool = False
+    """Whether the session ended because it used up its `max_budget_usd`."""
 
     @property
     def is_error(self) -> bool:
@@ -548,6 +550,10 @@ class RunningCost:
         largest = reported if self.largest_usd is None else max(self.largest_usd, reported)
         return RunningCost(largest, largest)
 
+    def left_of(self, budget_usd: float) -> float:
+        """What is left of `budget_usd` after the largest running total the session reported."""
+        return budget_usd - (self.largest_usd or 0.0)
+
 
 NEW_SESSION_COST = RunningCost()
 
@@ -555,6 +561,10 @@ SupervisorDecision = Literal["continue", "retry", "stop"]
 SUPERVISOR_DECISIONS: tuple[SupervisorDecision, ...] = get_args(SupervisorDecision)
 SUPERVISOR_TOOLS = ["Read", "Grep", "Glob"]
 SUPERVISOR_BUDGET_USD = 2.0
+"""For the whole run: each resumed turn gets what is left of it."""
+SUPERVISOR_BUDGET_USED = (
+    f"the Supervisor used up its budget of ${SUPERVISOR_BUDGET_USD:g} for the run"
+)
 SUPERVISOR_TIMEOUT_SECONDS = 600.0
 """A turn that gives no answer in this time fails, as one try of a reader call does."""
 SUPERVISOR_SCHEMA: JsonObject = {
@@ -584,11 +594,19 @@ class SupervisorError(SessionError):
     """The Supervisor gave no decision: a crash, a timeout, an error result such as a used-up
     budget, or an answer outside its schema. The run then follows its fixed rule (ADR 0008)."""
 
-    def __init__(self, message: str, session_id: str | None, cost: RunningCost) -> None:
+    def __init__(
+        self,
+        message: str,
+        session_id: str | None,
+        cost: RunningCost,
+        has_hit_budget: bool = False,
+    ) -> None:
         super().__init__(message)
         self.session_id = session_id
         """The session to resume at the next boundary; None when no result named it."""
         self.cost = cost
+        self.has_hit_budget = has_hit_budget
+        """Whether the Supervisor used up its budget for the run: it is not asked again."""
 
 
 def _supervisor_answer(output: object) -> tuple[SupervisorDecision, str, str | None] | None:
@@ -607,7 +625,8 @@ def supervisor_options(
     system_prompt: str, folder: Path, model: str, resume: str | None = None
 ) -> ClaudeAgentOptions:
     """A Supervisor session: read-only file tools on the run folder behind the guard, an answer
-    schema and a budget for the whole run."""
+    schema and the budget for the whole run. A resumed turn gets what is left of the budget
+    (`supervisor_session`)."""
     options = isolated_options(
         system_prompt=system_prompt,
         model=model,
@@ -639,8 +658,12 @@ async def supervisor_session(
     """Starts a new Supervisor session, or resumes the one with id `resume`, and returns its
     decision. `cost` is the session's cost before this turn.
 
-    Raises `SupervisorError` when no decision comes."""
-    options = supervisor_options(system_prompt, folder, model, resume)
+    Raises `SupervisorError` when no decision comes, also without a session when nothing is left
+    of the budget for the run."""
+    left = cost.left_of(SUPERVISOR_BUDGET_USD)
+    if left <= 0:
+        raise SupervisorError(SUPERVISOR_BUDGET_USED, resume, cost, has_hit_budget=True)
+    options = replace(supervisor_options(system_prompt, folder, model, resume), max_budget_usd=left)
     messages = stream or default_stream("supervisor")
     try:
         outcome = await asyncio.wait_for(
@@ -654,7 +677,7 @@ async def supervisor_session(
         raise SupervisorError(str(error), resume, cost.after(None)) from error
     cost = cost.after(outcome.cost_usd)
     if outcome.error is not None:
-        raise SupervisorError(outcome.error, outcome.session_id, cost)
+        raise SupervisorError(outcome.error, outcome.session_id, cost, outcome.has_hit_budget)
     parsed = _supervisor_answer(outcome.output)
     if parsed is None:
         raise SupervisorError(
@@ -690,6 +713,7 @@ async def _run_session(
         cost_usd=result.total_cost_usd,
         error=_error_reason(result) if result.is_error else None,
         output=result.structured_output,
+        has_hit_budget=result.subtype == "error_max_budget_usd",
     )
 
 

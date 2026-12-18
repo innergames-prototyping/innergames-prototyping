@@ -8,11 +8,18 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from ..claude import RunningCost, SupervisorAnswer, SupervisorError, supervisor_session
+from ..claude import (
+    SUPERVISOR_BUDGET_USD,
+    SUPERVISOR_BUDGET_USED,
+    RunningCost,
+    SupervisorAnswer,
+    SupervisorError,
+    supervisor_session,
+)
 from ..settings import Settings
 from ..workspace import Workspace
 from .run_models import StepName, SupervisorDecisionRecord
-from .run_store import write_supervisor_cost
+from .run_store import write_supervisor_file
 from .step_types import ActiveRun, Decision, Entry
 
 log = logging.getLogger(__name__)
@@ -221,6 +228,9 @@ async def ask(
     at the next boundary. A failure is not a decision: it is not in `supervisor_decisions`."""
     status = run.status
     status.supervisor_model = settings.supervisor_model
+    if _has_used_its_budget(run):
+        run.on_event("supervisor_failed", SUPERVISOR_BUDGET_USED)
+        return None
     if status.supervisor_session_id is None and status.source_run is not None:
         summary = replace(summary, source_run=status.source_run)
     if run.steering:
@@ -232,6 +242,7 @@ async def ask(
         answer = await supervise(turn, settings)
     except SupervisorError as error:
         log.warning("run %s: the Supervisor gave no decision: %s", status.id, error)
+        run.is_supervisor_budget_used = run.is_supervisor_budget_used or error.has_hit_budget
         _keep_session(run, error.session_id, error.cost)
         run.on_event("supervisor_failed", str(error))
         return None
@@ -252,10 +263,17 @@ async def ask(
     return answer
 
 
+def _has_used_its_budget(run: ActiveRun) -> bool:
+    """Whether the Supervisor used up its budget for the run: by the cost it reported, or by a
+    turn that hit the budget without saying what it cost."""
+    is_spent = run.supervisor_cost.left_of(SUPERVISOR_BUDGET_USD) <= 0
+    return is_spent or run.is_supervisor_budget_used
+
+
 def _keep_session(run: ActiveRun, session_id: str | None, cost: RunningCost) -> None:
     """Records the session to resume at the next boundary, and what it cost so far."""
     if session_id is not None:
         run.status.supervisor_session_id = session_id
     run.supervisor_cost = cost
     run.status.supervisor_cost_usd = cost.total_usd
-    write_supervisor_cost(run.workspace, cost)
+    write_supervisor_file(run.workspace, cost, run.is_supervisor_budget_used)

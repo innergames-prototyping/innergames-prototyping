@@ -425,6 +425,70 @@ def test_after_a_failure_a_failed_output_check_gets_its_repair_rounds(tmp_path):
     assert len(failed_events(runs, status.id)) == len(supervisor.turns) == 8
 
 
+class CostlySupervisor(FakeSupervisor):
+    """Reports a running total of $2.10 at its first turn: the budget of the run is used up."""
+
+    async def __call__(self, turn, settings):
+        answer = await super().__call__(turn, settings)
+        return SupervisorAnswer(
+            answer.decision, answer.reason, None, "sup-1", RunningCost(2.1, 2.1)
+        )
+
+
+BUDGET_USED = "the Supervisor used up its budget of $2 for the run"
+
+
+def test_a_supervisor_that_used_up_the_budget_is_not_asked_again(tmp_path):
+    supervisor = CostlySupervisor()
+    runs = manager(tmp_path, supervisor)
+    status = full_run(runs)
+
+    assert status.state == "done"
+    assert supervisor.steps == ["extraction_session"]
+    assert failed_events(runs, status.id) == [BUDGET_USED] * 3
+    assert status.supervisor_cost_usd == 2.1
+
+
+class OverBudget(FakeSupervisor):
+    """Hits the budget at its first turn without saying what it cost."""
+
+    async def __call__(self, turn, settings):
+        self.turns.append(turn)
+        error = SupervisorError(
+            "the session failed (error_max_budget_usd)", "sup-1", turn.cost.after(None), True
+        )
+        raise error
+
+
+def test_a_turn_that_hit_the_budget_with_an_unknown_cost_ends_the_supervisor(tmp_path):
+    supervisor = OverBudget()
+    runs = manager(tmp_path, supervisor)
+
+    async def wait_at_a():
+        run_id = runs.start({"a.png": b"x"}, AnalysisRequest(), verify=["A"]).id
+        await runs.wait()
+        return run_id
+
+    run_id = asyncio.run(wait_at_a())
+    after_restart = FakeSupervisor()
+    restarted = manager(tmp_path, after_restart)
+
+    async def continue_run():
+        restarted.continue_run(run_id)
+        await restarted.wait()
+
+    asyncio.run(continue_run())
+
+    status = restarted.get(run_id)
+    assert status.state == "done"
+    assert len(supervisor.turns) == 1
+    assert after_restart.turns == []
+    assert failed_events(restarted, run_id) == [
+        "the session failed (error_max_budget_usd)",
+        *[BUDGET_USED] * 3,
+    ]
+
+
 def run_to_end(runs, start):
     async def scenario():
         run_id = start(runs).id
