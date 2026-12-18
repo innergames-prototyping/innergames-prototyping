@@ -12,6 +12,7 @@ from app.claude import (
     supervisor_options,
     supervisor_session,
 )
+from app.guard import claude_projects
 from app.settings import load_settings
 
 
@@ -222,11 +223,16 @@ def test_the_guard_lets_reads_in_the_run_folder_through(tmp_path, tool, args):
         ("Glob", {"pattern": "../**/run.json"}),
         ("Glob", {"pattern": "*/../../**/run.json"}),
         ("Glob", {"pattern": "*.json", "path": "/home/someone"}),
+        ("Glob", {"pattern": "{..,x}/*"}),
+        ("Glob", {"pattern": "*/{a,..}/../**/run.json"}),
+        ("Read", {"file_path": "PROJECTS/0f1e/tool-results/b5p7g3tun.txt"}),
     ],
 )
 def test_the_guard_denies_reads_outside_the_run_folder(tmp_path, tool, args):
     run = tmp_path / "run"
     run.mkdir()
+    projects = str(claude_projects(run.resolve()))
+    args = {key: value.replace("PROJECTS", projects) for key, value in args.items()}
 
     assert guard_decision(run, tool, args) == "deny"
 

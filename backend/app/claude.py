@@ -29,7 +29,7 @@ from claude_agent_sdk import (
 from claude_agent_sdk import types as sdk_types
 from claude_agent_sdk.types import McpServerConfig, SystemPromptPreset
 
-from .guard import guard
+from .guard import SUPERVISOR_REACH, guard
 from .json_types import JsonObject
 from .settings import load_settings
 
@@ -618,7 +618,7 @@ def supervisor_options(
         options,
         effort="medium",
         tools=list(SUPERVISOR_TOOLS),
-        hooks={"PreToolUse": [guard(folder.resolve(), temp_folders=[])]},
+        hooks={"PreToolUse": [guard(folder.resolve(), SUPERVISOR_REACH)]},
         max_budget_usd=SUPERVISOR_BUDGET_USD,
         extra_args={"safe-mode": None, "no-chrome": None, "disable-slash-commands": None},
         resume=resume,
