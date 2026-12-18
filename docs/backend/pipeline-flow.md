@@ -14,6 +14,8 @@ flowchart TD
     s1 --> proposal["propose_model<br/>results/game_model_v1.json"]
     proposal --> s2{{"Supervisor"}}
     s2 --> a{"A in verify?"}
+    extractions["POST /api/v1/extractions<br/>files"] --> extraction
+    s2 -- "extraction-only run" --> done
     a -- yes --> waitA["waiting at checkpoint A<br/>rules.md, components.json"]
     waitA -- "continue: approve or replace files" --> copy
     a -- no --> copy["prepare<br/>hash-check kit, copy 00 and 01 files"]
@@ -36,7 +38,7 @@ flowchart TD
 
 Uploads are PDFs, images and plain-text files. The image types are those the import screen takes: AVIF, BMP, GIF, ICO, JPEG, PNG, PNM, PSD, QOI, TGA, TIFF and WebP. The contents decide the type, not the name. The skill reads PDFs only, so the session folder gets each image as a page that renders at 300 dpi with the image's own pixels, each page of a multi-page TIFF as a page of its own (an animation gives its first frame only), and each text file as pages of text in Courier. The upload check runs outside the event loop. An upload the extraction can't read gets a 400 that names it and says why: a damaged or password-protected PDF, a damaged image, an image or TIFF page above 89 megapixels (Pillow's own limit) or a multi-page TIFF above 178 megapixels in all or above 100 pages (all read from the headers before decoding), a PostScript or EPS file, an SVG, a text file that is empty, isn't UTF-8 or has characters outside Windows-1252 or control characters, or any other file. Two uploads with the same name, or that become the same PDF (`board.png` and `board.png.pdf`), get a 400 too. Any step can end in `failed`. `POST /api/v1/runs/{id}/cancel` ends a running or waiting run as `cancelled`. A run that was `running` when the backend stopped becomes `interrupted`.
 
-Each `Supervisor` node is a step boundary: the run asks the Supervisor after the step, see [Supervisor](#supervisor).
+Each `Supervisor` node is a step boundary: the run asks the Supervisor after the step, see [Supervisor](#supervisor). At each of them a `stop` of the Supervisor ends the run as `failed`; the diagram leaves those arrows out.
 
 ## Supervisor
 
@@ -44,8 +46,10 @@ After every step the run asks the Supervisor whether to continue, retry or stop 
 
 - Fixed checks first: the run checks the files the step must leave (`rules.md` and `components.json` after the extraction session, `game_model_v1.json` after the proposal: they exist, and JSON parses) and applies its fixed rule, the one described below for each step.
 - Summary: the run then sends the Supervisor the step, its outcome (the fixed rule's decision and reason), the fixed checks, the step's cost and the files the step wrote or changed in the run folder (at most 40 names).
+- Checkpoints: before a checkpoint the Supervisor decides as at any other boundary. A waiting run shows its last reason as the last entry of `supervisor_decisions`. After the person continues, the next summary also lists the steering: the files replaced at A, or the new `timings` and `focus`, the answers and the note at B, or that the person approved the files as they were. The Supervisor has no decision that makes a run wait: a run waits only at a checkpoint in `verify`. Cancel also ends a run while the Supervisor decides.
 - Session: one Supervisor session per run, started at the first boundary and resumed at every later one. Its id is `supervisor_session_id` in `run.json`. The session kind `supervisor` in `backend/app/claude.py` gives it `Read`, `Grep` and `Glob` on the run folder behind the guard, no other tools, effort medium and a budget of 2 dollars per run. Model: `INNERGAMES_SUPERVISOR_MODEL`, `sonnet` by default. Its brief, with a short check list per step, is `backend/app/run/supervisor_prompt.md`.
 - Answer: `decision` (`continue`, `retry` or `stop`), `reason` and an optional `note`. Each answer is a `supervisor_decision` event and an entry in `supervisor_decisions`.
+- Stop: the run ends as `failed`, with the Supervisor's `reason` as `error` and a `run_failed` event, and no later step starts. This holds after any step, also after one that passed its fixed checks, for example when the components do not fit the rules text, and also when the fixed rule would start a repair round. A stop is not a new run state.
 - Retry: the run takes the step again and asks the Supervisor again after it, within a retry limit per step that the run code enforces (`backend/app/run/retries.py`):
 
   | Step | Retry | Limit |
@@ -54,8 +58,19 @@ After every step the run asks the Supervisor whether to continue, retry or stop 
   | Game model proposal | Runs it again. The first `work/proposal.json` moves to `work/earlier/proposal.json`. | 1 |
   | Analysis round | Resumes the same analysis session with the note. A first round of a run that verifies at B may stop at checkpoint B again. | 1 |
 
-  The limit counts per step: each analysis round (the first, the one after checkpoint B, each repair round) gets its own retry. A retry past the limit ends the run as `failed`, with an error that names the step and its limit, such as `analysis_round reached its retry limit of 1, and the Supervisor asked for another retry: <reason>`. The cost of a first try still counts: `agent_cost_usd` adds both skill sessions, and `reads_cost_usd` includes the reader calls and the proposal in `work/earlier/`. The output check keeps its fixed rule for now.
-- Apart from a retry, the run records the decision and still follows its fixed rule. When the Supervisor gives no decision (a crash, a timeout, an answer outside its schema, a used-up budget), the run follows the fixed rule too, and the next boundary resumes the same session.
+  The limit counts per step: each analysis round (the first, the one after checkpoint B, each repair round) gets its own retry. A retry past the limit ends the run as `failed`, with an error that names the step and its limit, such as `analysis_round reached its retry limit of 1, and the Supervisor asked for another retry: <reason>`. The cost of a first try still counts: `agent_cost_usd` adds both skill sessions, and `reads_cost_usd` includes the reader calls and the proposal in `work/earlier/`. After the output check, a `retry` still follows the fixed rule.
+- For `continue` the run follows its fixed rule.
+- Fallback: the Supervisor fails when its session crashes, times out, answers outside its schema or uses up its budget. The run then records a `supervisor_failed` event with the cause and follows the fixed rule of today: continue after a step that passed its fixed checks, a repair round after a failed output check within the limit of two, stop after an error. A failure is not a decision: it is not in `supervisor_decisions`. The next boundary asks the Supervisor again and resumes the same session. A run whose Supervisor fails at every boundary ends as a run without a Supervisor does.
+- Run kinds: every run has a Supervisor. A run with a source run does not check the extraction again: it has no extraction boundary, and its first boundary is after the first analysis round.
+
+  | Run kind | Started by | Boundaries |
+  | --- | --- | --- |
+  | Full run | `POST /api/v1/runs` | extraction session, game model proposal, each analysis round, output check |
+  | Run that reuses an extraction | `POST /api/v1/runs`, with a source run (see [Reuse of an extraction](#reuse-of-an-extraction)) | each analysis round, output check |
+  | Analysis-only run | `POST /api/v1/runs/analysis` | each analysis round, output check |
+  | Extraction-only run | `POST /api/v1/extractions` | extraction session, game model proposal |
+
+- Source run: the summary that starts the Supervisor session of a run with a source run names that run, and says that its `rules.md` and `components.json` are copies in `results/`. The Supervisor cannot read the source run's folder. When the first turn starts no session, the next summary names the source run again.
 - Cost: `supervisor_cost_usd` is the latest running total the session reported, as for the analysis session (ADR 0015); `null` when the latest turn reported none. The largest total is also kept in `work/supervisor.json`, so a run that waits at a checkpoint keeps it across a restart. The run's total cost in the frontend includes `supervisor_cost_usd`.
 
 ## Run states
@@ -246,6 +261,7 @@ Every event has `index`, `at`, `kind` and `text`. `kind` is one of the kinds bel
 | `text` | A session writes a text block | The text | |
 | `repair_started` | A repair round starts after a failed output check | `repair <n>/2: <failed ids>`, e.g. `repair 1/2: M7, H7` | |
 | `supervisor_decision` | The Supervisor decided at a step boundary | `<step>: <decision>: <reason>`, e.g. `output_check: retry: M7 is a naming error the session can fix` | |
+| `supervisor_failed` | The Supervisor gave no decision at a step boundary; the run followed its fixed rule | The cause, e.g. `the session failed: no answer after 600 s` | |
 | `run_finished` | The run is done | `done` | |
 | `run_failed` | The run failed | The error | |
 | `run_cancelled` | The run was cancelled | `cancelled` | |

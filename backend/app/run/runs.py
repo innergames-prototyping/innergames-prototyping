@@ -222,10 +222,10 @@ class RunManager:
         if status.checkpoint == "A":
             if isinstance(steering, Steering):
                 raise AnalysisError("checkpoint A takes a replaced rules.md or components.json")
-            if replace_results(workspace, steering):
+            if replaced := replace_results(workspace, steering):
                 status.corrected_at_a = now()
             status.kit_version = kit_version()
-            entry = Entry(continued_at="A", analysis=load_request(workspace))
+            entry = Entry(continued_at="A", analysis=load_request(workspace), replaced=replaced)
         else:
             if isinstance(steering, CheckpointASteering):
                 raise AnalysisError("checkpoint B takes numbers, answers or a note, not files")

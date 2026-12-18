@@ -5,7 +5,7 @@ the run. The Supervisor only judges; `run_steps.py` decides what the run does ne
 import json
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from ..claude import RunningCost, SupervisorAnswer, SupervisorError, supervisor_session
@@ -13,7 +13,7 @@ from ..settings import Settings
 from ..workspace import Workspace
 from .run_models import StepName, SupervisorDecisionRecord
 from .run_store import write_supervisor_cost
-from .step_types import ActiveRun, Decision
+from .step_types import ActiveRun, Decision, Entry
 
 log = logging.getLogger(__name__)
 
@@ -51,6 +51,12 @@ class StepSummary:
     cost_usd: float | None
     files: list[str]
     """The files the Step wrote or changed, relative to the run folder."""
+    source_run: str | None = None
+    """The run whose extraction this run reuses (ADR 0014). Only in the summary that starts the
+    Supervisor session: later turns resume a session that already knows it."""
+    steering: list[str] = field(default_factory=list)
+    """What the person changed at the checkpoint the run continued at, when this is the first
+    summary the Supervisor gets after it."""
 
     def prompt(self) -> str:
         """The summary as the message of one Supervisor turn."""
@@ -58,6 +64,7 @@ class StepSummary:
         shown = self.files[:MAX_LISTED_FILES]
         lines = [
             f"Step: {self.step}",
+            *_source_run_lines(self.source_run),
             f"Outcome: {self.outcome}",
             "Fixed checks:",
             *([f"- {check}" for check in self.checks] or ["- none for this step"]),
@@ -67,7 +74,18 @@ class StepSummary:
         ]
         if len(self.files) > len(shown):
             lines.append(f"- and {len(self.files) - len(shown)} more")
+        if self.steering:
+            lines += ["Steering by the person:", *[f"- {line}" for line in self.steering]]
         return "\n".join(lines)
+
+
+def _source_run_lines(source_run: str | None) -> list[str]:
+    if source_run is None:
+        return []
+    return [
+        f"Source run: {source_run}. This run did not extract: it uses the extraction results "
+        f"of that run, copied to {Workspace.RESULTS}/."
+    ]
 
 
 @dataclass(frozen=True)
@@ -135,6 +153,27 @@ def summarise(
     return StepSummary(step, outcome, checks, cost_usd, written)
 
 
+def steering_lines(entry: Entry) -> list[str]:
+    """What the person changed at the checkpoint `entry` continued at, as lines of the next
+    summary, so the Supervisor does not judge the person's files as a Step's own."""
+    checkpoint = entry.continued_at
+    if checkpoint is None:
+        return []
+    lines = [f"the person replaced {name}" for name in entry.replaced]
+    steering = entry.steering
+    if steering is not None:
+        if steering.timings is not None:
+            lines.append(f"new timings: {json.dumps(steering.timings, ensure_ascii=False)}")
+        if steering.focus is not None:
+            lines.append(f"new focus: {json.dumps(steering.focus, ensure_ascii=False)}")
+        lines += [f"answer to a designer question: {answer}" for answer in steering.answers]
+        if steering.note:
+            lines.append(f"note: {steering.note}")
+    if not lines:
+        lines = ["the person approved the files as they were"]
+    return [f"checkpoint {checkpoint}: {line}" for line in lines]
+
+
 def _file_check(workspace: Workspace, name: str) -> str:
     path = workspace.root / name
     if not path.is_file():
@@ -152,9 +191,15 @@ async def ask(
     supervise: SuperviseFunction, settings: Settings, run: ActiveRun, summary: StepSummary
 ) -> SupervisorAnswer | None:
     """Asks the Supervisor about the Step of `summary`, and records its decision in the run's
-    events and status. None when the Supervisor gave no decision."""
+    events and status. None when the Supervisor gave no decision: then the run records a
+    `supervisor_failed` event with the cause, follows the fixed rule of the Step, and asks again
+    at the next boundary. A failure is not a decision: it is not in `supervisor_decisions`."""
     status = run.status
     status.supervisor_model = settings.supervisor_model
+    if status.supervisor_session_id is None and status.source_run is not None:
+        summary = replace(summary, source_run=status.source_run)
+    if run.steering:
+        summary = replace(summary, steering=run.steering)
     turn = SupervisorTurn(
         summary, run.workspace.root, status.supervisor_session_id, run.supervisor_cost
     )
@@ -163,12 +208,15 @@ async def ask(
     except SupervisorError as error:
         log.warning("run %s: the Supervisor gave no decision: %s", status.id, error)
         _keep_session(run, error.session_id, error.cost)
+        run.on_event("supervisor_failed", str(error))
         return None
     except BaseException:
         # A turn that did not end, such as on a cancel, did not say what it cost (ADR 0015).
         _keep_session(run, None, run.supervisor_cost.after(None))
         raise
     _keep_session(run, answer.session_id, answer.cost)
+    # The Supervisor knows the steering now; until it answers, each summary repeats it.
+    run.steering = []
     text = f"{summary.step}: {answer.decision}: {answer.reason}"
     event = run.on_event("supervisor_decision", text)
     status.supervisor_decisions.append(

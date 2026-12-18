@@ -44,7 +44,7 @@ from .step_types import (
     Step,
     Waiting,
 )
-from .supervisor import StepSummary, SuperviseFunction, ask, file_stamps, summarise
+from .supervisor import StepSummary, SuperviseFunction, ask, file_stamps, steering_lines, summarise
 
 
 @dataclass(frozen=True)
@@ -67,6 +67,7 @@ class RunSteps:
         status = run.status
         if entry.continued_at is not None:
             run.on_event("checkpoint_continued", entry.continued_at)
+            run.steering = steering_lines(entry)
         if entry.continued_at is None and status.phase == "extraction":
             await self._extraction(run)
             if entry.analysis is not None and "A" in status.verify:
@@ -107,9 +108,11 @@ class RunSteps:
     ) -> Decision:
         """The step boundary: the one place between two Steps, where the run decides to
         continue, retry or stop. It asks the Supervisor (ADR 0008) and records its decision. A
-        retry it asks for is taken within the retry limit of the Step (`retries.py`); otherwise
-        the fixed rule of the Step still decides what the run does."""
+        stop ends the run with the Supervisor's reason, a retry is taken within the retry limit
+        of the Step (`retries.py`); otherwise the fixed rule of the Step decides."""
         answer = await ask(self.supervise, self.settings, run, summary)
+        if answer is not None and answer.decision == "stop":
+            return Decision("stop", answer.reason)
         return decide(answer, summary.step, fixed, retries)
 
     # ------------------------------------------------------------ extraction

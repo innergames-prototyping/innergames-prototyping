@@ -336,8 +336,12 @@ def test_output_that_passes_first_gets_no_repair_round(tmp_path):
     assert fake.repaired == []
     assert [event.kind for event in events] == [
         "phase_started",
+        "supervisor_failed",
         "step_started",
+        "supervisor_failed",
         "phase_started",
+        "supervisor_failed",
+        "supervisor_failed",
         "run_finished",
     ]
 

@@ -1,5 +1,5 @@
-"""A run asks the Supervisor after every Step (ADR 0008). In this tracer the run still follows
-its fixed rule; it records each decision in its events and status."""
+"""A run asks the Supervisor after every Step (ADR 0008) and records each decision in its events
+and status. A stop ends the run; for the other answers the run follows its fixed rule."""
 
 import asyncio
 import json
@@ -146,14 +146,79 @@ def test_a_failed_step_goes_to_the_supervisor_with_its_failure(tmp_path):
     assert summary.checks == ["results/rules.md: missing", "results/components.json: missing"]
 
 
-@pytest.mark.parametrize("answer", ["stop"])
-def test_the_run_follows_its_fixed_rule_whatever_the_supervisor_answers(tmp_path, answer):
-    supervisor = FakeSupervisor(dict.fromkeys(STEPS, answer))
+def test_the_output_check_follows_its_fixed_rule_when_the_supervisor_answers_retry(tmp_path):
+    supervisor = FakeSupervisor({"output_check": "retry"})
     status = full_run(manager(tmp_path, supervisor))
 
     assert status.state == "done"
     assert supervisor.steps == STEPS
-    assert [record.decision for record in status.supervisor_decisions] == [answer] * 4
+    assert status.supervisor_decisions[-1].decision == "retry"
+
+
+@pytest.mark.parametrize("stopped_at", range(len(STEPS)))
+def test_a_supervisor_stop_after_a_step_that_passed_ends_the_run_as_failed(tmp_path, stopped_at):
+    step = STEPS[stopped_at]
+    supervisor = FakeSupervisor({step: "stop"})
+    runs = manager(tmp_path, supervisor)
+    status = full_run(runs)
+
+    assert supervisor.turns[stopped_at].summary.outcome == "it passed the fixed checks"
+    assert (status.state, status.error) == ("failed", f"{step} looks {stopped_at + 1}")
+    # No Step starts after the stop, so the Supervisor hears of no later Step.
+    assert supervisor.steps == STEPS[: stopped_at + 1]
+    kinds = [event.kind for event in runs.events(status.id)]
+    assert kinds[-1] == "run_failed"
+    with TestClient(create_app(runs.settings, runs)) as client:
+        body = client.get(f"/api/v1/runs/{status.id}").json()
+    assert (body["state"], body["error"]) == ("failed", f"{step} looks {stopped_at + 1}")
+
+
+def test_a_supervisor_stop_before_the_analysis_starts_no_analysis_round(tmp_path):
+    rounds = []
+
+    async def counted(*args, **kwargs):
+        rounds.append(args)
+        return await analyse(*args, **kwargs)
+
+    supervisor = FakeSupervisor({"game_model_proposal": "stop"})
+    runs = manager(tmp_path, supervisor, analyse=counted)
+    status = full_run(runs)
+
+    assert status.state == "failed"
+    assert rounds == []
+    assert ("phase_started", "analysis") not in [
+        (event.kind, event.text) for event in runs.events(status.id)
+    ]
+
+
+def test_a_supervisor_stop_wins_over_a_repair_round_of_the_fixed_rule(tmp_path):
+    repairs = []
+
+    async def failing_check(results, folder, model, timings, focus, on_event, stop_at_b=False):
+        check = {"items": [{"id": "M7", "level": "FAIL", "message": "not snake_case"}]}
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "check.json").write_text(json.dumps(check))
+        return AnalysisResult("sid", "Analysed.", 2.0, False, "RUNLOG", 1)
+
+    async def repair(*args):
+        repairs.append(args)
+        return AnalysisResult("sid", "Repaired.", 3.0, False, "RUNLOG", 0)
+
+    supervisor = FakeSupervisor({"output_check": "stop"})
+    settings = Settings(tmp_path / "data", "a", "r")
+    runs = RunManager(
+        settings,
+        RecordedReader(lambda *_: PROPOSAL),
+        skill,
+        analyse=failing_check,
+        repair=repair,
+        supervise=supervisor,
+    )
+    status = full_run(runs)
+
+    assert (status.state, status.error) == ("failed", "output_check looks 4")
+    assert repairs == []
+    assert supervisor.steps == STEPS
 
 
 def test_a_failed_output_check_asks_the_supervisor_after_the_repair_round(tmp_path):
@@ -256,3 +321,146 @@ def test_the_default_supervisor_that_cannot_start_leaves_the_run_as_it_is(tmp_pa
     assert status.state == "done"
     assert status.supervisor_model == "s"
     assert (status.supervisor_session_id, status.supervisor_decisions) == (None, [])
+
+
+def failed_events(runs, run_id):
+    return [event.text for event in runs.events(run_id) if event.kind == "supervisor_failed"]
+
+
+def test_a_supervisor_failure_is_an_event_with_its_cause_and_no_decision(tmp_path):
+    runs = manager(tmp_path, FailingSupervisor())
+    status = full_run(runs)
+
+    assert failed_events(runs, status.id) == ["the session failed"] * 4
+    assert status.supervisor_decisions == []
+    assert frame(status, runs.events(status.id), 1e9).supervisor_decisions == []
+
+
+class FailingOnce(FakeSupervisor):
+    """Answers outside its schema at the first boundary, then answers as `FakeSupervisor`."""
+
+    async def __call__(self, turn, settings):
+        if not self.turns:
+            self.turns.append(turn)
+            raise SupervisorError(
+                "the Supervisor answered outside its schema: 'go on'",
+                "sup-1",
+                RunningCost(0.1, 0.1),
+            )
+        return await super().__call__(turn, settings)
+
+
+def test_the_next_boundary_asks_the_supervisor_again_after_a_failure(tmp_path):
+    supervisor = FailingOnce()
+    runs = manager(tmp_path, supervisor)
+    status = full_run(runs)
+
+    assert status.state == "done"
+    assert supervisor.steps == STEPS
+    assert failed_events(runs, status.id) == ["the Supervisor answered outside its schema: 'go on'"]
+    assert [record.step for record in status.supervisor_decisions] == STEPS[1:]
+
+
+def test_after_a_failure_a_step_that_failed_ends_the_run_with_its_error(tmp_path):
+    async def failing_skill(ws, settings, on_event):
+        return SkillResult("The PDF is empty.", 0.2, is_error=True)
+
+    runs = manager(tmp_path, FailingSupervisor(), skill=failing_skill)
+    status = full_run(runs)
+
+    assert (status.state, status.error) == ("failed", "The PDF is empty.")
+    assert failed_events(runs, status.id) == ["the session failed"]
+
+
+def test_after_a_failure_a_failed_output_check_gets_its_repair_rounds(tmp_path):
+    exits = iter([1, 1, 0])
+
+    async def check_fails(results, folder, model, timings, focus, on_event, stop_at_b=False):
+        check = {"items": [{"id": "M7", "level": "FAIL", "message": "not snake_case"}]}
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "check.json").write_text(json.dumps(check))
+        return AnalysisResult("sid", "Analysed.", 2.0, False, "RUNLOG", next(exits))
+
+    async def repair(folder, model, session_id, failed, on_event, runlog):
+        return AnalysisResult("sid", "Repaired.", 3.0, False, "RUNLOG", next(exits))
+
+    supervisor = FailingSupervisor()
+    runs = RunManager(
+        Settings(tmp_path / "data", "a", "r"),
+        RecordedReader(lambda *_: PROPOSAL),
+        skill,
+        analyse=check_fails,
+        repair=repair,
+        supervise=supervisor,
+    )
+    status = full_run(runs)
+
+    assert status.state == "done"
+    repairs = [event.text for event in runs.events(status.id) if event.kind == "repair_started"]
+    assert repairs == ["repair 1/2: M7", "repair 2/2: M7"]
+    assert len(failed_events(runs, status.id)) == len(supervisor.turns) == 8
+
+
+def run_to_end(runs, start):
+    async def scenario():
+        run_id = start(runs).id
+        await runs.wait()
+        return runs.get(run_id)
+
+    return asyncio.run(scenario())
+
+
+def test_an_analysis_only_run_asks_after_each_round_and_names_its_source_run(tmp_path):
+    source = full_run(manager(tmp_path, FakeSupervisor()))
+    supervisor = FakeSupervisor()
+    runs = manager(tmp_path, supervisor)
+
+    status = run_to_end(runs, lambda runs: runs.start_analysis(source.id, AnalysisRequest()))
+
+    assert status.state == "done"
+    assert supervisor.steps == ["analysis_round", "output_check"]
+    first, second = (turn.summary for turn in supervisor.turns)
+    assert first.source_run == source.id
+    assert f"Source run: {source.id}" in first.prompt()
+    assert "Source run" not in second.prompt()
+
+
+def test_an_extraction_only_run_asks_after_the_extraction_and_the_proposal(tmp_path):
+    supervisor = FakeSupervisor()
+    runs = manager(tmp_path, supervisor)
+
+    status = run_to_end(runs, lambda runs: runs.start({"a.png": b"x"}))
+
+    assert status.state == "done"
+    assert supervisor.steps == ["extraction_session", "game_model_proposal"]
+    assert all(turn.summary.source_run is None for turn in supervisor.turns)
+    assert "Source run" not in supervisor.turns[0].summary.prompt()
+
+
+def test_a_run_that_reuses_an_extraction_has_no_extraction_boundary(tmp_path):
+    source = full_run(manager(tmp_path, FakeSupervisor()))
+    supervisor = FakeSupervisor()
+    runs = manager(tmp_path, supervisor)
+
+    status = full_run(runs)
+
+    assert (status.state, status.source_run) == ("done", source.id)
+    assert supervisor.steps == ["analysis_round", "output_check"]
+    assert [turn.summary.source_run for turn in supervisor.turns] == [source.id, None]
+    assert [turn.session_id for turn in supervisor.turns] == [None, "sup-1"]
+
+
+def test_the_source_run_is_named_again_when_the_first_turn_started_no_session(tmp_path):
+    source = full_run(manager(tmp_path, FakeSupervisor()))
+
+    class NoSessionAtFirst(FakeSupervisor):
+        async def __call__(self, turn, settings):
+            if not self.turns:
+                self.turns.append(turn)
+                raise SupervisorError("the session did not start", None, turn.cost.after(None))
+            return await super().__call__(turn, settings)
+
+    supervisor = NoSessionAtFirst()
+    full_run(manager(tmp_path, supervisor))
+
+    assert [turn.summary.source_run for turn in supervisor.turns] == [source.id, source.id]
