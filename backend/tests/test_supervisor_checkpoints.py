@@ -7,7 +7,7 @@ import asyncio
 import pytest
 from fake_results import PROPOSAL, write_results
 from fastapi.testclient import TestClient
-from test_supervisor_run import FakeSupervisor
+from supervisor_fakes import FakeSupervisor
 
 from app.analysis.session import AnalysisResult, Steering
 from app.extraction.skill import SkillResult

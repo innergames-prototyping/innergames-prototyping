@@ -5,9 +5,9 @@ import asyncio
 
 import pytest
 from fake_results import PROPOSAL
+from supervisor_fakes import FailingSupervisor
 from test_repair_rounds import FakeAnalysis, repair_events, skill
 from test_supervisor_retry import ScriptedSupervisor
-from test_supervisor_run import FailingSupervisor
 
 from app.reader import RecordedReader
 from app.run.run_models import AnalysisRequest
