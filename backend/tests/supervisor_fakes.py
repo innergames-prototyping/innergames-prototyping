@@ -69,14 +69,15 @@ STEPS = ["extraction_session", "game_model_proposal", "analysis_round", "output_
 
 
 class FailingSupervisor:
-    """Gives no decision: as a session that reported $0.30 and then crashed."""
+    """Gives no decision: as a session that answered outside its schema, with a running total of
+    $0.30. The cost is known, so the run asks it again at the next boundary."""
 
     def __init__(self):
         self.turns: list[SupervisorTurn] = []
 
     async def __call__(self, turn, settings):
         self.turns.append(turn)
-        raise SupervisorError("the session failed", "sup-9", turn.cost.after(0.3).after(None))
+        raise SupervisorError("the session failed", "sup-9", turn.cost.after(0.3))
 
 
 def failed_events(runs, run_id):

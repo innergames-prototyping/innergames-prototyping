@@ -274,15 +274,19 @@ def _with_run_context(run: ActiveRun, summary: StepSummary) -> StepSummary:
 
 def _has_used_its_budget(run: ActiveRun) -> bool:
     """Whether the Supervisor used up its budget for the run: by the cost it reported, or by a
-    turn that hit the budget without saying what it cost."""
+    turn that hit the budget or did not say what it cost."""
     is_spent = run.supervisor_cost.left_of(SUPERVISOR_BUDGET_USD) <= 0
     return is_spent or run.is_supervisor_budget_used
 
 
 def _keep_session(run: ActiveRun, session_id: str | None, cost: RunningCost) -> None:
-    """Records the session to resume at the next boundary, and what it cost so far."""
+    """Records the session to resume at the next boundary, and what it cost so far. A turn that
+    did not say what it cost counts as having spent all it was given, which is all that was left
+    of the budget: the run does not ask the Supervisor again, so its cost stays unknown."""
     if session_id is not None:
         run.status.supervisor_session_id = session_id
+    if cost.total_usd is None:
+        run.is_supervisor_budget_used = True
     run.supervisor_cost = cost
     run.status.supervisor_cost_usd = cost.total_usd
     write_supervisor_file(run.workspace, cost, run.is_supervisor_budget_used)
