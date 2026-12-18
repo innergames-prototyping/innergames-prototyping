@@ -209,7 +209,8 @@ async def ask(
     """Asks the Supervisor about the Step of `summary`, and records its decision in the run's
     events and status. None when the Supervisor gave no decision: then the run records a
     `supervisor_failed` event with the cause, follows the fixed rule of the Step, and asks again
-    at the next boundary. A failure is not a decision: it is not in `supervisor_decisions`."""
+    at the next boundary while budget is left. A failure is not a decision: it is not in
+    `supervisor_decisions`. A cancel passes through."""
     status = run.status
     status.supervisor_model = settings.supervisor_model
     if _has_used_its_budget(run):
@@ -221,11 +222,8 @@ async def ask(
     )
     try:
         answer = await supervise(turn, settings)
-    except SupervisorError as error:
-        log.warning("run %s: the Supervisor gave no decision: %s", status.id, error)
-        run.is_supervisor_budget_used = run.is_supervisor_budget_used or error.has_hit_budget
-        _keep_session(run, error.session_id, error.cost)
-        run.on_event("supervisor_failed", str(error))
+    except Exception as error:
+        _record_failure(run, error)
         return None
     except BaseException:
         # A turn that did not end, such as on a cancel, did not say what it cost (ADR 0015).
@@ -242,6 +240,22 @@ async def ask(
         )
     )
     return answer
+
+
+def _record_failure(run: ActiveRun, error: Exception) -> None:
+    """Records that the Supervisor gave no decision, with the cause. Any error of the Supervisor
+    falls back to the fixed rule; only a cancel passes through."""
+    log.warning("run %s: the Supervisor gave no decision: %s", run.status.id, error)
+    if isinstance(error, SupervisorError):
+        cause = str(error)
+        run.is_supervisor_budget_used = run.is_supervisor_budget_used or error.has_hit_budget
+        _keep_session(run, error.session_id, error.cost)
+    else:
+        # An error outside the session, such as a recording that cannot start or a brief that
+        # cannot be read: the turn did not say what it cost.
+        cause = f"the Supervisor failed: {type(error).__name__}: {error}"
+        _keep_session(run, None, run.supervisor_cost.after(None))
+    run.on_event("supervisor_failed", cause)
 
 
 def _with_run_context(run: ActiveRun, summary: StepSummary) -> StepSummary:

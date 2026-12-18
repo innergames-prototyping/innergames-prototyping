@@ -17,12 +17,13 @@ from supervisor_fakes import (
 )
 
 from app.analysis.session import AnalysisResult
-from app.claude import RunningCost, SupervisorAnswer, SupervisorError
+from app.claude import RecordingError, RunningCost, SupervisorAnswer, SupervisorError
 from app.extraction.skill import SkillResult
 from app.reader import RecordedReader
 from app.run.replay import frame
 from app.run.run_models import AnalysisRequest
 from app.run.runs import RunManager
+from app.run import supervisor as supervisor_module
 from app.run.step_functions import StepFunctions
 from app.settings import Settings
 
@@ -222,3 +223,30 @@ def test_a_turn_that_hit_the_budget_with_an_unknown_cost_ends_the_supervisor(tmp
         "the session failed (error_max_budget_usd)",
         *[BUDGET_USED] * 3,
     ]
+
+
+def test_a_supervisor_that_cannot_read_its_brief_falls_back_to_the_fixed_rule(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(supervisor_module, "SYSTEM_PROMPT", tmp_path / "missing.md")
+    runs = manager(tmp_path, supervisor_module.supervise)
+    status = full_run(runs)
+
+    assert status.state == "done"
+    assert failed_events(runs, status.id)[0].startswith(
+        "the Supervisor failed: FileNotFoundError: "
+    )
+
+
+def test_a_recording_error_of_the_supervisor_falls_back_to_the_fixed_rule(tmp_path):
+    async def cannot_record(turn, settings):
+        raise RecordingError("the recording cannot start: disk full")
+
+    runs = manager(tmp_path, cannot_record)
+    status = full_run(runs)
+
+    assert status.state == "done"
+    assert failed_events(runs, status.id)[0] == (
+        "the Supervisor failed: RecordingError: the recording cannot start: disk full"
+    )
+    assert status.supervisor_cost_usd is None
