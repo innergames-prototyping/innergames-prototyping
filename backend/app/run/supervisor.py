@@ -152,7 +152,9 @@ async def ask(
     supervise: SuperviseFunction, settings: Settings, run: ActiveRun, summary: StepSummary
 ) -> SupervisorAnswer | None:
     """Asks the Supervisor about the Step of `summary`, and records its decision in the run's
-    events and status. None when the Supervisor gave no decision."""
+    events and status. None when the Supervisor gave no decision: then the run records a
+    `supervisor_failed` event with the cause, follows the fixed rule of the Step, and asks again
+    at the next boundary. A failure is not a decision: it is not in `supervisor_decisions`."""
     status = run.status
     status.supervisor_model = settings.supervisor_model
     turn = SupervisorTurn(
@@ -163,6 +165,7 @@ async def ask(
     except SupervisorError as error:
         log.warning("run %s: the Supervisor gave no decision: %s", status.id, error)
         _keep_session(run, error.session_id, error.cost)
+        run.on_event("supervisor_failed", str(error))
         return None
     except BaseException:
         # A turn that did not end, such as on a cancel, did not say what it cost (ADR 0015).

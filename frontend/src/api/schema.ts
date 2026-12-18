@@ -1399,7 +1399,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "phase_started" | "step_started" | "checkpoint_reached" | "checkpoint_continued" | "extraction_reused" | "tool_call" | "text" | "repair_started" | "supervisor_decision" | "run_finished" | "run_failed" | "run_cancelled";
+            kind: "phase_started" | "step_started" | "checkpoint_reached" | "checkpoint_continued" | "extraction_reused" | "tool_call" | "text" | "repair_started" | "supervisor_decision" | "supervisor_failed" | "run_finished" | "run_failed" | "run_cancelled";
             /** Text */
             text: string;
             /** Phase */

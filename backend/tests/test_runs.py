@@ -50,10 +50,12 @@ def test_run_goes_through_agent_and_proposal(settings):
         "phase_started",
         "tool_call",
         "text",
+        "supervisor_failed",
         "step_started",
+        "supervisor_failed",
         "run_finished",
     ]
-    assert [e.index for e in manager.events(run_id, after=1)] == [2, 3, 4, 5]
+    assert [e.index for e in manager.events(run_id, after=1)] == [2, 3, 4, 5, 6, 7]
     assert manager.list_runs()[0].id == run_id
 
 
