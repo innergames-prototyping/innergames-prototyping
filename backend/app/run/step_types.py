@@ -53,6 +53,15 @@ CONTINUE = Decision("continue")
 
 
 @dataclass(frozen=True)
+class StepFailed:
+    """A Step that raised a step error instead of giving a result: a session that ended without
+    one, or a game model proposal that was not valid. It goes to the step boundary as a Step whose
+    fixed checks fail: the fixed rule stops the run with the error."""
+
+    error: Exception
+
+
+@dataclass(frozen=True)
 class Step[T]:
     """One Step: how to take it, the fixed rule that judges its result, what it cost, and how to
     retry it."""
@@ -63,10 +72,10 @@ class Step[T]:
     """The fixed rule of the run: the decision when nothing else decides."""
     cost: Callable[[T], float | None]
     """What the Step cost, for the Supervisor's summary; None when unknown."""
-    retry: Callable[[T, str | None], Awaitable[T]] | None = None
+    retry: Callable[[T | StepFailed, str | None], Awaitable[T]] | None = None
     """Takes the Step again, given its last result and the note of the decision. None when the
     Step has no retry: a retry stops the run."""
-    retries: Callable[[T], bool] = lambda _: True
+    retries: Callable[[T | StepFailed], bool] = lambda _: True
     """Whether a retry fits the result. When it does not, a retry of the Supervisor leaves the
     decision to the fixed rule."""
 

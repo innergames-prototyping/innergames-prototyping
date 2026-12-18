@@ -23,10 +23,11 @@ from ..analysis.session import (
     Steering,
     validator_error,
 )
+from ..claude import SessionError
 from ..extraction.skill import SkillResult
 from ..reader import Reader
 from ..settings import Settings
-from ..workspace import Workspace
+from ..workspace import ExtractionError, Workspace
 from .retries import decide, extraction_retry, proposal_retry, round_retry
 from .run_models import AnalysisRequest
 from .step_types import (
@@ -42,6 +43,7 @@ from .step_types import (
     RunStopped,
     SkillFunction,
     Step,
+    StepFailed,
     Waiting,
 )
 from .supervisor import StepSummary, SuperviseFunction, ask, file_stamps, steering_lines, summarise
@@ -87,22 +89,27 @@ class RunSteps:
         return None
 
     async def _step[T](self, run: ActiveRun, step: Step[T]) -> T:
-        """Takes one Step and passes the step boundary after it, until the boundary continues."""
+        """Takes one Step and passes the step boundary after it, until the boundary continues. A
+        Step that raises a step error passes the boundary too, with the error as its failure."""
         before = file_stamps(run.workspace)
-        result = await step.take()
+        result = await _attempt(step.take())
         retries = 0
         while True:
-            fixed = step.rule(result)
-            summary = summarise(run.workspace, step.name, fixed, step.cost(result), before)
+            if isinstance(result, StepFailed):
+                fixed, cost = Decision("stop", str(result.error)), None
+            else:
+                fixed, cost = step.rule(result), step.cost(result)
+            summary = summarise(run.workspace, step.name, fixed, cost, before)
             tries = retries if step.retries(result) else None
             decision = await self._boundary(run, summary, fixed, tries)
-            if decision.decision == "continue":
+            if decision.decision == "continue" and not isinstance(result, StepFailed):
                 return result
-            if decision.decision == "stop" or step.retry is None:
+            # After a failure the fixed rule stops, so only a retry takes the Step on.
+            if decision.decision != "retry" or step.retry is None:
                 raise RunStopped(decision.reason)
             before = file_stamps(run.workspace)
             retries += 1
-            result = await step.retry(result, decision.note)
+            result = await _attempt(step.retry(result, decision.note))
 
     async def _boundary(
         self, run: ActiveRun, summary: StepSummary, fixed: Decision, retries: int | None
@@ -166,9 +173,7 @@ class RunSteps:
 
     def _resumed_round(self, run: ActiveRun, steering: Steering) -> Step[AnalysisResult]:
         def take() -> Awaitable[AnalysisResult]:
-            session_id = run.status.analysis_session_id
-            if session_id is None:
-                raise AnalysisError("the run has no analysis session to continue")
+            session_id = _session_to_resume(run)
             session = self.resume(
                 run.workspace.analysis,
                 self.settings.analysis_model,
@@ -180,13 +185,12 @@ class RunSteps:
 
         return self._round(run, take, stop_at_b=False)
 
-    def _repair_round(
-        self, run: ActiveRun, session_id: str, note: str | None
-    ) -> Step[AnalysisResult]:
+    def _repair_round(self, run: ActiveRun, note: str | None) -> Step[AnalysisResult]:
         """Resumes the session with the items that failed the output check, and the note."""
 
         def take() -> Awaitable[AnalysisResult]:
             status, folder = run.status, run.workspace.analysis
+            session_id = _session_to_resume(run)
             failed = failed_check_items(folder)
             status.analysis_repair_rounds += 1
             ids = ", ".join(item.id for item in failed)
@@ -206,10 +210,14 @@ class RunSteps:
         """An analysis round. Its retry resumes the same session with the Supervisor's note."""
         again = round_retry(run, self.retry_round, self.settings.analysis_model, stop_at_b)
 
-        def retry(result: AnalysisResult, note: str | None) -> Awaitable[AnalysisResult]:
-            return _analysis_round(run, again(result, note))
+        def retry(_: object, note: str | None) -> Awaitable[AnalysisResult]:
+            return _analysis_round(run, again(note))
 
-        return Step("analysis_round", take, _round_rule, _round_cost, retry)
+        def has_session(_: object) -> bool:
+            # A first round that raised started no session the retry can resume.
+            return run.status.analysis_session_id is not None
+
+        return Step("analysis_round", take, _round_rule, _round_cost, retry, has_session)
 
     def _output_check(self, run: ActiveRun, result: AnalysisResult) -> Step[AnalysisResult]:
         """The kit's validator ran at the end of the analysis round; this Step judges its exit.
@@ -233,12 +241,29 @@ class RunSteps:
                 f"the output check still fails after {MAX_REPAIR_ROUNDS} repair rounds: {ids}",
             )
 
-        async def retry(checked: AnalysisResult, note: str | None) -> AnalysisResult:
-            return await self._step(run, self._repair_round(run, checked.session_id, note))
+        async def retry(_: object, note: str | None) -> AnalysisResult:
+            return await self._step(run, self._repair_round(run, note))
 
-        return Step(
-            "output_check", take, rule, lambda _: 0.0, retry, lambda r: r.validator_exit == 1
-        )
+        def has_failed_items(checked: AnalysisResult | StepFailed) -> bool:
+            return isinstance(checked, AnalysisResult) and checked.validator_exit == 1
+
+        return Step("output_check", take, rule, lambda _: 0.0, retry, has_failed_items)
+
+
+async def _attempt[T](taken: Awaitable[T]) -> T | StepFailed:
+    """The result of a Step, or its failure when it raised a step error. A cancel and the errors
+    of the run's own code pass through."""
+    try:
+        return await taken
+    except (ExtractionError, SessionError) as error:
+        return StepFailed(error)
+
+
+def _session_to_resume(run: ActiveRun) -> str:
+    session_id = run.status.analysis_session_id
+    if session_id is None:
+        raise AnalysisError("the run has no analysis session to continue")
+    return session_id
 
 
 def _continue(_: object) -> Decision:
