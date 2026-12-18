@@ -17,9 +17,10 @@ from app.claude import (
     recording_stream,
 )
 from app.extraction.proposal import propose_model
-from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult
 from app.reader import SYSTEM_PROMPT, ClaudeReader, RecordedReader
+from app.run.runs import RunManager
+from app.run.step_functions import StepFunctions
 from app.settings import Settings
 
 
@@ -253,7 +254,7 @@ def test_a_reader_call_that_failed_fails_the_run_with_its_message(tmp_path):
         return SkillResult("Done.", 0.25, is_error=False)
 
     async def scenario():
-        manager = RunManager(settings, RecordedReader(fail), skill)
+        manager = RunManager(settings, RecordedReader(fail), StepFunctions(skill=skill))
         run_id = manager.start({"rules.pdf": b"%PDF-1.4"}).id
         await manager.wait()
         return manager.get(run_id)

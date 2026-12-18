@@ -10,25 +10,70 @@ flowchart TD
     source -- "no, or new_extraction" --> extraction
     source -- yes --> reuse["Copy rules.md, components.json<br/>from the source run"]
     reuse --> a
-    extraction["Extraction<br/>skill session + extract.py"] --> proposal["propose_model<br/>results/game_model_v1.json"]
-    proposal --> a{"A in verify?"}
+    extraction["Extraction<br/>skill session + extract.py"] --> s1{{"Supervisor"}}
+    s1 --> proposal["propose_model<br/>results/game_model_v1.json"]
+    proposal --> s2{{"Supervisor"}}
+    s2 --> a{"A in verify?"}
+    extractions["POST /api/v1/extractions<br/>files"] --> extraction
+    s2 -- "extraction-only run" --> done
     a -- yes --> waitA["waiting at checkpoint A<br/>rules.md, components.json"]
     waitA -- "continue: approve or replace files" --> copy
     a -- no --> copy["prepare<br/>hash-check kit, copy 00 and 01 files"]
     alone["POST /api/v1/runs/analysis<br/>source_run, optional timings, focus, verify"] --> copy
     copy --> d13["Analysis session<br/>D1 to D3"]
     d13 --> b{"B in verify?"}
-    b -- yes --> waitB["waiting at checkpoint B<br/>D01 dossier, D03 duration table"]
+    b -- yes --> s3{{"Supervisor"}}
+    s3 --> waitB["waiting at checkpoint B<br/>D01 dossier, D03 duration table"]
     waitB -- "continue: approve or steer<br/>resumes the same session" --> d411
     b -- no --> d411["Analysis session<br/>D4 to D11, report, manifest"]
-    d411 --> validate["check_outputs.py on out/"]
-    validate -- "exit 0" --> done["done"]
-    validate -- "exit 1, fewer than 2 repair rounds" --> repair["Repair round<br/>resumes the same session with the FAIL items"]
-    repair --> validate
-    validate -- "exit 1 after 2 repair rounds, or exit 2" --> failed["failed"]
+    d411 --> s4{{"Supervisor"}}
+    s4 --> validate["check_outputs.py on out/"]
+    validate --> s5{{"Supervisor"}}
+    s5 -- "exit 0" --> done["done"]
+    s5 -- "exit 1, fewer than 2 repair rounds" --> repair["Repair round<br/>resumes the same session with the FAIL items and the note"]
+    repair --> s6{{"Supervisor"}}
+    s6 --> validate
+    s5 -- "exit 1 after 2 repair rounds, or exit 2" --> failed["failed"]
 ```
 
 Uploads are PDFs, images and plain-text files. The image types are those the import screen takes: AVIF, BMP, GIF, ICO, JPEG, PNG, PNM, PSD, QOI, TGA, TIFF and WebP. The contents decide the type, not the name. The skill reads PDFs only, so the session folder gets each image as a page that renders at 300 dpi with the image's own pixels, each page of a multi-page TIFF as a page of its own (an animation gives its first frame only), and each text file as pages of text in Courier. The upload check runs outside the event loop. An upload the extraction can't read gets a 400 that names it and says why: a damaged or password-protected PDF, a damaged image, an image or TIFF page above 89 megapixels (Pillow's own limit) or a multi-page TIFF above 178 megapixels in all or above 100 pages (all read from the headers before decoding), a PostScript or EPS file, an SVG, a text file that is empty, isn't UTF-8 or has characters outside Windows-1252 or control characters, or any other file. Two uploads with the same name, or that become the same PDF (`board.png` and `board.png.pdf`), get a 400 too. Any step can end in `failed`. `POST /api/v1/runs/{id}/cancel` ends a running or waiting run as `cancelled`. A run that was `running` when the backend stopped becomes `interrupted`.
+
+Each `Supervisor` node is a step boundary: the run asks the Supervisor after the step, see [Supervisor](#supervisor). At each of them a `stop` of the Supervisor ends the run as `failed`; the diagram leaves those arrows out.
+
+## Supervisor
+
+After every step the run asks the Supervisor whether to continue, retry or stop (ADR 0008). The steps are the extraction session, the game model proposal, each analysis round (the first, the one after checkpoint B, each repair round) and the output check. A checkpoint is not a step. Code: `backend/app/run/supervisor.py`; the step order and the step boundary are in `backend/app/run/run_steps.py`.
+
+- Fixed checks first: the run checks the files the step must leave (`rules.md` and `components.json` after the extraction session, `game_model_v1.json` after the proposal: they exist, and JSON parses) and applies its fixed rule, the one described below for each step. A file that is missing or does not parse makes the fixed rule `stop`, with the failed checks as the reason, such as `results/rules.md: missing; results/components.json: missing`.
+- A step that raises an error, such as a session that ends without a result, a game model proposal that is not valid after two tries or an analysis error (a kit that does not match, a `check.json` that cannot be read), goes to the boundary as a step whose fixed checks fail: the fixed rule stops the run with that error, its cost is unknown, and the Supervisor can still ask for a retry. A cancel ends the run at once.
+- Summary: the run then sends the Supervisor the step, its outcome (the fixed rule's decision and reason), the fixed checks, the step's cost and the files the step wrote or changed in the run folder (at most 40 names).
+- Checkpoints: before a checkpoint the Supervisor decides as at any other boundary. A waiting run shows its last reason as the last entry of `supervisor_decisions`. After the person continues, the next summary also lists the steering: the files replaced at A, or the new `timings` and `focus`, the answers and the note at B, or that the person approved the files as they were. The Supervisor has no decision that makes a run wait: a run waits only at a checkpoint in `verify`. Cancel also ends a run while the Supervisor decides.
+- Session: one Supervisor session per run, started at the first boundary and resumed at every later one. Its id is `supervisor_session_id` in `run.json`. The session kind `supervisor` in `backend/app/claude.py` gives it `Read`, `Grep` and `Glob` on the run folder behind the guard, no other tools, effort medium and a budget of 2 dollars per run: each resumed turn gets what is left after the largest running total the session reported. A turn that does not say what it cost, such as one that crashed or timed out, counts as having spent all it was given, so nothing is left; `supervisor_cost_usd` is then `null`. An answer whose cost goes over the budget is a failure (`the Supervisor went over its budget of $2 for the run: the session cost $2.15`), not a decision. Model: `INNERGAMES_SUPERVISOR_MODEL`, `sonnet` by default. Its brief, with a short check list per step, is `backend/app/run/supervisor_prompt.md`.
+- Answer: `decision` (`continue`, `retry` or `stop`), `reason` (not blank) and an optional `note`. Each answer is a `supervisor_decision` event and an entry in `supervisor_decisions`; `run.json` is saved with the entry when the event is written.
+- Stop: the run ends as `failed`, with the Supervisor's `reason` as `error` and a `run_failed` event, and no later step starts. This holds after any step, also after one that passed its fixed checks, for example when the components do not fit the rules text, and also when the fixed rule would start a repair round. A stop is not a new run state.
+- Retry: the run takes the step again and asks the Supervisor again after it, within a retry limit per step that the run code enforces (`backend/app/run/retries.py`):
+
+  | Step | Retry | Limit |
+  | --- | --- | --- |
+  | Extraction session | Starts it again with the same prompt, without the note. The first session's `work/skill/` moves to `work/earlier/skill/`, and its `rules.md` and `components.json` leave `results/`. | 1 |
+  | Game model proposal | Runs it again. The first `work/proposal.json` moves to `work/earlier/proposal.json`, and the first `results/game_model_v1.json` is removed. A proposal that is not valid writes `work/proposal.json` too, so its reader calls count. | 1 |
+  | Analysis round | Resumes the same analysis session with the note. A first round of a run that verifies at B may stop at checkpoint B again. A first round that raised started no session, so a `retry` follows the fixed rule there. | 1 |
+  | Output check | A repair round with the FAIL items and the note, see [Analysis](#analysis). Only after exit 1. | 2 |
+
+  The limit counts per step: each analysis round (the first, the one after checkpoint B, each repair round) gets its own retry. A retry past the limit ends the run as `failed`, with an error that names the step and its limit, such as `analysis_round reached its retry limit of 1, and the Supervisor asked for another retry: <reason>`. The cost of a first try still counts: `agent_cost_usd` adds both skill sessions (unknown when one of them raised), and `reads_cost_usd` includes the reader calls and the proposal in `work/earlier/`. The activity counts those reader calls as the cost step `earlier`, and does not list the first session's copies of the uploads. After an output check that passed (exit 0) or could not run (exit 2) there are no FAIL items to repair, so a `retry` follows the fixed rule there: the Supervisor asks for a second try of the analysis round at the boundary before the output check. A `retry` past two repair rounds gives `output_check reached its retry limit of 2, and the Supervisor asked for another retry: <reason>`.
+- For `continue` the run follows its fixed rule.
+- Fallback: the Supervisor fails when its session crashes, times out, answers outside its schema or uses up its budget, and on any other error of the Supervisor, such as a recording that cannot start or a brief that cannot be read (`the Supervisor failed: <error type>: <error>`). Only a cancel passes through. The run then records a `supervisor_failed` event with the cause and follows the fixed rule of today: continue after a step that passed its fixed checks, a repair round after a failed output check within the limit of two, stop after an error or a failed fixed check. A failure is not a decision: it is not in `supervisor_decisions`. The next boundary asks the Supervisor again and resumes the same session, unless it used up its budget: by its reported cost, or by a turn that did not say what it cost (kept in `work/supervisor.json`, so it survives a restart). Then the run does not ask it again, and each later boundary records `supervisor_failed` with `the Supervisor used up its budget of $2 for the run`. A run whose Supervisor fails at every boundary ends as a run without a Supervisor does.
+- Run kinds: every run has a Supervisor. A run with a source run does not check the extraction again: it has no extraction boundary, and its first boundary is after the first analysis round.
+
+  | Run kind | Started by | Boundaries |
+  | --- | --- | --- |
+  | Full run | `POST /api/v1/runs` | extraction session, game model proposal, each analysis round, output check |
+  | Run that reuses an extraction | `POST /api/v1/runs`, with a source run (see [Reuse of an extraction](#reuse-of-an-extraction)) | each analysis round, output check |
+  | Analysis-only run | `POST /api/v1/runs/analysis` | each analysis round, output check |
+  | Extraction-only run | `POST /api/v1/extractions` | extraction session, game model proposal |
+
+- Source run: the summary that starts the Supervisor session of a run with a source run names that run, and says that its `rules.md` and `components.json` are copies in `results/`. The Supervisor cannot read the source run's folder. When the first turn starts no session, the next summary names the source run again.
+- Cost: `supervisor_cost_usd` is the latest running total the session reported, as for the analysis session (ADR 0015); `null` when the latest turn reported none. The largest total is also kept in `work/supervisor.json`, so a run that waits at a checkpoint keeps it across a restart. The run's total cost in the frontend includes `supervisor_cost_usd`.
 
 ## Run states
 
@@ -48,7 +93,7 @@ A waiting run frees the one-run slot and survives a restart. `continue` returns 
 
 ## Reuse of an extraction
 
-A run with an analysis does no extraction when an earlier run already extracted the same uploads (ADR 0014). Code: `backend/app/extraction/reuse.py`.
+A run with an analysis does no extraction when an earlier run already extracted the same uploads (ADR 0014). Code: `backend/app/run/reuse.py`.
 
 - Key: a hash of the contents of the uploads (file names and order ignored), the skill version and the orchestrator model (`INNERGAMES_AGENT_MODEL`). Every run on uploads records it in `run.json` as `extraction_key`, also a run of `POST /api/v1/extractions`.
 - Source run: a run with the same key, a recorded `skill_version` and `agent_model`, and `results/rules.md` and `results/components.json`. Its extraction finished and it went past checkpoint A if it had one: it is in the analysis phase, or it is `done`. How its analysis ended does not matter. A run that waits at A, or whose extraction failed or was cancelled, is never a source run.
@@ -156,7 +201,7 @@ flowchart LR
     out --> check["check_outputs.py<br/>analysis/check.json"]
 ```
 
-When the output check (`check_outputs.py`) gives exit 1, the run starts a repair round: it resumes the same session with the FAIL items of `analysis/check.json`, each with its `id`, `message` and `fix`, and runs the check again. The session fixes the engine, the runner or the code that writes the output and runs again what it produces, with other parameters if needed. It never edits per-game records, zips, ledger batches or computed numbers by hand, and it regenerates the summary files and `run_manifest.json` from the re-run. A repair reply without a RUNLOG line falls back to the earlier RUNLOG, so the check still runs L1 to L3 and `analysis_runlog` keeps its value. A run gets at most 2 repair rounds, also with `verify` on and after checkpoint B. Exit 2, a session error or a stop at checkpoint B never start one, and neither do WARN items. When items still fail after the second round, the run fails with their ids. The check writes its stderr to `analysis/check.log`; when it gives exit 2, the run fails with the last line of that log, such as the error of a check that crashed. `analysis_repair_rounds` in the status counts the rounds, and `analysis_cost_usd` includes their cost: a resumed session reports the running total of the whole session, so `analysis_cost_usd` is the latest total, not a sum of rounds. When the latest round does not say what it cost, `analysis_cost_usd` is `null`.
+When the output check (`check_outputs.py`) gives exit 1, the Supervisor chooses a repair round (`retry`) or a stop. When it answers `continue` or fails, the fixed rule starts a repair round. A repair round resumes the same session with the FAIL items of `analysis/check.json`, each with its `id`, `message` and `fix`, and the Supervisor's note when it gave one, and runs the check again. The session fixes the engine, the runner or the code that writes the output and runs again what it produces, with other parameters if needed. It never edits per-game records, zips, ledger batches or computed numbers by hand, and it regenerates the summary files and `run_manifest.json` from the re-run. A repair reply without a RUNLOG line falls back to the earlier RUNLOG, so the check still runs L1 to L3 and `analysis_runlog` keeps its value. A run gets at most 2 repair rounds, also with `verify` on and after checkpoint B. Exit 2, a session error or a stop at checkpoint B never start one, and neither do WARN items. When items still fail after the second round, the run fails with their ids, or with the retry limit when the Supervisor asks for a third round. The check writes its stderr to `analysis/check.log`; when it gives exit 2, the run fails with the last line of that log, such as the error of a check that crashed. `analysis_repair_rounds` in the status counts the rounds, and `analysis_cost_usd` includes their cost: a resumed session reports the running total of the whole session, so `analysis_cost_usd` is the latest total, not a sum of rounds. When the latest round does not say what it cost, `analysis_cost_usd` is `null`. The largest total is kept in `work/analysis_cost.json`, so a round after checkpoint B that reports less, after a retried round that reported nothing, does not make the cost smaller.
 
 `game_model_v1.json` and the original uploads do not go to the analysis. The player counts and any target play time come from the rules text.
 
@@ -217,6 +262,8 @@ Every event has `index`, `at`, `kind` and `text`. `kind` is one of the kinds bel
 | `tool_call` | A session calls a tool | The tool and what it does, see below | |
 | `text` | A session writes a text block | The text | |
 | `repair_started` | A repair round starts after a failed output check | `repair <n>/2: <failed ids>`, e.g. `repair 1/2: M7, H7` | |
+| `supervisor_decision` | The Supervisor decided at a step boundary | `<step>: <decision>: <reason>`, e.g. `output_check: retry: M7 is a naming error the session can fix` | |
+| `supervisor_failed` | The Supervisor gave no decision at a step boundary; the run followed its fixed rule | The cause, e.g. `the session failed: no answer after 600 s` | |
 | `run_finished` | The run is done | `done` | |
 | `run_failed` | The run failed | The error | |
 | `run_cancelled` | The run was cancelled | `cancelled` | |
@@ -238,11 +285,11 @@ Runs recorded before the kinds were fixed have free-string kinds. The backend re
 
 ## Replay
 
-A finished run is its own recording: `run.json`, `events.jsonl` and the output files. The client keeps the clock and asks for frames at any speed. Replay calls no model and runs nothing again. `activity?elapsed_s=n` gives the files of the extraction at the same moment (see Activity).
+A finished run is its own recording: `run.json`, `events.jsonl` and the output files. The client keeps the clock and asks for frames at any speed. Replay calls no model and runs nothing again. A frame's `supervisor_decisions` come from the `supervisor_decision` events up to that moment, so the last frame has the same decisions as `run.json`. `activity?elapsed_s=n` gives the files of the extraction at the same moment (see Activity).
 
 ## Activity
 
-`GET /api/v1/runs/{id}/activity` gives what the extraction of a run produced, in one typed response: the Logbook of the run screens. The client polls it every few seconds while the run works. Code: `backend/app/extraction/activity/`.
+`GET /api/v1/runs/{id}/activity` gives what the extraction of a run produced, in one typed response: the Logbook of the run screens. The client polls it every few seconds while the run works. Code: `backend/app/run/activity/`.
 
 The response (`ActivityFeed` in `/openapi.json`) has a `schema_version` (now 1), the `skill_version` and `agent_model` from `run.json`, the `source_run` and the game's `title`, and:
 
@@ -335,6 +382,9 @@ Each call lists the folder once. A file that is parsed is kept, by its time and 
   work/session.jsonl     the recording of the skill session; not when the run reuses
   work/session.failed    when a message could not be recorded: its time and error
   work/proposal.json     cost of the game model proposal; not when the run reuses
+  work/supervisor.json   the largest running total of the Supervisor session, and whether it used up its budget
+  work/analysis_cost.json  the largest running total of the analysis session, so that it survives checkpoint B
+  work/earlier/          the first try of a step the Supervisor retried: skill/, proposal.json
   results/               rules.md, components.json, game_model_v1.json; no game_model_v1.json when the run reuses
   analysis/
     00*, 01_*            session input

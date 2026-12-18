@@ -22,12 +22,14 @@ from claude_agent_sdk import (
 )
 
 from app.claude import (
+    RunningCost,
     analysis_session,
     extraction_session,
     production_stream,
     recording_stream,
     replay_stream,
     sdk_stream,
+    supervisor_session,
 )
 from app.reader import ClaudeReader
 from app.settings import load_settings
@@ -393,3 +395,22 @@ def test_a_reader_stream_replays(tmp_path):
 
     assert answer.output == {"action_kinds": [], "variables": []}
     assert answer.cost_usd == 0.01
+
+
+def test_a_supervisor_stream_replays_with_its_answer_and_cost(tmp_path):
+    answer = asyncio.run(
+        supervisor_session(
+            "Step: extraction_session",
+            system_prompt="brief",
+            folder=tmp_path,
+            model="sonnet",
+            resume="supervisor-sid",
+            cost=RunningCost(0.03, 0.03),
+            stream=replay_stream(STREAMS / "supervisor.jsonl"),
+        )
+    )
+
+    assert (answer.decision, answer.reason) == ("retry", "Two cards of page 3 are missing.")
+    assert answer.note == "Read page 3 again."
+    assert answer.session_id == "supervisor-sid"
+    assert answer.cost == RunningCost(0.04, 0.04)

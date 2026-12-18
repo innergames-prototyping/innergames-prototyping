@@ -7,7 +7,7 @@ the command, its output and whose call it was, the session's or its subagent's. 
 
 import logging
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -15,7 +15,6 @@ from claude_agent_sdk import AssistantMessage, TextBlock, ToolResultBlock, ToolU
 from pydantic import BaseModel
 
 from ..json_types import JsonObject
-from .run_store import now
 
 logger = logging.getLogger(__name__)
 
@@ -72,14 +71,16 @@ class SessionLog:
     def _note_failure(self, error: Exception) -> None:
         logger.warning("Could not record the session in %s: %s", self.path, error)
         try:
-            self.failure_note.write_text(f"{now().isoformat()} {error}\n", encoding="utf-8")
+            self.failure_note.write_text(
+                f"{datetime.now(UTC).isoformat()} {error}\n", encoding="utf-8"
+            )
         except OSError as note_error:
             # A full disk takes the note too; the warning above is then all that is left.
             logger.warning("Could not write %s: %s", self.failure_note, note_error)
 
 
 def _lines(message: AssistantMessage | UserMessage) -> Iterator[SessionLine]:
-    at, parent = now(), message.parent_tool_use_id
+    at, parent = datetime.now(UTC), message.parent_tool_use_id
     for block in message.content if isinstance(message.content, list) else []:
         if isinstance(block, TextBlock) and block.text.strip():
             yield SessionLine(at=at, type="text", parent=parent, text=_short(block.text.strip()))

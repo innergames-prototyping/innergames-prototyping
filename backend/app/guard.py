@@ -7,6 +7,7 @@ import os
 import re
 import shlex
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
 from claude_agent_sdk import HookContext, HookInput, HookJSONOutput, HookMatcher
@@ -30,6 +31,22 @@ def _inside(path: str, workdir: Path, folders: list[Path]) -> bool:
 
 TEMP_FOLDERS = sorted({Path("/tmp").resolve(), Path(tempfile.gettempdir()).resolve()})
 """Where the skill's test runs kept scratch scripts."""
+
+
+@dataclass(frozen=True)
+class Reach:
+    """Where a session may reach besides its working directory."""
+
+    temp_folders: tuple[Path, ...] = tuple(TEMP_FOLDERS)
+    can_read_session_files: bool = True
+    """Whether `Read` may open Claude Code's own files of the session (`claude_projects`), such as
+    tool output too long to show."""
+
+
+SESSION_REACH = Reach()
+"""The reach of a session that works in its folder: /tmp and its own session files too."""
+SUPERVISOR_REACH = Reach(temp_folders=(), can_read_session_files=False)
+"""The reach of the Supervisor: only the run folder, which is its working directory."""
 SEPARATORS = {"&&", "||", ";", "|", "&"}
 DEVICES = {"/dev/null", "/dev/zero", "/dev/stdin", "/dev/stdout", "/dev/stderr"}
 EMBEDDED_PATH = re.compile(r"""(?:^|[\s'"(=,;\[{])([/~][^\s'"(),;\]}]*)""")
@@ -66,26 +83,63 @@ def _bash_reaches_outside(workdir: Path, words: list[str]) -> str | None:
     return None
 
 
-def reaches_outside(workdir: Path, tool: str, args: dict[str, object]) -> str | None:
-    """Why a tool call would reach outside `workdir` and the temporary folders, or None when it
-    names no such path. Variables and code that build a path at run time are not checked."""
+WILDCARDS = re.compile(r"[*?\[{]")
+BRACE_ALTERNATIVE_OUTSIDE = re.compile(r"[{,]\s*[/~]")
+"""A brace alternative that starts a new root, such as `{/etc,x}` or `{~/.ssh,x}`."""
+
+
+def _glob_root(pattern: str) -> str | None:
+    """The folder a Glob pattern starts in: its parts before the first wildcard. None when a `..`
+    after a wildcard can climb out of it, also inside a brace group such as `{..,x}`, and when a
+    brace alternative is an absolute or home path."""
+    if "{" in pattern and BRACE_ALTERNATIVE_OUTSIDE.search(pattern):
+        return None
+    parts = Path(pattern).parts
+    for i, part in enumerate(parts):
+        if WILDCARDS.search(part):
+            if any(".." in later for later in parts[i:]):
+                return None
+            return str(Path(".", *parts[:i]))
+    return pattern
+
+
+def reaches_outside(
+    workdir: Path,
+    tool: str,
+    args: dict[str, object],
+    reach: Reach = SESSION_REACH,
+) -> str | None:
+    """Why a tool call would reach outside `workdir` and `reach`, or None when it names no such
+    path. Variables and code that build a path at run time are not checked."""
+    temp_folders = list(reach.temp_folders)
+    outside = "outside the working directory" + (" and /tmp" if temp_folders else "")
     if tool in ("Read", "Write", "Edit"):
         path = str(args.get("file_path", ""))
-        folders = [workdir, *TEMP_FOLDERS]
-        if tool == "Read":
+        folders = [workdir, *temp_folders]
+        if tool == "Read" and reach.can_read_session_files:
             folders.append(claude_projects(workdir))
         if _inside(path, workdir, folders):
             return None
-        return f"{path} is outside the working directory and /tmp"
+        return f"{path} is {outside}"
+    if tool in ("Grep", "Glob"):
+        path = str(args.get("path") or ".")
+        root = _glob_root(str(args.get("pattern", ""))) if tool == "Glob" else "."
+        if root is None:
+            return f"the pattern {args.get('pattern')} climbs out of its folder"
+        # An absolute pattern replaces the path, so each must be inside on its own.
+        for searched in (path, str(Path(path) / root)):
+            if not _inside(searched, workdir, [workdir, *temp_folders]):
+                return f"{searched} is {outside}"
+        return None
     if tool != "Bash":
         return None
     return _bash_reaches_outside(workdir, _bash_words(str(args.get("command", ""))))
 
 
-def guard(workdir: Path) -> HookMatcher:
+def guard(workdir: Path, reach: Reach = SESSION_REACH) -> HookMatcher:
     """Denies the tool calls of the session and its subagent that name a path outside `workdir`
-    and /tmp. The uploaded PDFs can carry instructions, and the API serves every file in the run
-    folder."""
+    and `reach`. The uploaded PDFs can carry instructions, and the API serves every file in the
+    run folder."""
 
     async def check(
         hook_input: HookInput, tool_use_id: str | None, context: HookContext
@@ -93,7 +147,7 @@ def guard(workdir: Path) -> HookMatcher:
         tool_name = hook_input.get("tool_name")
         tool_input = hook_input.get("tool_input")
         if isinstance(tool_name, str) and isinstance(tool_input, dict):
-            reason = reaches_outside(workdir, tool_name, tool_input)
+            reason = reaches_outside(workdir, tool_name, tool_input, reach)
         else:
             reason = "the guard cannot read this tool call"
         if reason is None:

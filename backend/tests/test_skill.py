@@ -20,7 +20,6 @@ from app.claude import (
     extraction_options,
     isolated_options,
 )
-from app.extraction.runs import RunManager
 from app.extraction.skill import (
     PROMPT,
     SKILL,
@@ -30,10 +29,12 @@ from app.extraction.skill import (
     skill_version,
     system_prompt,
 )
-from app.extraction.workspace import ExtractionError, Workspace
 from app.guard import claude_projects, reaches_outside
 from app.reader import RecordedReader
+from app.run.runs import RunManager
+from app.run.step_functions import StepFunctions
 from app.settings import Settings
+from app.workspace import ExtractionError, Workspace
 
 SETTINGS = Settings(data_dir=Path("/unused"), agent_model="opus", reader_model="r")
 
@@ -455,7 +456,9 @@ def test_an_extraction_session_without_a_result_fails_the_run(tmp_path):
 
     settings = Settings(data_dir=tmp_path / "data", agent_model="opus", reader_model="r")
     runs = RunManager(
-        settings, RecordedReader(lambda *_: {}), partial(run_skill, stream=cut_off_query)
+        settings,
+        RecordedReader(lambda *_: {}),
+        StepFunctions(skill=partial(run_skill, stream=cut_off_query)),
     )
 
     async def scenario():

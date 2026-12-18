@@ -15,6 +15,7 @@ Each kind of Claude call that the backend starts itself has its own setting in `
 | Extraction skill's orchestrator | `INNERGAMES_AGENT_MODEL` | `opus` |
 | Game model proposal | `INNERGAMES_READER_MODEL` | `haiku` |
 | Analysis session | `INNERGAMES_ANALYSIS_MODEL` | `claude-opus-5-5` |
+| Supervisor ([ADR 0008](0008-one-orchestrator.md)) | `INNERGAMES_SUPERVISOR_MODEL` | `sonnet`, effort medium |
 
 ## Consequences
 

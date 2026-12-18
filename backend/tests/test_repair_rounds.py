@@ -10,12 +10,13 @@ from fake_results import PROPOSAL, write_results
 
 from app.analysis import session
 from app.analysis.kit import AnalysisError
-from app.analysis.repair import CheckItem, failed_check_items, repair_analysis, repair_prompt
-from app.analysis.session import AnalysisResult
-from app.extraction.run_models import AnalysisRequest
-from app.extraction.runs import RunManager
+from app.analysis.repair import CheckItem, RoundFix, failed_check_items, fix_analysis, fix_prompt
+from app.analysis.session import AnalysisResult, ResumedRound
 from app.extraction.skill import SkillResult
 from app.reader import RecordedReader
+from app.run.run_models import AnalysisRequest
+from app.run.runs import RunManager
+from app.run.step_functions import StepFunctions
 from app.settings import Settings
 
 RECORDED_CHECK = Path(__file__).parent / "recorded" / "check_failed.json"
@@ -43,7 +44,7 @@ def test_repair_prompt_lists_the_fail_items_and_no_pass_or_warn_items(tmp_path):
     others = [item for item in items if item["level"] != "FAIL"]
 
     failed = failed_check_items(tmp_path)
-    prompt = repair_prompt(failed)
+    prompt = fix_prompt(RoundFix(failed=failed))
 
     assert [item.id for item in failed] == ["M7", "H7"]
     assert "- M7: 1 names are not lowercase snake_case: ['sources:6_sided_dice']" in prompt
@@ -55,7 +56,7 @@ def test_repair_prompt_lists_the_fail_items_and_no_pass_or_warn_items(tmp_path):
 
 
 def test_repair_prompt_says_to_fix_the_code_and_run_again_never_to_edit_output():
-    prompt = repair_prompt([CheckItem("M7", "not snake_case")])
+    prompt = fix_prompt(RoundFix(failed=[CheckItem("M7", "not snake_case")]))
 
     assert (
         "Fix the engine, the runner or the code that writes the output, and run again what it "
@@ -71,9 +72,27 @@ def test_repair_prompt_says_to_fix_the_code_and_run_again_never_to_edit_output()
 
 
 def test_repair_prompt_gives_the_fix_when_the_item_has_one():
-    prompt = repair_prompt([CheckItem("M9", "manifest has no 'files' list", "Add the list.")])
+    item = CheckItem("M9", "manifest has no 'files' list", "Add the list.")
+    prompt = fix_prompt(RoundFix(failed=[item]))
 
     assert "- M9: manifest has no 'files' list\n  Fix: Add the list." in prompt
+
+
+def test_repair_prompt_gives_the_supervisors_note_after_the_items_when_there_is_one():
+    failed = [CheckItem("M7", "not snake_case")]
+
+    noted = fix_prompt(RoundFix("The runner writes the names.", failed))
+
+    assert noted.index("- M7: not snake_case") < noted.index("The runner writes the names.")
+    assert "Supervisor" not in fix_prompt(RoundFix(failed=failed))
+
+
+def test_a_retry_prompt_asks_to_take_the_last_round_again_with_the_note():
+    prompt = fix_prompt(RoundFix("D3 misses a phase"))
+
+    assert "asks you to take it again" in prompt
+    assert "D3 misses a phase" in prompt
+    assert "The output check" not in prompt
 
 
 @pytest.mark.parametrize("content", [None, "not json", '{"items": []}'])
@@ -109,10 +128,14 @@ def test_repair_resumes_the_same_session_and_checks_the_output_again(tmp_path, m
     failed = [CheckItem("M7", "not snake_case", None)]
 
     result = asyncio.run(
-        repair_analysis(tmp_path, "m", "sid", failed, lambda *_: None, stream=fake_query)
+        fix_analysis(
+            ResumedRound(tmp_path, "m", "sid", lambda *_: None),
+            RoundFix(failed=failed),
+            stream=fake_query,
+        )
     )
 
-    assert calls == [(repair_prompt(failed), "sid")]
+    assert calls == [(fix_prompt(RoundFix(failed=failed)), "sid")]
     assert (result.validator_exit, result.cost_usd, result.runlog) == (0, 0.4, "RUNLOG: phases=9")
 
 
@@ -140,7 +163,11 @@ def test_repair_reply_without_runlog_checks_with_the_earlier_runlog(tmp_path, mo
     failed = [CheckItem("L1", "games_simulated differs", None)]
 
     result = asyncio.run(
-        repair_analysis(tmp_path, "m", "sid", failed, lambda *_: None, "RUNLOG: first", fake_query)
+        fix_analysis(
+            ResumedRound(tmp_path, "m", "sid", lambda *_: None, "RUNLOG: first"),
+            RoundFix(failed=failed),
+            stream=fake_query,
+        )
     )
 
     assert checked == ["RUNLOG: first"]
@@ -170,8 +197,10 @@ def test_repair_reply_with_a_runlog_uses_its_own(tmp_path, monkeypatch):
     monkeypatch.setattr(session, "validate", fake_validate)
 
     asyncio.run(
-        repair_analysis(
-            tmp_path, "m", "sid", [CheckItem("L1", "x")], print, "RUNLOG: first", fake_query
+        fix_analysis(
+            ResumedRound(tmp_path, "m", "sid", print, "RUNLOG: first"),
+            RoundFix(failed=[CheckItem("L1", "x")]),
+            stream=fake_query,
         )
     )
 
@@ -220,13 +249,14 @@ class FakeAnalysis:
             return AnalysisResult("sid", "CHECKPOINT B", self.total, False, None, None, True)
         return self._result(folder, "sid", "Done", 3.0)
 
-    async def resume(self, folder, model, session_id, steering, on_event):
-        return self._result(folder, session_id, "Done", 2.0)
+    async def resume(self, resumed, steering):
+        return self._result(resumed.folder, resumed.session_id, "Done", 2.0)
 
-    async def repair(self, folder, model, session_id, failed, on_event, runlog=None):
-        self.repaired.append((session_id, [item.id for item in failed]))
-        self.repair_runlogs.append(runlog)
-        return self._result(folder, session_id, "Repaired", 0.5, runlog or self.repair_runlog)
+    async def fix(self, resumed, fix):
+        self.repaired.append((resumed.session_id, [item.id for item in fix.failed]))
+        self.repair_runlogs.append(resumed.runlog)
+        runlog = resumed.runlog or self.repair_runlog
+        return self._result(resumed.folder, resumed.session_id, "Repaired", 0.5, runlog)
 
 
 def manager(tmp_path, fake):
@@ -234,10 +264,7 @@ def manager(tmp_path, fake):
     return RunManager(
         settings,
         RecordedReader(lambda *_: PROPOSAL),
-        skill,
-        analyse=fake.analyse,
-        resume=fake.resume,
-        repair=fake.repair,
+        StepFunctions(skill=skill, analyse=fake.analyse, resume=fake.resume, fix=fake.fix),
     )
 
 
@@ -336,8 +363,12 @@ def test_output_that_passes_first_gets_no_repair_round(tmp_path):
     assert fake.repaired == []
     assert [event.kind for event in events] == [
         "phase_started",
+        "supervisor_failed",
         "step_started",
+        "supervisor_failed",
         "phase_started",
+        "supervisor_failed",
+        "supervisor_failed",
         "run_finished",
     ]
 
@@ -366,11 +397,11 @@ def test_cancelling_during_a_repair_round_cancels_the_run(tmp_path):
     fake = FakeAnalysis([1])
     repairing = asyncio.Event()
 
-    async def endless_repair(folder, model, session_id, failed, on_event, runlog):
+    async def endless_repair(resumed, fix):
         repairing.set()
         await asyncio.Event().wait()
 
-    fake.repair = endless_repair
+    fake.fix = endless_repair
     runs = manager(tmp_path, fake)
 
     async def scenario():
@@ -400,11 +431,12 @@ class RunningTotalAnalysis:
             return AnalysisResult("sid", "CHECKPOINT B", self.analyse_cost, False, None, None, True)
         return self._finish(folder, "sid", self.analyse_cost)
 
-    async def resume(self, folder, model, session_id, steering, on_event):
-        return self._finish(folder, session_id, self.resume_cost)
+    async def resume(self, resumed, steering):
+        return self._finish(resumed.folder, resumed.session_id, self.resume_cost)
 
-    async def repair(self, folder, model, session_id, failed, on_event, runlog=None):
-        return self._finish(folder, session_id, self.repair_cost, runlog or "RUNLOG: x")
+    async def fix(self, resumed, fix):
+        runlog = resumed.runlog or "RUNLOG: x"
+        return self._finish(resumed.folder, resumed.session_id, self.repair_cost, runlog)
 
     def _finish(self, folder, session_id, cost, runlog="RUNLOG: x"):
         exit_code = self.exits.pop(0)

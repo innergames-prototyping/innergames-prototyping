@@ -7,11 +7,12 @@ from fastapi.testclient import TestClient
 from pdfs import pdf_bytes
 
 from app.analysis.session import AnalysisError, AnalysisResult
-from app.extraction.run_models import AnalysisRequest
-from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult
 from app.main import create_app
 from app.reader import RecordedReader
+from app.run.run_models import AnalysisRequest
+from app.run.runs import RunManager
+from app.run.step_functions import StepFunctions
 from app.settings import Settings
 
 
@@ -29,9 +30,11 @@ def analyser(calls, validator=0, is_error=False):
     return analyse
 
 
-def manager(tmp_path, analyse):
+def manager(tmp_path, analyse, skill=skill):
     settings = Settings(tmp_path / "data", "a", "r")
-    return RunManager(settings, RecordedReader(lambda *_: PROPOSAL), skill, analyse=analyse)
+    return RunManager(
+        settings, RecordedReader(lambda *_: PROPOSAL), StepFunctions(skill=skill, analyse=analyse)
+    )
 
 
 def run(runs, start):
@@ -86,8 +89,7 @@ def test_analysis_alone_needs_extraction_results(tmp_path):
     async def empty(ws, settings, on_event):
         return SkillResult("Nothing.", 0, is_error=False)
 
-    runs = manager(tmp_path, analyser([]))
-    runs.skill = empty
+    runs = manager(tmp_path, analyser([]), empty)
     first = run(runs, lambda: runs.start({"a.png": b"x"}))
     with pytest.raises(AnalysisError, match="rules.md"):
         runs.start_analysis(first.id, AnalysisRequest())

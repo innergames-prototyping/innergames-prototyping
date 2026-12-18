@@ -9,9 +9,9 @@ import pytest
 from pdfs import PASSWORD_PROTECTED, image_header, pdf_bytes, png, tiff
 from PIL import EpsImagePlugin, Image
 
-from app.extraction import workspace
+from app import workspace
 from app.extraction.skill import prepare
-from app.extraction.workspace import (
+from app.workspace import (
     TEXT_LINES_PER_PAGE,
     ExtractionError,
     UnreadableFileError,

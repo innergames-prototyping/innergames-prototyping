@@ -7,11 +7,12 @@ from fastapi.testclient import TestClient
 from pdfs import PASSWORD_PROTECTED, pdf_bytes, png
 from reuse_fakes import Fakes, manager
 
-from app.extraction import api
-from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult
 from app.main import create_app
 from app.reader import RecordedReader
+from app.run import api
+from app.run.runs import RunManager
+from app.run.step_functions import StepFunctions
 from app.settings import Settings
 
 
@@ -24,7 +25,9 @@ async def fake_skill(ws, settings, on_event):
 @pytest.fixture
 def client(tmp_path):
     settings = Settings(tmp_path / "data", "a", "r")
-    runs = RunManager(settings, RecordedReader(lambda *_: PROPOSAL), fake_skill)
+    runs = RunManager(
+        settings, RecordedReader(lambda *_: PROPOSAL), StepFunctions(skill=fake_skill)
+    )
     with TestClient(create_app(settings, runs)) as client:
         yield client
 
@@ -178,7 +181,9 @@ def test_second_run_while_running_is_409(tmp_path):
         await gate.wait()
         return SkillResult("ok", 0, is_error=False)
 
-    runs = RunManager(settings, RecordedReader(lambda *_: PROPOSAL), slow_skill)
+    runs = RunManager(
+        settings, RecordedReader(lambda *_: PROPOSAL), StepFunctions(skill=slow_skill)
+    )
     with TestClient(create_app(settings, runs)) as client:
         first = client.post("/api/v1/extractions", files=[("files", ("a.pdf", pdf_bytes()))])
         second = client.post("/api/v1/extractions", files=[("files", ("b.pdf", pdf_bytes()))])

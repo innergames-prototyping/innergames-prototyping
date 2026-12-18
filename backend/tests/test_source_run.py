@@ -2,8 +2,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.extraction.reuse import extraction_key, find_source_run
-from app.extraction.run_models import RunStatus
+from app.run.reuse import extraction_key, find_source_run
+from app.run.run_models import RunStatus
 
 KEY = extraction_key([b"%PDF-rules", b"%PDF-cards"], "skill1", "opus")
 RESULTS = ["results/components.json", "results/game_model_v1.json", "results/rules.md"]

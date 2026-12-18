@@ -6,8 +6,8 @@ from fake_results import PROPOSAL, write_results
 
 from app.extraction.models import GameModel
 from app.extraction.proposal import propose_model
-from app.extraction.workspace import ExtractionError, load_json
 from app.reader import RecordedReader
+from app.workspace import ExtractionError, load_json
 
 
 def test_proposal_is_validated_and_saved(ws):
@@ -59,6 +59,20 @@ def test_two_invalid_answers_raise(ws):
 
     assert len(reader.calls) == 2
     assert not (ws.results / "game_model_v1.json").exists()
+    # The calls of a proposal that is not valid cost money too.
+    assert load_json(ws.work / "proposal.json")["cost_usd"] == pytest.approx(0.002)
+
+
+def test_a_reader_call_that_raises_leaves_the_proposal_cost_unknown(ws):
+    write_results(ws)
+
+    def fails(prompt, schema):
+        raise ExtractionError("the reader call failed")
+
+    with pytest.raises(ExtractionError, match="the reader call failed"):
+        asyncio.run(propose_model(ws, RecordedReader(fails, model="m")))
+
+    assert load_json(ws.work / "proposal.json") == {"model": "m"}
 
 
 def test_results_are_needed(ws):

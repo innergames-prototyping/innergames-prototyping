@@ -4,10 +4,11 @@ import json
 import pytest
 from fake_results import PROPOSAL, write_results
 
-from app.extraction.run_models import RunBusyError, RunNotFoundError, RunStatus
-from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult, skill_version
 from app.reader import RecordedReader
+from app.run.run_models import RunBusyError, RunNotFoundError, RunStatus
+from app.run.runs import RunManager
+from app.run.step_functions import StepFunctions
 from app.settings import Settings
 
 
@@ -29,7 +30,7 @@ async def good_skill(ws, settings, on_event):
 
 def test_run_goes_through_agent_and_proposal(settings):
     async def scenario():
-        manager = RunManager(settings, reader(), good_skill)
+        manager = RunManager(settings, reader(), StepFunctions(skill=good_skill))
         status = manager.start({"rules.pdf": b"%PDF-1.4"})
         assert status.state == "running"
         await manager.wait()
@@ -50,10 +51,12 @@ def test_run_goes_through_agent_and_proposal(settings):
         "phase_started",
         "tool_call",
         "text",
+        "supervisor_failed",
         "step_started",
+        "supervisor_failed",
         "run_finished",
     ]
-    assert [e.index for e in manager.events(run_id, after=1)] == [2, 3, 4, 5]
+    assert [e.index for e in manager.events(run_id, after=1)] == [2, 3, 4, 5, 6, 7]
     assert manager.list_runs()[0].id == run_id
 
 
@@ -61,16 +64,21 @@ def test_no_proposal_without_components(settings):
     async def skill(ws, settings, on_event):
         return SkillResult("Nothing to extract.", 0.1, is_error=False)
 
+    proposals = reader()
+
     async def scenario():
-        manager = RunManager(settings, reader(), skill)
+        manager = RunManager(settings, proposals, StepFunctions(skill=skill))
         run_id = manager.start({"a.png": b"x"}).id
         await manager.wait()
         return manager.get(run_id)
 
     status = asyncio.run(scenario())
 
-    assert status.state == "done"
+    # The fixed checks find no results, so the fixed rule stops the run.
+    assert status.state == "failed"
+    assert status.error == "results/rules.md: missing; results/components.json: missing"
     assert status.results == []
+    assert proposals.calls == []
 
 
 def test_second_start_while_running_is_refused(settings):
@@ -81,7 +89,7 @@ def test_second_start_while_running_is_refused(settings):
             await gate.wait()
             return SkillResult("ok", 0, is_error=False)
 
-        manager = RunManager(settings, reader(), slow_skill)
+        manager = RunManager(settings, reader(), StepFunctions(skill=slow_skill))
         manager.start({"a.png": b"x"})
         with pytest.raises(RunBusyError):
             manager.start({"b.png": b"x"})
@@ -95,29 +103,30 @@ def test_second_start_while_running_is_refused(settings):
 
 
 def test_run_whose_status_cannot_be_saved_still_frees_the_slot(settings):
-    manager = RunManager(settings, reader(), good_skill)
-    save = manager._save
     is_disk_full = False
+    should_fill_the_disk = True
+
+    async def skill_that_fills_the_disk_once(ws, settings, on_event):
+        nonlocal is_disk_full
+        is_disk_full = should_fill_the_disk
+        write_results(ws)
+        return SkillResult("ok", 0, is_error=False)
+
+    manager = RunManager(settings, reader(), StepFunctions(skill=skill_that_fills_the_disk_once))
+    save = manager._save
 
     def save_or_fail(workspace, status):
         if is_disk_full:
             raise OSError("No space left on device")
         save(workspace, status)
 
-    async def skill_that_fills_the_disk(ws, settings, on_event):
-        nonlocal is_disk_full
-        is_disk_full = True
-        return SkillResult("ok", 0, is_error=False)
-
     async def scenario():
-        nonlocal is_disk_full
-        manager.skill = skill_that_fills_the_disk
+        nonlocal is_disk_full, should_fill_the_disk
         manager._save = save_or_fail
         manager.start({"a.png": b"x"})
         await manager.wait()
         assert isinstance(manager._task.exception(), OSError)
-        is_disk_full = False
-        manager.skill = good_skill
+        is_disk_full = should_fill_the_disk = False
         run_id = manager.start({"b.png": b"x"}).id
         await manager.wait()
         return manager.get(run_id)
@@ -130,7 +139,7 @@ def test_failed_agent_gives_failed_run(settings):
         return SkillResult("credit balance too low", 0, is_error=True)
 
     async def scenario():
-        manager = RunManager(settings, reader(), skill)
+        manager = RunManager(settings, reader(), StepFunctions(skill=skill))
         run_id = manager.start({"a.png": b"x"}).id
         await manager.wait()
         return manager.get(run_id)
@@ -146,7 +155,7 @@ def test_exception_in_agent_gives_failed_run(settings):
         raise RuntimeError("boom")
 
     async def scenario():
-        manager = RunManager(settings, reader(), skill)
+        manager = RunManager(settings, reader(), StepFunctions(skill=skill))
         run_id = manager.start({"a.png": b"x"}).id
         await manager.wait()
         return manager.get(run_id)
@@ -165,7 +174,7 @@ def test_cancel(settings):
             started.set()
             await asyncio.sleep(60)
 
-        manager = RunManager(settings, reader(), hanging_skill)
+        manager = RunManager(settings, reader(), StepFunctions(skill=hanging_skill))
         run_id = manager.start({"a.png": b"x"}).id
         await started.wait()
         manager.cancel(run_id)
@@ -183,7 +192,7 @@ def test_run_left_running_by_an_earlier_process_is_interrupted(settings):
             await gate.wait()
             return SkillResult("ok", 0, is_error=False)
 
-        old = RunManager(settings, reader(), skill)
+        old = RunManager(settings, reader(), StepFunctions(skill=skill))
         run_id = old.start({"a.png": b"x"}).id
         assert json.loads((settings.runs_dir / run_id / "run.json").read_text())["state"] == (
             "running"
@@ -217,7 +226,7 @@ def test_status_roundtrip():
 
 def test_extraction_run_records_its_skill_version_and_models(settings):
     async def scenario():
-        manager = RunManager(settings, reader(), good_skill)
+        manager = RunManager(settings, reader(), StepFunctions(skill=good_skill))
         run_id = manager.start({"rules.pdf": b"%PDF-1.4"}).id
         await manager.wait()
         return run_id

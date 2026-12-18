@@ -7,10 +7,13 @@ keys were recorded gets its key from the uploads in its `input/`.
 """
 
 import hashlib
-from collections.abc import Callable, Iterable
+import logging
+from collections.abc import Callable, Iterable, Iterator
 
+from ..workspace import Workspace
 from .run_models import RunStatus
-from .workspace import Workspace
+
+log = logging.getLogger(__name__)
 
 REUSED_FILES = ("rules.md", "components.json")
 """What a run copies from its source run. Not `game_model_v1.json`."""
@@ -42,7 +45,7 @@ def run_key(run: RunStatus, workspace: Workspace) -> str | None:
 def _has_finished_extraction(run: RunStatus) -> bool:
     """The extraction ended with its results and the run went past checkpoint A, if it had one.
     How the analysis ended does not matter."""
-    if not {f"results/{name}" for name in REUSED_FILES} <= set(run.results):
+    if not {f"{Workspace.RESULTS}/{name}" for name in REUSED_FILES} <= set(run.results):
         return False
     if run.source_run is not None:
         # A run that reused is only a source run for the files a person corrected at A.
@@ -73,3 +76,13 @@ def find_source_run(
     if not matches:
         return None
     return max(matches, key=lambda run: (run.corrected_at_a is not None, run.started))
+
+
+def readable_runs(run_ids: Iterable[str], get: Callable[[str], RunStatus]) -> Iterator[RunStatus]:
+    """The runs of `run_ids` whose `run.json` reads. A backend killed mid-write leaves a cut-off
+    file: that run is no source run, and it must not stop new runs from starting."""
+    for run_id in run_ids:
+        try:
+            yield get(run_id)
+        except ValueError as error:
+            log.warning("run %s is no source run: its run.json does not read: %s", run_id, error)

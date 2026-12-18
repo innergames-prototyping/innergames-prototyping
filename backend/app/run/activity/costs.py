@@ -1,10 +1,12 @@
 """What the reader calls cost per step, as `extract.py cost` counts them."""
 
 import math
+from pathlib import PurePosixPath
 
 from pydantic import BaseModel
 
-from .folder import FoundFile, RunFolder
+from ...workspace import Workspace
+from .folder import EARLIER_WORK, FoundFile, RunFolder
 from .parts import Skipped
 from .piece_models import CostStep
 
@@ -41,7 +43,23 @@ def cost_steps(folder: RunFolder, skipped: Skipped) -> list[CostStep]:
     for step in sorted(called, key=lambda step: (step not in CALLS, step)):
         name = CALLS.get(step, step.replace("_", " ").capitalize())
         steps.append(_step(folder, (step, name), folder.inside(f"calls/{step}", ".json"), skipped))
+    steps.append(
+        _step(folder, ("earlier", "First try, set aside"), _earlier_calls(folder), skipped)
+    )
     return [step for step in steps if step.calls]
+
+
+def _earlier_calls(folder: RunFolder) -> list[FoundFile]:
+    """The reader calls of a first try of the extraction that the Supervisor retried."""
+    return [
+        file
+        for path, file in folder.files.items()
+        if path.startswith(EARLIER_WORK)
+        and any(
+            PurePosixPath(path.removeprefix(EARLIER_WORK)).full_match(pattern)
+            for pattern in Workspace.READER_CALLS
+        )
+    ]
 
 
 def _step(

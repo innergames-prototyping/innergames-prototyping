@@ -2,12 +2,12 @@
 
 from pydantic import BaseModel
 
-from ..workspace import skill_file_name
-from .folder import SKILL, RunFolder
+from ...workspace import Workspace, skill_file_name
+from .folder import EARLIER_SKILL, SKILL, RunFolder
 from .models import FileEntry, ResultFile
 from .parts import MissingSourceError, Skipped
 
-DELIVERED = ("results/components.json", "results/rules.md")
+DELIVERED = (Workspace.COMPONENTS, Workspace.RULES)
 
 
 class Piece(BaseModel):
@@ -19,8 +19,11 @@ class ComponentList(BaseModel):
 
 
 def files(folder: RunFolder, uploads: list[str]) -> list[FileEntry]:
-    """Every file, without the PDFs of the uploads the session works on."""
-    copies = {SKILL + skill_file_name(name) for name in uploads}
+    """Every file, without the PDFs of the uploads the session works on, also those of a first
+    try the Supervisor retried."""
+    copies = {
+        folder + skill_file_name(name) for folder in (SKILL, EARLIER_SKILL) for name in uploads
+    }
     return [
         FileEntry(path=file.path, size=file.size, at=file.written)
         for path, file in sorted(folder.files.items())

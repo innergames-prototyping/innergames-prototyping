@@ -5,8 +5,8 @@ import pytest
 from pdfs import pdf_bytes
 
 from app.extraction.__main__ import build_parser, run_all
-from app.extraction.workspace import ExtractionError
 from app.settings import Settings
+from app.workspace import ExtractionError
 
 
 def test_the_cli_refuses_files_it_cannot_read(tmp_path: Path):

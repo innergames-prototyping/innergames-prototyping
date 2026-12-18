@@ -6,12 +6,13 @@ from fake_results import PROPOSAL, write_results
 from fastapi.testclient import TestClient
 
 from app.analysis.session import AnalysisResult
-from app.extraction.replay import frame
-from app.extraction.run_models import AnalysisRequest
-from app.extraction.runs import RunManager
 from app.extraction.skill import SkillResult
 from app.main import create_app
 from app.reader import RecordedReader
+from app.run.replay import frame
+from app.run.run_models import AnalysisRequest
+from app.run.runs import RunManager
+from app.run.step_functions import StepFunctions
 from app.settings import Settings
 
 RUN_ID = "20261122-120000-abcd"
@@ -101,14 +102,16 @@ async def analyse(results, folder, model, timings, focus, on_event, stop_at_b=Fa
     return AnalysisResult("sid", "CHECKPOINT B", 1.0, False, None, None, True)
 
 
-async def resume(folder, model, session_id, steering, on_event):
-    return AnalysisResult(session_id, "Done", 2.0, False, "RUNLOG: x", 0)
+async def resume(resumed, steering):
+    return AnalysisResult(resumed.session_id, "Done", 2.0, False, "RUNLOG: x", 0)
 
 
 def manager(tmp_path, run_skill=skill):
     settings = Settings(tmp_path / "data", "a", "r")
     return RunManager(
-        settings, RecordedReader(lambda *_: PROPOSAL), run_skill, analyse=analyse, resume=resume
+        settings,
+        RecordedReader(lambda *_: PROPOSAL),
+        StepFunctions(skill=run_skill, analyse=analyse, resume=resume),
     )
 
 
@@ -130,13 +133,18 @@ def test_a_run_through_both_checkpoints_writes_the_fixed_kinds(tmp_path):
         ("phase_started", "extraction"),
         ("tool_call", None),
         ("text", None),
+        ("supervisor_failed", None),
         ("step_started", None),
+        ("supervisor_failed", None),
         ("checkpoint_reached", "A"),
         ("checkpoint_continued", "A"),
         ("phase_started", "analysis"),
         ("tool_call", None),
+        ("supervisor_failed", None),
         ("checkpoint_reached", "B"),
         ("checkpoint_continued", "B"),
+        ("supervisor_failed", None),
+        ("supervisor_failed", None),
         ("run_finished", None),
     ]
 
@@ -219,6 +227,8 @@ def test_openapi_lists_the_event_kinds(runs):
         "tool_call",
         "text",
         "repair_started",
+        "supervisor_decision",
+        "supervisor_failed",
         "run_finished",
         "run_failed",
         "run_cancelled",

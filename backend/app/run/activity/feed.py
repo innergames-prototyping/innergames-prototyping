@@ -3,8 +3,8 @@
 from dataclasses import dataclass
 from datetime import datetime
 
+from ...workspace import Workspace
 from ..run_models import RunEvent, RunStatus
-from ..workspace import Workspace
 from . import costs, documents, files, kinds, pieces, reads, regions, session
 from .clock import Clock
 from .designs import checked, designs

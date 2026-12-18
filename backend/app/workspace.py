@@ -1,9 +1,15 @@
-"""The folder of one extraction run, and the uploads the extraction can read.
+"""The folder of one run, and the uploads the extraction can read.
 
-<run>/input/      the uploaded files: PDFs, images and plain-text files
-<run>/work/       what the run makes: the skill session's folder `skill/`, its recording
-                  session.jsonl, proposal.json
-<run>/results/    rules.md, components.json, game_model_v1.json
+`Workspace` owns every path of a run folder:
+
+<run>/run.json               the run's status (`run/run_models.py`)
+<run>/events.jsonl           its events, one per line
+<run>/analysis_request.json  the designer numbers of a run that has an analysis
+<run>/input/                 the uploaded files: PDFs, images and plain-text files
+<run>/work/                  what the run makes: the skill session's folder `skill/`, its
+                             recording session.jsonl, proposal.json
+<run>/results/               rules.md, components.json, game_model_v1.json
+<run>/analysis/              the analysis session's folder, its output in `out/`
 """
 
 import ctypes
@@ -449,26 +455,78 @@ def _text_page(document: pdfium.PdfDocument, font: pdfium_c.FPDF_FONT, lines: li
 
 
 class Workspace:
+    """A run folder. The upper-case names are paths relative to the folder, as the run's status
+    and the files endpoint give them."""
+
+    INPUT = "input"
+    WORK = "work"
+    RESULTS = "results"
+    STATUS = "run.json"
+    EVENTS = "events.jsonl"
+    REQUEST = "analysis_request.json"
+    SKILL = f"{WORK}/skill"
+    SKILL_WORK = f"{SKILL}/work"
+    """What the skill's `extract.py` writes, its reader calls among them."""
+    SESSION_LOG = f"{WORK}/session.jsonl"
+    PROPOSAL = f"{WORK}/proposal.json"
+    SUPERVISOR = f"{WORK}/supervisor.json"
+    ANALYSIS_COST = f"{WORK}/analysis_cost.json"
+    EARLIER = f"{WORK}/earlier"
+    """The first try of a Step the Supervisor retried, set aside (`run/retries.py`)."""
+    RULES = f"{RESULTS}/rules.md"
+    COMPONENTS = f"{RESULTS}/components.json"
+    GAME_MODEL = f"{RESULTS}/game_model_v1.json"
+    ANALYSIS = "analysis"
+    ANALYSIS_OUT = f"{ANALYSIS}/out"
+    READER_CALLS = ("reads/*/*.json", "orient/*/*.json", "rules/reads/*.json", "calls/*/*.json")
+    """Every reader call file of the skill session in `SKILL_WORK`, as `extract.py cost` counts
+    them."""
+
     def __init__(self, root: Path) -> None:
         self.root = root.resolve()
-        self.input = self.root / "input"
-        self.work = self.root / "work"
-        self.results = self.root / "results"
+        self.input = self.root / self.INPUT
+        self.work = self.root / self.WORK
+        self.results = self.root / self.RESULTS
+        self.status_file = self.root / self.STATUS
+        self.events_file = self.root / self.EVENTS
+        self.request_file = self.root / self.REQUEST
+        self.skill = self.root / self.SKILL
+        """The folder of the skill session (`extraction/skill.py`)."""
+        self.session_log = self.root / self.SESSION_LOG
+        """The recording of the skill session (`extraction/session_log.py`), outside its own
+        folder."""
+        self.proposal = self.root / self.PROPOSAL
+        """What the game model proposal cost, and its model."""
+        self.supervisor = self.root / self.SUPERVISOR
+        """The largest running total the Supervisor session reported (ADR 0015)."""
+        self.analysis_cost = self.root / self.ANALYSIS_COST
+        """The largest running total the analysis session reported (ADR 0015)."""
+        self.earlier = self.root / self.EARLIER
+        self.rules = self.root / self.RULES
+        self.components = self.root / self.COMPONENTS
+        self.game_model = self.root / self.GAME_MODEL
+        self.analysis = self.root / self.ANALYSIS
+        self.analysis_out = self.root / self.ANALYSIS_OUT
 
     def create(self) -> "Workspace":
         for folder in (self.input, self.work, self.results):
             folder.mkdir(parents=True, exist_ok=True)
         return self
 
-    @property
-    def skill(self) -> Path:
-        """The folder of the skill session (`skill.py`)."""
-        return self.work / "skill"
+    def reader_calls(self) -> list[Path]:
+        """The reader call files of the skill sessions so far: the one set aside for a retry,
+        and the current one."""
+        work = self.root / self.SKILL_WORK
+        return [
+            path
+            for folder in (self.earlier_try(work), work)
+            for pattern in self.READER_CALLS
+            for path in folder.glob(pattern)
+        ]
 
-    @property
-    def session_log(self) -> Path:
-        """The recording of the skill session (`session_log.py`), outside its own folder."""
-        return self.work / "session.jsonl"
+    def earlier_try(self, path: Path) -> Path:
+        """Where `path`, a file or folder in `work/`, goes when a retry sets it aside."""
+        return self.earlier / path.relative_to(self.work)
 
     def uploaded_files(self) -> list[str]:
         return [path.name for path in self.uploads()]

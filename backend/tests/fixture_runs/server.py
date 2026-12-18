@@ -15,15 +15,18 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from app.analysis.kit import AnalysisError
-from app.analysis.repair import CheckItem
-from app.analysis.session import AnalysisResult, Steering
-from app.extraction.runs import RunManager
+from app.analysis.repair import RoundFix
+from app.analysis.session import AnalysisResult, ResumedRound, Steering
+from app.claude import SupervisorAnswer
 from app.extraction.skill import EventSink, SkillResult
-from app.extraction.workspace import Workspace
 from app.json_types import JsonObject
 from app.main import create_app
 from app.reader import Reader, RecordedReader
+from app.run.runs import RunManager
+from app.run.step_functions import StepFunctions
+from app.run.supervisor import SupervisorTurn
 from app.settings import Settings, load_settings
+from app.workspace import Workspace, save_json
 
 from . import make
 from . import timeline as t
@@ -32,6 +35,7 @@ PAUSE_S = float(os.environ.get("INNERGAMES_FIXTURE_PAUSE_S", "1.5"))
 """Seconds between two events of a fake session."""
 
 SESSION = "fixture-session"
+SUPERVISOR_SESSION = "fixture-supervisor-session"
 
 
 async def _play(steps: list[t.Step], on_event: EventSink) -> None:
@@ -56,7 +60,8 @@ async def skill(workspace: Workspace, settings: Settings, on_event: EventSink) -
 
 
 async def propose(workspace: Workspace, reader: Reader) -> None:
-    """The game model proposal: no screen shows it."""
+    """The game model proposal: no screen shows it, so the file only passes the fixed check."""
+    save_json(workspace.game_model, {"fixture": "no game model"})
 
 
 async def _simulate(folder: Path, on_event: EventSink) -> AnalysisResult:
@@ -81,22 +86,22 @@ async def analyse(
     return await _simulate(folder, on_event)
 
 
-async def resume(
-    folder: Path, model: str, session_id: str, steering: Steering, on_event: EventSink
-) -> AnalysisResult:
-    return await _simulate(folder, on_event)
+async def resume(resumed: ResumedRound, steering: Steering) -> AnalysisResult:
+    return await _simulate(resumed.folder, resumed.on_event)
 
 
-async def repair(
-    folder: Path,
-    model: str,
-    session_id: str,
-    failed: list[CheckItem],
-    on_event: EventSink,
-    runlog: str | None,
-) -> AnalysisResult:
-    """Never called: the fake output check passes. A real repair would call a model."""
+async def fix(resumed: ResumedRound, fix: RoundFix) -> AnalysisResult:
+    """Never called: the fake output check passes, and the fake Supervisor asks for no retry. A
+    real repair round would call a model."""
     raise AnalysisError("the fixture server does not repair")
+
+
+async def supervise(turn: SupervisorTurn, settings: Settings) -> SupervisorAnswer:
+    """The Supervisor: continues at every step boundary. Each turn adds $0.05 to the session's
+    running total."""
+    total = round((turn.cost.largest_usd or 0.0) + 0.05, 2)
+    reason = f"{turn.summary.step} looks as the fixture expects."
+    return SupervisorAnswer("continue", reason, None, SUPERVISOR_SESSION, turn.cost.after(total))
 
 
 def create_fixture_app() -> FastAPI:
@@ -105,5 +110,6 @@ def create_fixture_app() -> FastAPI:
         raise SystemExit("Set INNERGAMES_DATA_DIR to the folder of the fixture runs.")
     settings = load_settings()
     reader = RecordedReader(lambda *_: {})
-    runs = RunManager(settings, reader, skill, propose, analyse, resume, repair)
+    functions = StepFunctions(skill, propose, analyse, resume, fix, supervise)
+    runs = RunManager(settings, reader, functions)
     return create_app(settings, runs)

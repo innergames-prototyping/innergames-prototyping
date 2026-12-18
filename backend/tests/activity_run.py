@@ -9,7 +9,7 @@ import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from app.extraction.run_models import RunEvent, RunStatus
+from app.run.run_models import RunEvent, RunStatus
 
 RUN_ID = "20261201-090000-a1a1"
 STARTED = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)

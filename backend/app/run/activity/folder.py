@@ -21,13 +21,16 @@ from pathlib import Path, PurePosixPath
 from pydantic import BaseModel
 from pydantic_core import from_json
 
-from ..workspace import Workspace
+from ...workspace import Workspace
 from .clock import Clock
 from .parts import MissingSourceError, Skipped
 
-SKILL = "work/skill/"
-WORK = SKILL + "work/"
+SKILL = f"{Workspace.SKILL}/"
+WORK = f"{Workspace.SKILL_WORK}/"
 """What the script writes, in the run folder."""
+EARLIER_SKILL = f"{Workspace.EARLIER}/{PurePosixPath(Workspace.SKILL).relative_to(Workspace.WORK)}/"
+"""The skill folder of a first try the Supervisor retried, set aside."""
+EARLIER_WORK = f"{EARLIER_SKILL}work/"
 LAYOUT = (
     "items.json",
     "groups.json",
@@ -38,7 +41,7 @@ LAYOUT = (
     "rules/regions.json",
 )
 REGION_PICTURES = "rules/region_"
-GROWING = ("work/session.jsonl",)
+GROWING = (Workspace.SESSION_LOG,)
 """Files that grow line by line, each line with its own time: there from the start."""
 
 

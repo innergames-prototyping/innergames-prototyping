@@ -1,6 +1,6 @@
 /**
  * The files InnerGames takes, and the words for them. The backend decides what it takes
- * (`refused_files` in `backend/app/extraction/workspace.py`): when it takes more, change this file
+ * (`refused_files` in `backend/app/workspace.py`): when it takes more, change this file
  * only. The client checks the same rules, so it can say per file why a file is refused. What the
  * client cannot see (a damaged PDF or image, a character the PDF font lacks) the backend refuses
  * with a 400 that names the file.
