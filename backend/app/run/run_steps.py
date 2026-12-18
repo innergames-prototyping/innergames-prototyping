@@ -41,7 +41,7 @@ from .step_types import (
     Step,
     Waiting,
 )
-from .supervisor import StepSummary, SuperviseFunction, ask, file_stamps, summarise
+from .supervisor import StepSummary, SuperviseFunction, ask, file_stamps, steering_lines, summarise
 
 
 @dataclass(frozen=True)
@@ -63,6 +63,7 @@ class RunSteps:
         status = run.status
         if entry.continued_at is not None:
             run.on_event("checkpoint_continued", entry.continued_at)
+            run.steering = steering_lines(entry)
         if entry.continued_at is None and status.phase == "extraction":
             await self._extraction(run)
             if entry.analysis is not None and "A" in status.verify:
