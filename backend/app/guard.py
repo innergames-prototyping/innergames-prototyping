@@ -84,11 +84,16 @@ def _bash_reaches_outside(workdir: Path, words: list[str]) -> str | None:
 
 
 WILDCARDS = re.compile(r"[*?\[{]")
+BRACE_ALTERNATIVE_OUTSIDE = re.compile(r"[{,]\s*[/~]")
+"""A brace alternative that starts a new root, such as `{/etc,x}` or `{~/.ssh,x}`."""
 
 
 def _glob_root(pattern: str) -> str | None:
     """The folder a Glob pattern starts in: its parts before the first wildcard. None when a `..`
-    after a wildcard can climb out of it, also inside a brace group such as `{..,x}`."""
+    after a wildcard can climb out of it, also inside a brace group such as `{..,x}`, and when a
+    brace alternative is an absolute or home path."""
+    if "{" in pattern and BRACE_ALTERNATIVE_OUTSIDE.search(pattern):
+        return None
     parts = Path(pattern).parts
     for i, part in enumerate(parts):
         if WILDCARDS.search(part):
@@ -121,9 +126,11 @@ def reaches_outside(
         root = _glob_root(str(args.get("pattern", ""))) if tool == "Glob" else "."
         if root is None:
             return f"the pattern {args.get('pattern')} climbs out of its folder"
-        if _inside(str(Path(path) / root), workdir, [workdir, *temp_folders]):
-            return None
-        return f"{Path(path) / root} is {outside}"
+        # An absolute pattern replaces the path, so each must be inside on its own.
+        for searched in (path, str(Path(path) / root)):
+            if not _inside(searched, workdir, [workdir, *temp_folders]):
+                return f"{searched} is {outside}"
+        return None
     if tool != "Bash":
         return None
     return _bash_reaches_outside(workdir, _bash_words(str(args.get("command", ""))))
