@@ -126,10 +126,15 @@ async def supervise(turn: SupervisorTurn, settings: Settings) -> SupervisorAnswe
 
 
 def file_stamps(workspace: Workspace) -> FileStamps:
-    """The files of the run folder now, without the run's own status, events and Supervisor
-    file, and without the first tries that retries set aside. A link counts as a file of its own,
-    by its own path: the run never follows it out of the run folder."""
-    own = {workspace.status_file, workspace.events_file, workspace.supervisor}
+    """The files of the run folder now, without the run's own status, events and cost files,
+    and without the first tries that retries set aside. A link counts as a file of its own, by
+    its own path: the run never follows it out of the run folder."""
+    own = {
+        workspace.status_file,
+        workspace.events_file,
+        workspace.supervisor,
+        workspace.analysis_cost,
+    }
     stamps: FileStamps = {}
     for path in workspace.root.rglob("*"):
         if path in own or path.is_relative_to(workspace.earlier):

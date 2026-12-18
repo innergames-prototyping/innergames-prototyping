@@ -288,13 +288,11 @@ async def _analysis_round(run: ActiveRun, session: Awaitable[AnalysisResult]) ->
     try:
         result = await session
     except BaseException:
-        run.analysis_cost = run.analysis_cost.after(None)
-        status.analysis_cost_usd = None
+        run.keep_analysis_cost(None)
         raise
     status.reply = result.reply
     status.analysis_session_id = result.session_id
-    run.analysis_cost = run.analysis_cost.after(result.cost_usd)
-    status.analysis_cost_usd = run.analysis_cost.total_usd
+    run.keep_analysis_cost(result.cost_usd)
     status.analysis_runlog = result.runlog
     status.analysis_validator = result.validator_exit
     return result

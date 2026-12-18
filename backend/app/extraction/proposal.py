@@ -80,9 +80,7 @@ def _cost_record(costs: list[float | None], model: str) -> JsonObject:
     return {"cost_usd": sum(known), "model": model}
 
 
-async def _ask_for_proposal(
-    reader: Reader, rules: str, costs: list[float | None]
-) -> ModelProposal:
+async def _ask_for_proposal(reader: Reader, rules: str, costs: list[float | None]) -> ModelProposal:
     """The validated proposal; asks twice at most. Adds the cost of each call to `costs`, None
     while the call runs."""
     schema = ModelProposal.model_json_schema()

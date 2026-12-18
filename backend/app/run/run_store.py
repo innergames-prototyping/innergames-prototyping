@@ -92,6 +92,30 @@ def read_supervisor_cost(workspace: Workspace, status: RunStatus) -> RunningCost
     return RunningCost(status.supervisor_cost_usd, largest)
 
 
+class AnalysisCostFile(BaseModel):
+    """`work/analysis_cost.json`: the largest running total of the analysis session, so that it
+    survives checkpoint B and a restart when the latest total is unknown (ADR 0015)."""
+
+    largest_cost_usd: float | None = None
+
+
+def read_analysis_cost(workspace: Workspace, status: RunStatus) -> RunningCost:
+    """What the analysis session cost so far: the latest total from `run.json`, the largest from
+    `work/analysis_cost.json`. A run without that file had at most one round, so its latest
+    total is its largest."""
+    stored = status.analysis_cost_usd
+    if not workspace.analysis_cost.exists():
+        return RunningCost(stored, stored)
+    saved = AnalysisCostFile.model_validate_json(workspace.analysis_cost.read_text())
+    return RunningCost(stored, saved.largest_cost_usd)
+
+
+def write_analysis_cost(workspace: Workspace, cost: RunningCost) -> None:
+    save_json(
+        workspace.analysis_cost, AnalysisCostFile(largest_cost_usd=cost.largest_usd).model_dump()
+    )
+
+
 def write_supervisor_file(workspace: Workspace, cost: RunningCost, is_budget_used: bool) -> None:
     saved = SupervisorFile(largest_cost_usd=cost.largest_usd, is_budget_used=is_budget_used)
     save_json(workspace.supervisor, saved.model_dump(mode="json"))

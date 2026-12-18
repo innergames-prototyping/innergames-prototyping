@@ -470,6 +470,7 @@ class Workspace:
     SESSION_LOG = f"{WORK}/session.jsonl"
     PROPOSAL = f"{WORK}/proposal.json"
     SUPERVISOR = f"{WORK}/supervisor.json"
+    ANALYSIS_COST = f"{WORK}/analysis_cost.json"
     EARLIER = f"{WORK}/earlier"
     """The first try of a Step the Supervisor retried, set aside (`run/retries.py`)."""
     RULES = f"{RESULTS}/rules.md"
@@ -498,6 +499,8 @@ class Workspace:
         """What the game model proposal cost, and its model."""
         self.supervisor = self.root / self.SUPERVISOR
         """The largest running total the Supervisor session reported (ADR 0015)."""
+        self.analysis_cost = self.root / self.ANALYSIS_COST
+        """The largest running total the analysis session reported (ADR 0015)."""
         self.earlier = self.root / self.EARLIER
         self.rules = self.root / self.RULES
         self.components = self.root / self.COMPONENTS
