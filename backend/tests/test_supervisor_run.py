@@ -1,5 +1,5 @@
-"""A run asks the Supervisor after every Step (ADR 0008). In this tracer the run still follows
-its fixed rule; it records each decision in its events and status."""
+"""A run asks the Supervisor after every Step (ADR 0008) and records each decision in its events
+and status. A stop ends the run; for the other answers the run follows its fixed rule."""
 
 import asyncio
 import json
@@ -146,14 +146,79 @@ def test_a_failed_step_goes_to_the_supervisor_with_its_failure(tmp_path):
     assert summary.checks == ["results/rules.md: missing", "results/components.json: missing"]
 
 
-@pytest.mark.parametrize("answer", ["retry", "stop"])
-def test_the_run_follows_its_fixed_rule_whatever_the_supervisor_answers(tmp_path, answer):
-    supervisor = FakeSupervisor(dict.fromkeys(STEPS, answer))
+def test_the_run_follows_its_fixed_rule_when_the_supervisor_answers_retry(tmp_path):
+    supervisor = FakeSupervisor(dict.fromkeys(STEPS, "retry"))
     status = full_run(manager(tmp_path, supervisor))
 
     assert status.state == "done"
     assert supervisor.steps == STEPS
-    assert [record.decision for record in status.supervisor_decisions] == [answer] * 4
+    assert [record.decision for record in status.supervisor_decisions] == ["retry"] * 4
+
+
+@pytest.mark.parametrize("stopped_at", range(len(STEPS)))
+def test_a_supervisor_stop_after_a_step_that_passed_ends_the_run_as_failed(tmp_path, stopped_at):
+    step = STEPS[stopped_at]
+    supervisor = FakeSupervisor({step: "stop"})
+    runs = manager(tmp_path, supervisor)
+    status = full_run(runs)
+
+    assert supervisor.turns[stopped_at].summary.outcome == "it passed the fixed checks"
+    assert (status.state, status.error) == ("failed", f"{step} looks {stopped_at + 1}")
+    # No Step starts after the stop, so the Supervisor hears of no later Step.
+    assert supervisor.steps == STEPS[: stopped_at + 1]
+    kinds = [event.kind for event in runs.events(status.id)]
+    assert kinds[-1] == "run_failed"
+    with TestClient(create_app(runs.settings, runs)) as client:
+        body = client.get(f"/api/v1/runs/{status.id}").json()
+    assert (body["state"], body["error"]) == ("failed", f"{step} looks {stopped_at + 1}")
+
+
+def test_a_supervisor_stop_before_the_analysis_starts_no_analysis_round(tmp_path):
+    rounds = []
+
+    async def counted(*args, **kwargs):
+        rounds.append(args)
+        return await analyse(*args, **kwargs)
+
+    supervisor = FakeSupervisor({"game_model_proposal": "stop"})
+    runs = manager(tmp_path, supervisor, analyse=counted)
+    status = full_run(runs)
+
+    assert status.state == "failed"
+    assert rounds == []
+    assert ("phase_started", "analysis") not in [
+        (event.kind, event.text) for event in runs.events(status.id)
+    ]
+
+
+def test_a_supervisor_stop_wins_over_a_repair_round_of_the_fixed_rule(tmp_path):
+    repairs = []
+
+    async def failing_check(results, folder, model, timings, focus, on_event, stop_at_b=False):
+        check = {"items": [{"id": "M7", "level": "FAIL", "message": "not snake_case"}]}
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "check.json").write_text(json.dumps(check))
+        return AnalysisResult("sid", "Analysed.", 2.0, False, "RUNLOG", 1)
+
+    async def repair(*args):
+        repairs.append(args)
+        return AnalysisResult("sid", "Repaired.", 3.0, False, "RUNLOG", 0)
+
+    supervisor = FakeSupervisor({"output_check": "stop"})
+    settings = Settings(tmp_path / "data", "a", "r")
+    runs = RunManager(
+        settings,
+        RecordedReader(lambda *_: PROPOSAL),
+        skill,
+        analyse=failing_check,
+        repair=repair,
+        supervise=supervisor,
+    )
+    status = full_run(runs)
+
+    assert (status.state, status.error) == ("failed", "output_check looks 4")
+    assert repairs == []
+    assert supervisor.steps == STEPS
 
 
 def test_a_failed_output_check_asks_the_supervisor_after_the_repair_round(tmp_path):

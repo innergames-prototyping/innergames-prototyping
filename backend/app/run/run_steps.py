@@ -98,9 +98,12 @@ class RunSteps:
 
     async def _boundary(self, run: ActiveRun, summary: StepSummary, fixed: Decision) -> Decision:
         """The step boundary: the one place between two Steps, where the run decides to
-        continue, retry or stop. It asks the Supervisor (ADR 0008) and records its decision, but
-        the fixed rule of the Step still decides what the run does."""
-        await ask(self.supervise, self.settings, run, summary)
+        continue, retry or stop. It asks the Supervisor (ADR 0008) and records its decision. A
+        stop of the Supervisor ends the run with its reason; otherwise the fixed rule of the Step
+        decides what the run does."""
+        answer = await ask(self.supervise, self.settings, run, summary)
+        if answer is not None and answer.decision == "stop":
+            return Decision("stop", answer.reason)
         return fixed
 
     # ------------------------------------------------------------ extraction
