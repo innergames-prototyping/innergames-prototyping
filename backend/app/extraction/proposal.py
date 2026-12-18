@@ -13,6 +13,7 @@ is invalid, the reader gets the error and one more try. The result is saved as
 
 from pydantic import ValidationError
 
+from ..json_types import JsonObject
 from ..reader import Reader, object_output
 from ..workspace import ExtractionError, Workspace, save_json
 from .models import ComponentsFile, GameModel, ModelProposal
@@ -46,14 +47,20 @@ Answer again and fix this.
 
 
 async def propose_model(workspace: Workspace, reader: Reader) -> GameModel:
-    """Reads the rules, saves `results/game_model_v1.json` and `work/proposal.json`."""
+    """Reads the rules, saves `results/game_model_v1.json` and `work/proposal.json`. A proposal
+    that fails still saves `work/proposal.json`: with what its calls cost, or without a cost when
+    a call raised and did not say what it cost."""
     rules_path, components_path = workspace.rules, workspace.components
     if not rules_path.exists() or not components_path.exists():
         raise ExtractionError(f"{Workspace.RULES} and {Workspace.COMPONENTS} are needed first")
     rules = rules_path.read_text()
     components = ComponentsFile.model_validate_json(components_path.read_text())
 
-    proposal, cost = await _ask_for_proposal(reader, rules)
+    costs: list[float | None] = []
+    try:
+        proposal = await _ask_for_proposal(reader, rules, costs)
+    finally:
+        save_json(workspace.proposal, _cost_record(costs, reader.model))
     model = GameModel(
         game=components.game,
         rules=rules,
@@ -62,22 +69,32 @@ async def propose_model(workspace: Workspace, reader: Reader) -> GameModel:
         variables=proposal.variables,
     )
     save_json(workspace.game_model, model.model_dump(mode="json"))
-    save_json(workspace.proposal, {"cost_usd": cost, "model": reader.model})
     return model
 
 
-async def _ask_for_proposal(reader: Reader, rules: str) -> tuple[ModelProposal, float]:
-    """The validated proposal and the cost of all calls; asks twice at most."""
+def _cost_record(costs: list[float | None], model: str) -> JsonObject:
+    """`work/proposal.json`: what the calls cost, without a cost when a call did not say."""
+    known = [cost for cost in costs if cost is not None]
+    if len(known) < len(costs):
+        return {"model": model}
+    return {"cost_usd": sum(known), "model": model}
+
+
+async def _ask_for_proposal(
+    reader: Reader, rules: str, costs: list[float | None]
+) -> ModelProposal:
+    """The validated proposal; asks twice at most. Adds the cost of each call to `costs`, None
+    while the call runs."""
     schema = ModelProposal.model_json_schema()
     prompt = PROMPT.format(rules=rules)
-    cost = 0.0
     error = ""
     for _ in range(2):
         asked = prompt if not error else RETRY_PROMPT.format(prompt=prompt, error=error)
+        costs.append(None)
         answer = await reader.ask(asked, schema)
-        cost += answer.cost_usd
+        costs[-1] = answer.cost_usd
         try:
-            return ModelProposal.model_validate(object_output(answer)), cost
+            return ModelProposal.model_validate(object_output(answer))
         except ValidationError as invalid:
             error = str(invalid)
     raise ExtractionError(f"the model proposal is not valid after two tries:\n{error}")

@@ -4,6 +4,7 @@ Supervisor can ask for a retry within the limit of the Step."""
 
 import asyncio
 
+import pytest
 from fake_results import PROPOSAL
 from test_supervisor_retry import ScriptedSupervisor, Skill, analyse
 
@@ -169,6 +170,17 @@ def test_a_failed_output_check_without_a_readable_check_json_goes_to_the_supervi
     last = supervisor.turns[-1].summary
     assert last.step == "output_check"
     assert last.outcome == f"the fixed rule says stop: {error}"
+
+
+def test_the_reader_calls_of_a_proposal_that_was_not_valid_still_count(tmp_path):
+    answers = iter([{"no": "model"}, {"no": "model"}, PROPOSAL])
+    reader = RecordedReader(lambda *_: next(answers))
+    supervisor = ScriptedSupervisor({"game_model_proposal": ["retry"]})
+    status = run(tmp_path, supervisor, reader=reader)
+
+    assert status.state == "done"
+    # The skill's reader call, and three proposal calls of $0.001.
+    assert status.reads_cost_usd == pytest.approx(0.25 + 3 * 0.001)
 
 
 def test_a_retried_proposal_that_fails_leaves_no_game_model_of_the_first_try(tmp_path):

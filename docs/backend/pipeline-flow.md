@@ -56,7 +56,7 @@ After every step the run asks the Supervisor whether to continue, retry or stop 
   | Step | Retry | Limit |
   | --- | --- | --- |
   | Extraction session | Starts it again with the same prompt, without the note. The first session's `work/skill/` moves to `work/earlier/skill/`, and its `rules.md` and `components.json` leave `results/`. | 1 |
-  | Game model proposal | Runs it again. The first `work/proposal.json` moves to `work/earlier/proposal.json`. | 1 |
+  | Game model proposal | Runs it again. The first `work/proposal.json` moves to `work/earlier/proposal.json`, and the first `results/game_model_v1.json` is removed. A proposal that is not valid writes `work/proposal.json` too, so its reader calls count. | 1 |
   | Analysis round | Resumes the same analysis session with the note. A first round of a run that verifies at B may stop at checkpoint B again. A first round that raised started no session, so a `retry` follows the fixed rule there. | 1 |
   | Output check | A repair round with the FAIL items and the note, see [Analysis](#analysis). Only after exit 1. | 2 |
 
