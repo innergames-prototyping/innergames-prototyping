@@ -20,10 +20,10 @@ from app.analysis.session import AnalysisResult
 from app.claude import RecordingError, RunningCost, SupervisorAnswer, SupervisorError
 from app.extraction.skill import SkillResult
 from app.reader import RecordedReader
+from app.run import supervisor as supervisor_module
 from app.run.replay import frame
 from app.run.run_models import AnalysisRequest
 from app.run.runs import RunManager
-from app.run import supervisor as supervisor_module
 from app.run.step_functions import StepFunctions
 from app.settings import Settings
 

@@ -44,7 +44,9 @@ def retried_extraction(tmp_path):
 
     run_id = asyncio.run(scenario())
     status, events = runs.get(run_id), runs.events(run_id)
-    return status, activity(runs.workspace(run_id), status, events, read_clock(status, events, None))
+    return status, activity(
+        runs.workspace(run_id), status, events, read_clock(status, events, None)
+    )
 
 
 def test_the_reader_calls_of_the_first_try_count_in_the_activity(tmp_path):
