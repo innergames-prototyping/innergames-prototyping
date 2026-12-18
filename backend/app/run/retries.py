@@ -63,6 +63,8 @@ def extraction_retry(
         set_aside(workspace, workspace.skill)
         for result in (workspace.rules, workspace.components):
             result.unlink(missing_ok=True)
+        # A second session that raises reports no cost, so the sum is unknown (ADR 0015).
+        run.status.agent_cost_usd = None
         second = await take()
         if first.cost_usd is None or second.cost_usd is None:
             run.status.agent_cost_usd = None

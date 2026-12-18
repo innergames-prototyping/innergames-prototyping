@@ -10,7 +10,7 @@ from fake_results import PROPOSAL, write_results
 from app.analysis import session
 from app.analysis.repair import retry_analysis
 from app.analysis.session import CHECKPOINT_NOTE, AnalysisResult
-from app.claude import RunningCost, SupervisorAnswer
+from app.claude import RunningCost, SessionError, SupervisorAnswer
 from app.extraction.skill import SkillResult
 from app.reader import RecordedReader
 from app.run.run_models import AnalysisRequest
@@ -127,6 +127,21 @@ def test_a_retried_extraction_session_is_judged_on_its_own_results(tmp_path):
     retried = supervisor.turns[1].summary
     assert retried.checks == ["results/rules.md: missing", "results/components.json: missing"]
     assert status.agent_cost_usd == pytest.approx(0.9)
+
+
+def test_a_retried_extraction_session_that_raises_makes_the_session_cost_unknown(tmp_path):
+    class RaisesTheSecondTime(Skill):
+        async def __call__(self, ws, settings, on_event):
+            if self.sessions == 0:
+                return await super().__call__(ws, settings, on_event)
+            raise SessionError("the session ended without a result")
+
+    supervisor = ScriptedSupervisor({"extraction_session": ["retry"]})
+    status = full_run(supervisor, tmp_path, skill=RaisesTheSecondTime())
+
+    assert status.state == "failed"
+    # The second session reported no cost, so the sum of both is unknown (ADR 0015).
+    assert status.agent_cost_usd is None
 
 
 def test_a_retried_game_model_proposal_runs_again(tmp_path):
